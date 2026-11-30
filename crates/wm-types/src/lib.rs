@@ -300,3 +300,58 @@ mod tests {
         assert_eq!(s, back);
     }
 }
+
+// ---- Library: collections, sources and files (M2) ----
+
+/// Numbers shown on a collection (FR-COL-07). They come straight from the database.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CollectionStats {
+    pub sources: u32,
+    pub files: u32,
+    pub passages: u32,
+    /// Files waiting or being read right now: progress for FR-COL-06 is `files - pending` of `files`.
+    pub pending: u32,
+    pub needs_ocr: u32,
+    pub failed: u32,
+    pub unsupported: u32,
+    /// File count per extension-derived type, e.g. `pdf: 12`.
+    pub types: std::collections::BTreeMap<String, u32>,
+    pub last_indexed: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Collection {
+    pub id: String,
+    pub name: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub strict_citations: bool,
+    pub stats: CollectionStats,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Source {
+    pub id: String,
+    pub collection_id: String,
+    pub path: String,
+    /// `folder` or `file`.
+    pub kind: String,
+    pub recursive: bool,
+    pub watching: bool,
+}
+
+/// One file in a collection. `status` is `queued`, `indexing`, `ok`, `needs_ocr`, `failed` or
+/// `unsupported`; `error_code` says why (`PDF_ENCRYPTED`, `FILE_LOCKED`, `PARSE_FAILED`...).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileInfo {
+    pub id: String,
+    pub source_id: String,
+    pub path: String,
+    pub mime: String,
+    pub size: i64,
+    pub status: String,
+    pub error_code: Option<String>,
+    pub pages: Option<i64>,
+    pub passages: i64,
+    pub indexed_at: Option<i64>,
+}

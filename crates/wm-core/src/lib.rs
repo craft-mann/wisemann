@@ -5,8 +5,8 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 use wm_types::{
-    ActivityEntry, AgentClient, AgentStatus, AppError, AppResult, Confirmation, ErrorCode, Origin,
-    Settings, SystemInfo, Tier, ToolPolicy,
+    ActivityEntry, AgentClient, AgentStatus, AppError, AppResult, Collection, Confirmation,
+    ErrorCode, FileInfo, Origin, Settings, Source, SystemInfo, Tier, ToolPolicy,
 };
 
 /// One action. `cli` is the command path under `wisemann` (empty for Blocked actions, which exist only in
@@ -46,6 +46,32 @@ fn approve_param() -> Value {
 }
 fn answer_param() -> Value {
     json!({ "type": "object", "properties": { "id": { "type": "string" }, "allow": { "type": "boolean" } }, "required": ["id", "allow"], "additionalProperties": false })
+}
+
+fn collection_ref() -> Value {
+    json!({ "type": "object", "properties": { "collection": { "type": "string", "description": "Collection id or name" } }, "required": ["collection"], "additionalProperties": false })
+}
+fn collection_create_param() -> Value {
+    json!({ "type": "object", "properties": { "name": { "type": "string", "minLength": 1 } }, "required": ["name"], "additionalProperties": false })
+}
+fn collection_rename_param() -> Value {
+    json!({ "type": "object", "properties": { "collection": { "type": "string" }, "name": { "type": "string", "minLength": 1 } }, "required": ["collection", "name"], "additionalProperties": false })
+}
+fn source_add_param() -> Value {
+    json!({ "type": "object", "properties": {
+        "collection": { "type": "string", "description": "Collection id or name" },
+        "path": { "type": "string", "description": "Absolute path of a folder or a file" },
+        "recursive": { "type": "boolean", "default": true }
+    }, "required": ["collection", "path"], "additionalProperties": false })
+}
+fn file_list_param() -> Value {
+    json!({ "type": "object", "properties": {
+        "collection": { "type": "string" },
+        "status": { "type": "string", "enum": ["queued", "indexing", "ok", "needs_ocr", "failed", "unsupported"] }
+    }, "required": ["collection"], "additionalProperties": false })
+}
+fn optional_collection() -> Value {
+    json!({ "type": "object", "properties": { "collection": { "type": "string" } }, "additionalProperties": false })
 }
 
 const fn def(
@@ -109,6 +135,69 @@ pub const ACTIONS: &[ActionDef] = &[
         &["agent", "activity"],
         limit_param,
     ),
+    def(
+        "collection_list",
+        Tier::Free,
+        "action-collection_list-desc",
+        &["collection", "list"],
+        no_params,
+    ),
+    def(
+        "collection_create",
+        Tier::Confirm,
+        "action-collection_create-desc",
+        &["collection", "create"],
+        collection_create_param,
+    ),
+    def(
+        "collection_rename",
+        Tier::Confirm,
+        "action-collection_rename-desc",
+        &["collection", "rename"],
+        collection_rename_param,
+    ),
+    def(
+        "collection_delete",
+        Tier::Confirm,
+        "action-collection_delete-desc",
+        &["collection", "delete"],
+        collection_ref,
+    ),
+    def(
+        "collection_reindex",
+        Tier::Free,
+        "action-collection_reindex-desc",
+        &["collection", "reindex"],
+        collection_ref,
+    ),
+    def(
+        "collection_files",
+        Tier::ReadContent,
+        "action-collection_files-desc",
+        &["collection", "files"],
+        file_list_param,
+    ),
+    def(
+        "source_list",
+        Tier::ReadContent,
+        "action-source_list-desc",
+        &["source", "list"],
+        optional_collection,
+    ),
+    def(
+        "source_add",
+        Tier::Confirm,
+        "action-source_add-desc",
+        &["source", "add"],
+        source_add_param,
+    ),
+    def(
+        "source_remove",
+        Tier::Confirm,
+        "action-source_remove-desc",
+        &["source", "remove"],
+        id_param,
+    ),
     // App-only: they change who may talk to WiseMann, so an agent can never call them.
     def(
         "agent_client_approve",
@@ -168,6 +257,20 @@ pub trait Backend: Send + Sync {
     async fn agent_activity_clear(&self) -> AppResult<()>;
     async fn confirmation_list(&self) -> AppResult<Vec<Confirmation>>;
     async fn confirmation_answer(&self, id: &str, allow: bool) -> AppResult<()>;
+
+    async fn collection_list(&self) -> AppResult<Vec<Collection>>;
+    async fn collection_create(&self, name: &str) -> AppResult<Collection>;
+    async fn collection_rename(&self, collection: &str, name: &str) -> AppResult<()>;
+    async fn collection_delete(&self, collection: &str) -> AppResult<()>;
+    async fn collection_reindex(&self, collection: &str) -> AppResult<()>;
+    async fn collection_files(
+        &self,
+        collection: &str,
+        status: Option<&str>,
+    ) -> AppResult<Vec<FileInfo>>;
+    async fn source_list(&self, collection: Option<&str>) -> AppResult<Vec<Source>>;
+    async fn source_add(&self, collection: &str, path: &str, recursive: bool) -> AppResult<Source>;
+    async fn source_remove(&self, id: &str) -> AppResult<()>;
 
     // Permission support
     fn settings_now(&self) -> Settings;
@@ -281,6 +384,34 @@ struct AnswerParams {
     id: String,
     allow: bool,
 }
+#[derive(Deserialize)]
+struct CollectionParams {
+    collection: String,
+}
+#[derive(Deserialize)]
+struct CreateParams {
+    name: String,
+}
+#[derive(Deserialize)]
+struct RenameParams {
+    collection: String,
+    name: String,
+}
+#[derive(Deserialize)]
+struct FilesParams {
+    collection: String,
+    status: Option<String>,
+}
+#[derive(Deserialize, Default)]
+struct OptCollectionParams {
+    collection: Option<String>,
+}
+#[derive(Deserialize)]
+struct SourceAddParams {
+    collection: String,
+    path: String,
+    recursive: Option<bool>,
+}
 #[derive(Deserialize, Default)]
 struct LimitParams {
     limit: Option<u32>,
@@ -315,6 +446,45 @@ pub async fn dispatch<B: Backend + ?Sized>(
                 b.agent_activity_list(p.limit.unwrap_or(50).clamp(1, 500))
                     .await?,
             )
+        }
+        "collection_list" => to_value(b.collection_list().await?),
+        "collection_create" => {
+            let p: CreateParams = parse(params)?;
+            to_value(b.collection_create(&p.name).await?)
+        }
+        "collection_rename" => {
+            let p: RenameParams = parse(params)?;
+            to_value(b.collection_rename(&p.collection, &p.name).await?)
+        }
+        "collection_delete" => {
+            let p: CollectionParams = parse(params)?;
+            to_value(b.collection_delete(&p.collection).await?)
+        }
+        "collection_reindex" => {
+            let p: CollectionParams = parse(params)?;
+            to_value(b.collection_reindex(&p.collection).await?)
+        }
+        "collection_files" => {
+            let p: FilesParams = parse(params)?;
+            to_value(
+                b.collection_files(&p.collection, p.status.as_deref())
+                    .await?,
+            )
+        }
+        "source_list" => {
+            let p: OptCollectionParams = parse(params)?;
+            to_value(b.source_list(p.collection.as_deref()).await?)
+        }
+        "source_add" => {
+            let p: SourceAddParams = parse(params)?;
+            to_value(
+                b.source_add(&p.collection, &p.path, p.recursive.unwrap_or(true))
+                    .await?,
+            )
+        }
+        "source_remove" => {
+            let p: IdParams = parse(params)?;
+            to_value(b.source_remove(&p.id).await?)
         }
         "agent_client_approve" => {
             let p: ApproveParams = parse(params)?;

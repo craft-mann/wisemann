@@ -37,6 +37,7 @@ async fn serve(approve: bool, access: bool) -> (tempfile::TempDir, std::path::Pa
     let opts = wm_daemon::Options {
         confirm_timeout: std::time::Duration::from_millis(200),
         dev_auto_approve: approve,
+        ..wm_daemon::Options::default()
     };
     let daemon = wm_daemon::Daemon::open_with(dir.path(), opts)
         .await

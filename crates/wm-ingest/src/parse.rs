@@ -1,7 +1,9 @@
 use std::io::Read;
 use std::path::Path;
 
-use crate::{Kind, ReadError, FILE_LOCKED, FILE_TOO_LARGE, MAX_FILE_BYTES, PARSE_FAILED, PDF_ENCRYPTED};
+use crate::{
+    Kind, ReadError, FILE_LOCKED, FILE_TOO_LARGE, MAX_FILE_BYTES, PARSE_FAILED, PDF_ENCRYPTED,
+};
 
 /// One run of text with where it came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,7 +51,10 @@ fn bad(e: impl std::fmt::Display) -> ReadError {
 pub fn parse(path: &Path, kind: Kind) -> Result<Parsed, ReadError> {
     let meta = std::fs::metadata(path).map_err(io_err)?;
     if meta.len() > MAX_FILE_BYTES {
-        return Err(ReadError::new(FILE_TOO_LARGE, format!("{} bytes", meta.len())));
+        return Err(ReadError::new(
+            FILE_TOO_LARGE,
+            format!("{} bytes", meta.len()),
+        ));
     }
     match kind {
         Kind::Text => text(path),
@@ -181,8 +186,24 @@ fn zip_entry(path: &Path, name: &str) -> Result<String, ReadError> {
     Ok(s)
 }
 
-fn local(name: &[u8]) -> &[u8] {
-    name.rsplit(|b| *b == b':').next().unwrap_or(name)
+/// `&amp;`, `&#233;` and friends arrive as separate events in newer quick-xml.
+fn push_ref(out: &mut String, r: &quick_xml::events::BytesRef<'_>) {
+    if let Ok(Some(c)) = r.resolve_char_ref() {
+        out.push(c);
+        return;
+    }
+    match &*r.xml10_content() {
+        "amp" => out.push('&'),
+        "lt" => out.push('<'),
+        "gt" => out.push('>'),
+        "quot" => out.push('"'),
+        "apos" => out.push('\''),
+        _ => {}
+    }
+}
+
+fn local(name: &str) -> &str {
+    name.rsplit(':').next().unwrap_or(name)
 }
 
 fn docx(path: &Path) -> Result<Parsed, ReadError> {
@@ -194,26 +215,28 @@ fn docx(path: &Path) -> Result<Parsed, ReadError> {
     loop {
         match r.read_event().map_err(bad)? {
             Event::Start(e) => match local(e.name().as_ref()) {
-                b"t" => in_t = true,
-                b"p" => {
+                "t" => in_t = true,
+                "p" => {
                     cur.clear();
                     heading = false;
                 }
                 _ => {}
             },
             Event::Empty(e) => {
-                if local(e.name().as_ref()) == b"pStyle" {
-                    heading = e.attributes().flatten().any(|a| {
-                        a.value.starts_with(b"Heading") || a.value.as_ref() == b"Title"
-                    });
-                } else if matches!(local(e.name().as_ref()), b"br" | b"tab") {
+                if local(e.name().as_ref()) == "pStyle" {
+                    heading = e
+                        .attributes()
+                        .flatten()
+                        .any(|a| a.value.starts_with("Heading") || a.value.as_ref() == "Title");
+                } else if matches!(local(e.name().as_ref()), "br" | "tab") {
                     cur.push(' ');
                 }
             }
-            Event::Text(t) if in_t => cur.push_str(&t.unescape().map_err(bad)?),
+            Event::Text(t) if in_t => cur.push_str(&t.xml10_content()),
+            Event::GeneralRef(r) if in_t => push_ref(&mut cur, &r),
             Event::End(e) => match local(e.name().as_ref()) {
-                b"t" => in_t = false,
-                b"p" => {
+                "t" => in_t = false,
+                "p" => {
                     let t = cur.trim().to_owned();
                     if !t.is_empty() {
                         if heading {
@@ -260,11 +283,12 @@ fn pptx(path: &Path) -> Result<Parsed, ReadError> {
         let (mut cur, mut in_t) = (String::new(), false);
         loop {
             match r.read_event().map_err(bad)? {
-                Event::Start(e) if local(e.name().as_ref()) == b"t" => in_t = true,
-                Event::Text(t) if in_t => cur.push_str(&t.unescape().map_err(bad)?),
+                Event::Start(e) if local(e.name().as_ref()) == "t" => in_t = true,
+                Event::Text(t) if in_t => cur.push_str(&t.xml10_content()),
+                Event::GeneralRef(r) if in_t => push_ref(&mut cur, &r),
                 Event::End(e) => match local(e.name().as_ref()) {
-                    b"t" => in_t = false,
-                    b"p" => {
+                    "t" => in_t = false,
+                    "p" => {
                         let t = cur.trim().to_owned();
                         if !t.is_empty() {
                             blocks.push(blk(t, Some(*n), None));

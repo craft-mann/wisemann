@@ -102,7 +102,10 @@ mod tests {
         let blocks = [b("alpha beta gamma", Some(1)), b("delta epsilon", Some(2))];
         let c = chunk(&blocks, ChunkOptions::default());
         assert_eq!(c.len(), 2);
-        assert_eq!((c[0].page, c[0].text.as_str()), (Some(1), "alpha beta gamma"));
+        assert_eq!(
+            (c[0].page, c[0].text.as_str()),
+            (Some(1), "alpha beta gamma")
+        );
         assert_eq!((c[0].char_start, c[0].char_end), (0, 16));
         assert_eq!(c[1].page, Some(2));
         assert_eq!(c[1].char_start, 18, "after the two-character separator");
@@ -128,7 +131,10 @@ mod tests {
 
     #[test]
     fn same_page_blocks_merge_and_empty_input_is_empty() {
-        let c = chunk(&[b("one two", Some(1)), b("three", Some(1))], ChunkOptions::default());
+        let c = chunk(
+            &[b("one two", Some(1)), b("three", Some(1))],
+            ChunkOptions::default(),
+        );
         assert_eq!(c.len(), 1);
         assert_eq!(c[0].text, "one two three");
         assert!(chunk(&[], ChunkOptions::default()).is_empty());

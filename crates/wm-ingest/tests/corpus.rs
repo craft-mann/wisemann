@@ -61,11 +61,21 @@ fn xlsx_sheet_name_is_the_section() {
 
 #[test]
 fn markdown_html_text_eml() {
-    has(&read("notes.md"), "password manager", None, Some("Security"));
+    has(
+        &read("notes.md"),
+        "password manager",
+        None,
+        Some("Security"),
+    );
     has(&read("notes.md"), "laptop", None, Some("Onboarding"));
     has(&read("policy.html"), "receipts", None, Some("Expenses"));
     has(&read("readme.txt"), "reception", None, None);
-    has(&read("kickoff.eml"), "Monday", None, Some("Project kickoff"));
+    has(
+        &read("kickoff.eml"),
+        "Monday",
+        None,
+        Some("Project kickoff"),
+    );
 }
 
 #[test]
@@ -80,7 +90,9 @@ fn unsupported_types_are_not_read_and_scan_lists_everything_visible() {
 fn chunks_keep_the_page() {
     let p = read("handbook.pdf");
     let c = chunk(&p.blocks, ChunkOptions::default());
-    assert!(c.iter().any(|c| c.page == Some(2) && c.text.contains("Remote")));
+    assert!(c
+        .iter()
+        .any(|c| c.page == Some(2) && c.text.contains("Remote")));
 }
 
 #[test]

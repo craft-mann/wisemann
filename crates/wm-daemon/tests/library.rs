@@ -1,0 +1,315 @@
+//! M2 done criteria: FR-COL-01..07 against a real database and a copy of the fixture corpus.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use wm_core::Backend;
+use wm_daemon::{Daemon, Indexer, Options};
+use wm_store::Store;
+
+fn fixtures() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/docs")
+}
+
+fn copy_corpus(to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(fixtures()).unwrap() {
+        let e = e.unwrap();
+        std::fs::copy(e.path(), to.join(e.file_name())).unwrap();
+    }
+}
+
+async fn daemon(data: &Path, debounce_ms: u64) -> std::sync::Arc<Daemon> {
+    Daemon::open_with(
+        data,
+        Options {
+            watch_debounce: Duration::from_millis(debounce_ms),
+            dev_auto_approve: false,
+            ..Options::default()
+        },
+    )
+    .await
+    .unwrap()
+}
+
+async fn idle(d: &Daemon) {
+    for _ in 0..400 {
+        tokio::time::sleep(Duration::from_millis(25)).await;
+        if d.is_idle() {
+            return;
+        }
+    }
+    panic!("indexing did not finish");
+}
+
+fn sha(p: &Path) -> String {
+    wm_ingest::hash_file(p).unwrap()
+}
+
+#[tokio::test]
+async fn the_corpus_indexes_with_locations_and_statuses() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_corpus(docs.path());
+    let d = daemon(data.path(), 2000).await;
+    let c = d.collection_create("Work").await.unwrap();
+    d.source_add("work", docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap(); // by name, case-insensitive
+    idle(&d).await;
+
+    let files = d.collection_files(&c.id, None).await.unwrap();
+    let by = |name: &str| files.iter().find(|f| f.path.ends_with(name)).unwrap();
+    assert_eq!(by("handbook.pdf").status, "ok");
+    assert_eq!(by("handbook.pdf").pages, Some(2));
+    assert_eq!(by("scan.pdf").status, "needs_ocr", "FR-COL-05");
+    assert_eq!(by("image.png").status, "unsupported");
+    assert_eq!(
+        by("image.png").error_code.as_deref(),
+        Some("UNSUPPORTED_TYPE")
+    );
+    for ok in [
+        "contract.docx",
+        "roadmap.pptx",
+        "budget.xlsx",
+        "notes.md",
+        "readme.txt",
+        "policy.html",
+        "kickoff.eml",
+    ] {
+        assert_eq!(by(ok).status, "ok", "{ok}");
+        assert!(by(ok).passages > 0, "{ok} has passages");
+    }
+
+    // Locations survive into the database.
+    let p = d.store().passages_of(&by("handbook.pdf").id).await.unwrap();
+    assert!(p
+        .iter()
+        .any(|(page, _, t)| *page == Some(2) && t.contains("Remote")));
+    let p = d
+        .store()
+        .passages_of(&by("contract.docx").id)
+        .await
+        .unwrap();
+    assert!(p
+        .iter()
+        .any(|(_, s, t)| s.as_deref() == Some("Liability") && t.contains("twelve")));
+
+    // FR-COL-07: the numbers match the database.
+    let s = &d.collection_list().await.unwrap()[0].stats;
+    assert_eq!((s.sources, s.files, s.pending), (1, 10, 0));
+    assert_eq!((s.needs_ocr, s.unsupported, s.failed), (1, 1, 0));
+    assert_eq!(s.types["pdf"], 2);
+    assert!(s.passages >= 9 && s.last_indexed.is_some());
+}
+
+#[tokio::test]
+async fn a_changed_file_is_the_only_one_re_read() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_corpus(docs.path());
+    let store = Store::open(&data.path().join("wisemann.db")).await.unwrap();
+    let indexer = Indexer::new(store.clone());
+    let c = store.create_collection("A", "m").await.unwrap();
+    let src = store
+        .add_source(&c.id, docs.path().to_str().unwrap(), "folder", true)
+        .await
+        .unwrap();
+    let first = indexer.sync(&src, false).await.unwrap();
+    assert_eq!(first.added, 10);
+
+    let again = indexer.sync(&src, false).await.unwrap();
+    assert_eq!(
+        (again.added, again.changed, again.removed),
+        (0, 0, 0),
+        "nothing to do"
+    );
+    assert_eq!(again.unchanged, 10);
+
+    // Edit one file, delete another, add a third.
+    std::fs::write(
+        docs.path().join("readme.txt"),
+        "The office now opens at eight.\n",
+    )
+    .unwrap();
+    std::fs::remove_file(docs.path().join("notes.md")).unwrap();
+    std::fs::write(docs.path().join("new.txt"), "A brand new file.\n").unwrap();
+    let s = indexer.sync(&src, false).await.unwrap();
+    assert_eq!(
+        (s.added, s.changed, s.removed, s.unchanged),
+        (1, 1, 1, 8),
+        "FR-COL-04"
+    );
+
+    let files = store.list_files(&c.id, None).await.unwrap();
+    assert!(
+        files.iter().all(|f| !f.path.ends_with("notes.md")),
+        "removed file left the index"
+    );
+    let readme = files
+        .iter()
+        .find(|f| f.path.ends_with("readme.txt"))
+        .unwrap();
+    let p = store.passages_of(&readme.id).await.unwrap();
+    assert!(
+        p.iter().any(|x| x.2.contains("opens at eight"))
+            && !p.iter().any(|x| x.2.contains("reception"))
+    );
+}
+
+#[tokio::test]
+async fn touching_a_file_without_changing_it_keeps_its_passages() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(docs.path().join("a.txt"), "Hello there.\n").unwrap();
+    let store = Store::open(&data.path().join("wisemann.db")).await.unwrap();
+    let indexer = Indexer::new(store.clone());
+    let c = store.create_collection("A", "m").await.unwrap();
+    let src = store
+        .add_source(&c.id, docs.path().to_str().unwrap(), "folder", true)
+        .await
+        .unwrap();
+    indexer.sync(&src, false).await.unwrap();
+    let before = store.list_files(&c.id, None).await.unwrap();
+    // Same bytes, new mtime.
+    let content = std::fs::read(docs.path().join("a.txt")).unwrap();
+    std::thread::sleep(Duration::from_millis(1100));
+    std::fs::write(docs.path().join("a.txt"), content).unwrap();
+    let s = indexer.sync(&src, false).await.unwrap();
+    assert_eq!(s.changed, 1);
+    let after = store.list_files(&c.id, None).await.unwrap();
+    assert_eq!((before[0].passages, after[0].passages), (1, 1));
+    assert_eq!(after[0].status, "ok");
+    assert_eq!(
+        before[0].indexed_at, after[0].indexed_at,
+        "not re-indexed: same hash"
+    );
+}
+
+#[tokio::test]
+async fn deleting_a_collection_never_touches_the_users_files() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_corpus(docs.path());
+    let before: Vec<_> = std::fs::read_dir(docs.path())
+        .unwrap()
+        .map(|e| sha(&e.unwrap().path()))
+        .collect();
+    let d = daemon(data.path(), 2000).await;
+    let c = d.collection_create("Temp").await.unwrap();
+    d.source_add(&c.id, docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    idle(&d).await;
+    d.collection_delete("temp").await.unwrap();
+    assert!(d.collection_list().await.unwrap().is_empty());
+    assert!(d.source_list(None).await.unwrap().is_empty());
+    let n: (i64,) =
+        sqlx::query_as("SELECT (SELECT COUNT(*) FROM file) + (SELECT COUNT(*) FROM passage)")
+            .fetch_one(d.store().pool())
+            .await
+            .unwrap();
+    assert_eq!(n.0, 0, "index is gone");
+    let after: Vec<_> = std::fs::read_dir(docs.path())
+        .unwrap()
+        .map(|e| sha(&e.unwrap().path()))
+        .collect();
+    assert_eq!(before, after, "FR-COL-01: files untouched (checksum)");
+}
+
+#[tokio::test]
+async fn names_are_unique_paths_must_exist_and_removed_sources_leave_no_files() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(docs.path().join("a.txt"), "x y z\n").unwrap();
+    let d = daemon(data.path(), 2000).await;
+    d.collection_create("One").await.unwrap();
+    assert_eq!(
+        d.collection_create("one").await.unwrap_err().code,
+        wm_types::ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        d.collection_create("  ").await.unwrap_err().code,
+        wm_types::ErrorCode::InvalidInput
+    );
+    assert_eq!(
+        d.source_add("one", "/no/such/dir", true)
+            .await
+            .unwrap_err()
+            .code,
+        wm_types::ErrorCode::NotFound
+    );
+    assert_eq!(
+        d.source_add("missing", docs.path().to_str().unwrap(), true)
+            .await
+            .unwrap_err()
+            .code,
+        wm_types::ErrorCode::NotFound
+    );
+    let s = d
+        .source_add("one", docs.path().join("a.txt").to_str().unwrap(), true)
+        .await
+        .unwrap();
+    assert_eq!(s.kind, "file", "FR-COL-02: single files too");
+    assert_eq!(
+        d.source_add("one", docs.path().join("a.txt").to_str().unwrap(), true)
+            .await
+            .unwrap_err()
+            .code,
+        wm_types::ErrorCode::InvalidInput
+    );
+    idle(&d).await;
+    assert_eq!(d.collection_files("one", None).await.unwrap().len(), 1);
+    d.source_remove(&s.id).await.unwrap();
+    assert!(d.collection_files("one", None).await.unwrap().is_empty());
+    d.collection_rename("one", "Two").await.unwrap();
+    assert_eq!(d.collection_list().await.unwrap()[0].name, "Two");
+}
+
+#[tokio::test]
+async fn the_watcher_picks_up_edits_and_a_restart_resumes() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(docs.path().join("a.txt"), "first version\n").unwrap();
+    let d = daemon(data.path(), 200).await;
+    let c = d.collection_create("W").await.unwrap();
+    d.source_add(&c.id, docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    idle(&d).await;
+    std::fs::write(docs.path().join("b.txt"), "second file appears\n").unwrap();
+    let mut seen = false;
+    for _ in 0..80 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if d.collection_files(&c.id, Some("ok")).await.unwrap().len() == 2 {
+            seen = true;
+            break;
+        }
+    }
+    assert!(seen, "FSEvents + debounce indexed the new file");
+    drop(d);
+
+    // A restart: files changed while the app was closed are found at start.
+    std::fs::write(docs.path().join("c.txt"), "added while closed\n").unwrap();
+    let d = daemon(data.path(), 200).await;
+    for _ in 0..80 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if d.collection_files(&c.id, Some("ok")).await.unwrap().len() == 3 {
+            return;
+        }
+    }
+    panic!("restart did not resume");
+}
+
+#[tokio::test]
+async fn an_unreachable_folder_does_not_wipe_the_index() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(docs.path().join("a.txt"), "keep me\n").unwrap();
+    let store = Store::open(&data.path().join("wisemann.db")).await.unwrap();
+    let indexer = Indexer::new(store.clone());
+    let c = store.create_collection("A", "m").await.unwrap();
+    let path = docs.path().to_str().unwrap().to_owned();
+    let src = store
+        .add_source(&c.id, &path, "folder", true)
+        .await
+        .unwrap();
+    indexer.sync(&src, false).await.unwrap();
+    drop(docs); // the folder disappears (a drive is unplugged)
+    let s = indexer.sync(&src, false).await.unwrap();
+    assert_eq!(s.removed, 0);
+    assert_eq!(store.list_files(&c.id, None).await.unwrap().len(), 1);
+}

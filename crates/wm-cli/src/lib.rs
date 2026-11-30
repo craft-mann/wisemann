@@ -31,6 +31,16 @@ pub enum Command {
         #[command(subcommand)]
         what: SettingsCmd,
     },
+    /// Collections of documents you can ask about.
+    Collection {
+        #[command(subcommand)]
+        what: CollectionCmd,
+    },
+    /// Folders and files added to collections.
+    Source {
+        #[command(subcommand)]
+        what: SourceCmd,
+    },
     /// Other apps and scripts that use WiseMann.
     Agent {
         #[command(subcommand)]
@@ -58,6 +68,46 @@ pub enum SettingsCmd {
     Get,
     /// Change one setting, e.g. `wisemann settings set theme dark`. WiseMann asks you on screen first.
     Set { key: String, value: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum CollectionCmd {
+    /// All collections with their counts and progress.
+    List,
+    /// Create an empty collection.
+    Create { name: String },
+    /// Rename a collection (by id or name).
+    Rename { collection: String, name: String },
+    /// Delete a collection and its index. Your files are never touched.
+    Delete { collection: String },
+    /// Read the folders again now.
+    Reindex { collection: String },
+    /// Files in a collection and their status.
+    Files {
+        collection: String,
+        /// Only files with this status: queued, indexing, ok, needs_ocr, failed, unsupported.
+        #[arg(long)]
+        status: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum SourceCmd {
+    /// Folders and files added, optionally for one collection.
+    List {
+        #[arg(long)]
+        collection: Option<String>,
+    },
+    /// Add a folder (with everything inside) or a file to a collection.
+    Add {
+        collection: String,
+        path: std::path::PathBuf,
+        /// Don't read subfolders.
+        #[arg(long)]
+        flat: bool,
+    },
+    /// Stop using a folder or file (its index is dropped, the file is not touched).
+    Remove { id: String },
 }
 
 #[derive(Subcommand, Debug)]
@@ -92,6 +142,50 @@ impl Command {
             Command::Settings {
                 what: SettingsCmd::Set { key, value },
             } => ("settings_set", json!({ key: parse_value(value) })),
+            Command::Collection { what } => match what {
+                CollectionCmd::List => ("collection_list", json!({})),
+                CollectionCmd::Create { name } => ("collection_create", json!({ "name": name })),
+                CollectionCmd::Rename { collection, name } => (
+                    "collection_rename",
+                    json!({ "collection": collection, "name": name }),
+                ),
+                CollectionCmd::Delete { collection } => {
+                    ("collection_delete", json!({ "collection": collection }))
+                }
+                CollectionCmd::Reindex { collection } => {
+                    ("collection_reindex", json!({ "collection": collection }))
+                }
+                CollectionCmd::Files { collection, status } => (
+                    "collection_files",
+                    match status {
+                        Some(s) => json!({ "collection": collection, "status": s }),
+                        None => json!({ "collection": collection }),
+                    },
+                ),
+            },
+            Command::Source { what } => match what {
+                SourceCmd::List { collection } => (
+                    "source_list",
+                    match collection {
+                        Some(c) => json!({ "collection": c }),
+                        None => json!({}),
+                    },
+                ),
+                SourceCmd::Add {
+                    collection,
+                    path,
+                    flat,
+                } => (
+                    "source_add",
+                    // The daemon has its own working directory, so send an absolute path.
+                    json!({
+                        "collection": collection,
+                        "path": std::path::absolute(path).unwrap_or_else(|_| path.clone()),
+                        "recursive": !flat,
+                    }),
+                ),
+                SourceCmd::Remove { id } => ("source_remove", json!({ "id": id })),
+            },
             Command::Agent {
                 what: AgentCmd::Clients,
             } => ("agent_client_list", json!({})),
@@ -179,6 +273,55 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
             })
             .unwrap_or_default(),
         "settings_set" => s.get("cli-settings-changed"),
+        "collection_list" => match v.as_array() {
+            Some(a) if !a.is_empty() => a
+                .iter()
+                .map(|c| {
+                    let mut args = wm_i18n::FluentArgs::new();
+                    args.set("name", text(&c["name"]));
+                    args.set("files", c["stats"]["files"].as_u64().unwrap_or(0));
+                    args.set("passages", c["stats"]["passages"].as_u64().unwrap_or(0));
+                    args.set("pending", c["stats"]["pending"].as_u64().unwrap_or(0));
+                    s.get_args("cli-collection-line", Some(&args))
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => s.get("cli-no-collections"),
+        },
+        "collection_files" => match v.as_array() {
+            Some(a) if !a.is_empty() => a
+                .iter()
+                .map(|f| {
+                    let why = f["error_code"]
+                        .as_str()
+                        .map(|c| format!(" ({c})"))
+                        .unwrap_or_default();
+                    format!("{}  {}{}", text(&f["status"]), text(&f["path"]), why)
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => s.get("cli-no-files"),
+        },
+        "source_list" => match v.as_array() {
+            Some(a) if !a.is_empty() => a
+                .iter()
+                .map(|x| {
+                    format!(
+                        "{}  {}  {}",
+                        text(&x["id"]),
+                        text(&x["kind"]),
+                        text(&x["path"])
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => s.get("cli-no-sources"),
+        },
+        "source_add" => s.get("cli-indexing-started"),
+        "collection_create" => text(&v["id"]),
+        "collection_rename" | "collection_delete" | "collection_reindex" | "source_remove" => {
+            s.get("cli-done")
+        }
         "agent_client_list" => match v.as_array() {
             Some(a) if !a.is_empty() => a
                 .iter()

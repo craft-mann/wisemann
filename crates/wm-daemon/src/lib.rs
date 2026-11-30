@@ -2,6 +2,8 @@
 //! confirmation queue behind the `Backend` trait; later milestones add ingestion, models and answers.
 
 mod confirm;
+mod index;
+mod watch;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -13,10 +15,12 @@ use wm_core::{ActionDef, Backend};
 use wm_ipc::Peer;
 use wm_store::{ClientKey, SettingsFile, Store};
 use wm_types::{
-    ActivityEntry, AgentClient, AgentStatus, AppResult, Confirmation, Origin, Settings, SystemInfo,
+    ActivityEntry, AgentClient, AgentStatus, AppError, AppResult, Collection, Confirmation,
+    ErrorCode, FileInfo, Origin, Settings, Source, SystemInfo,
 };
 
 pub use confirm::Confirmations;
+pub use index::{Indexer, Summary};
 
 pub struct Options {
     /// How long a Confirm-tier call waits for the user (FR-AGT-07: 5 minutes).
@@ -24,6 +28,8 @@ pub struct Options {
     /// Development only: approve every new client and every confirmation. Honoured in debug builds
     /// when `WISEMANN_DEV_AUTO_APPROVE=1`; release builds ignore it.
     pub dev_auto_approve: bool,
+    /// Quiet time after a file change before the source is re-read (FR-COL-04: 2 s).
+    pub watch_debounce: Duration,
 }
 
 impl Default for Options {
@@ -32,6 +38,7 @@ impl Default for Options {
             confirm_timeout: Duration::from_secs(300),
             dev_auto_approve: cfg!(debug_assertions)
                 && std::env::var("WISEMANN_DEV_AUTO_APPROVE").is_ok_and(|v| v == "1"),
+            watch_debounce: Duration::from_secs(2),
         }
     }
 }
@@ -42,6 +49,8 @@ pub struct Daemon {
     settings: SettingsFile,
     confirmations: Confirmations,
     dev_auto_approve: bool,
+    indexer: Arc<Indexer>,
+    watches: watch::Watches,
 }
 
 impl Daemon {
@@ -56,13 +65,39 @@ impl Daemon {
         if opts.dev_auto_approve {
             eprintln!("wm-daemon: DEV AUTO-APPROVE is on (debug build): every client and confirmation is allowed");
         }
+        let indexer = Arc::new(Indexer::new(store.clone()));
+        let watches = {
+            let (indexer, store) = (indexer.clone(), store.clone());
+            watch::Watches::start(opts.watch_debounce, move |source_id| {
+                let (indexer, store) = (indexer.clone(), store.clone());
+                tokio::spawn(async move {
+                    if let Ok(src) = store.source(&source_id).await {
+                        indexer.spawn(src, false);
+                    }
+                });
+            })
+        };
+        // Resume after a restart: watch every source and pick up files still queued from last time.
+        for src in store.list_sources(None).await? {
+            if src.watching {
+                watches.watch(&src.id, Path::new(&src.path), src.recursive);
+            }
+            indexer.spawn(src, false);
+        }
         Ok(Arc::new(Daemon {
             settings: SettingsFile::new(&data_dir),
             data_dir,
             store,
             confirmations: Confirmations::new(opts.confirm_timeout),
             dev_auto_approve: opts.dev_auto_approve,
+            indexer,
+            watches,
         }))
+    }
+
+    /// True when no background indexing is running (tests and the UI's progress bar use this).
+    pub fn is_idle(&self) -> bool {
+        self.indexer.is_idle()
     }
 
     pub fn store(&self) -> &Store {
@@ -135,6 +170,77 @@ impl Backend for Daemon {
 
     async fn settings_set(&self, patch: Value, from_app: bool) -> AppResult<Settings> {
         self.settings.update(&patch, from_app)
+    }
+
+    async fn collection_list(&self) -> AppResult<Vec<Collection>> {
+        self.store.list_collections().await
+    }
+
+    async fn collection_create(&self, name: &str) -> AppResult<Collection> {
+        // Embeddings are stubbed until M3; the model id is fixed by the spec's default.
+        self.store.create_collection(name, "bge-m3-q8_0").await
+    }
+
+    async fn collection_rename(&self, collection: &str, name: &str) -> AppResult<()> {
+        let id = self.store.resolve_collection(collection).await?;
+        self.store.rename_collection(&id, name).await
+    }
+
+    async fn collection_delete(&self, collection: &str) -> AppResult<()> {
+        let id = self.store.resolve_collection(collection).await?;
+        for s in self.store.list_sources(Some(&id)).await? {
+            self.watches.unwatch(&s.id);
+        }
+        self.store.delete_collection(&id).await
+    }
+
+    async fn collection_reindex(&self, collection: &str) -> AppResult<()> {
+        let id = self.store.resolve_collection(collection).await?;
+        for s in self.store.list_sources(Some(&id)).await? {
+            self.indexer.spawn(s, true);
+        }
+        Ok(())
+    }
+
+    async fn collection_files(
+        &self,
+        collection: &str,
+        status: Option<&str>,
+    ) -> AppResult<Vec<FileInfo>> {
+        let id = self.store.resolve_collection(collection).await?;
+        self.store.list_files(&id, status).await
+    }
+
+    async fn source_list(&self, collection: Option<&str>) -> AppResult<Vec<Source>> {
+        let id = match collection {
+            Some(c) => Some(self.store.resolve_collection(c).await?),
+            None => None,
+        };
+        self.store.list_sources(id.as_deref()).await
+    }
+
+    async fn source_add(&self, collection: &str, path: &str, recursive: bool) -> AppResult<Source> {
+        let id = self.store.resolve_collection(collection).await?;
+        let p = std::fs::canonicalize(path).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => AppError::new(ErrorCode::NotFound, path),
+            std::io::ErrorKind::PermissionDenied => {
+                AppError::new(ErrorCode::PermissionDenied, path)
+            }
+            _ => AppError::new(ErrorCode::InvalidInput, format!("{path}: {e}")),
+        })?;
+        let kind = if p.is_dir() { "folder" } else { "file" };
+        let src = self
+            .store
+            .add_source(&id, &p.to_string_lossy(), kind, recursive)
+            .await?;
+        self.watches.watch(&src.id, &p, src.recursive);
+        self.indexer.spawn(src.clone(), false);
+        Ok(src)
+    }
+
+    async fn source_remove(&self, id: &str) -> AppResult<()> {
+        self.watches.unwatch(id);
+        self.store.remove_source(id).await
     }
 
     async fn agent_client_list(&self) -> AppResult<Vec<AgentClient>> {

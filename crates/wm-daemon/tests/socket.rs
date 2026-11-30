@@ -21,6 +21,7 @@ async fn rig() -> Rig {
     let opts = Options {
         confirm_timeout: Duration::from_millis(400),
         dev_auto_approve: false,
+        ..Options::default()
     };
     let daemon = Daemon::open_with(dir.path(), opts).await.unwrap();
     let listener = wm_ipc::bind(&sock).await.unwrap();

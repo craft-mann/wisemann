@@ -25,7 +25,12 @@ pub fn scan(root: &Path, recursive: bool) -> Vec<Found> {
         .filter(|e| e.file_type().is_file())
         .filter_map(|e| {
             let m = e.metadata().ok()?;
-            let mtime = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
+            let mtime = m
+                .modified()
+                .ok()?
+                .duration_since(UNIX_EPOCH)
+                .ok()?
+                .as_secs() as i64;
             Some(Found {
                 path: e.into_path(),
                 size: m.len(),

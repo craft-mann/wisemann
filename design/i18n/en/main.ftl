@@ -166,3 +166,23 @@ cli-settings-changed = Changed.
 ## Language names (the same in every language)
 lang-name-en = English
 lang-name-vi = Tiếng Việt
+
+# M2: collections and sources
+action-collection_list-desc = List your collections with their file and passage counts and indexing progress.
+action-collection_create-desc = Create an empty collection to hold folders and files.
+action-collection_rename-desc = Rename a collection.
+action-collection_delete-desc = Delete a collection and its index and history. Your files are never touched.
+action-collection_reindex-desc = Read the folders again now. Files that failed before are retried.
+action-collection_files-desc = List the files in a collection with their status (up to date, needs OCR, couldn't read) and why.
+action-source_list-desc = List the folders and files added to collections.
+action-source_add-desc = Add a folder (with everything inside) or a single file to a collection. It is read from then on and kept up to date.
+action-source_remove-desc = Stop using a folder or file in its collection and drop its index. The file itself is not touched.
+cli-no-collections = No collections yet. Create one with `wisemann collection create <name>`.
+cli-no-files = No files.
+cli-no-sources = No folders or files added yet.
+cli-done = Done.
+cli-indexing-started = Added. Reading files in the background; see progress with `wisemann collection list`.
+cli-collection-line = { $name }: { $files } files, { $passages } passages{ $pending ->
+    [0] { "" }
+   *[other] , { $pending } still being read
+}

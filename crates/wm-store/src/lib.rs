@@ -3,9 +3,11 @@
 //! of the same pool (their tables already exist from migration 0001).
 
 mod agents;
+mod library;
 mod settings;
 
 pub use agents::ClientKey;
+pub use library::{FileRow, NewPassage};
 pub use settings::SettingsFile;
 
 use std::path::Path;
@@ -40,6 +42,10 @@ pub fn new_id() -> String {
 const MIGRATIONS: &[(&str, &str)] = &[
     ("0001_init", include_str!("../migrations/0001_init.sql")),
     ("0002_agents", include_str!("../migrations/0002_agents.sql")),
+    (
+        "0003_library",
+        include_str!("../migrations/0003_library.sql"),
+    ),
 ];
 
 async fn migrate(pool: &SqlitePool) -> Result<(), AppError> {
@@ -185,7 +191,7 @@ mod tests {
             .await
             .unwrap();
         sqlx::query("INSERT INTO file VALUES ('f1','s1','/x/a.pdf','application/pdf',1,1,'h','ok',NULL,1,1)").execute(p).await.unwrap();
-        sqlx::query("INSERT INTO passage VALUES ('p1','f1',0,1,NULL,0,10,3)")
+        sqlx::query("INSERT INTO passage (id,file_id,ordinal,page,section,char_start,char_end,token_count) VALUES ('p1','f1',0,1,NULL,0,10,3)")
             .execute(p)
             .await
             .unwrap();

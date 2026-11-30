@@ -155,3 +155,23 @@ cli-settings-changed = Đã thay đổi.
 ## Language names (the same in every language)
 lang-name-en = English
 lang-name-vi = Tiếng Việt
+
+# M2: bộ sưu tập và nguồn
+action-collection_list-desc = Liệt kê các bộ sưu tập cùng số tệp, số đoạn và tiến độ lập chỉ mục.
+action-collection_create-desc = Tạo một bộ sưu tập trống để chứa thư mục và tệp.
+action-collection_rename-desc = Đổi tên một bộ sưu tập.
+action-collection_delete-desc = Xóa một bộ sưu tập cùng chỉ mục và lịch sử của nó. Tệp của bạn không bao giờ bị động đến.
+action-collection_reindex-desc = Đọc lại các thư mục ngay bây giờ. Những tệp từng lỗi sẽ được thử lại.
+action-collection_files-desc = Liệt kê các tệp trong bộ sưu tập cùng trạng thái (đã cập nhật, cần OCR, không đọc được) và lý do.
+action-source_list-desc = Liệt kê các thư mục và tệp đã thêm vào bộ sưu tập.
+action-source_add-desc = Thêm một thư mục (cùng mọi thứ bên trong) hoặc một tệp vào bộ sưu tập. Từ đó nó được đọc và luôn được cập nhật.
+action-source_remove-desc = Ngừng dùng một thư mục hoặc tệp trong bộ sưu tập và xóa chỉ mục của nó. Bản thân tệp không bị động đến.
+cli-no-collections = Chưa có bộ sưu tập nào. Tạo một bộ bằng `wisemann collection create <tên>`.
+cli-no-files = Không có tệp nào.
+cli-no-sources = Chưa thêm thư mục hay tệp nào.
+cli-done = Xong.
+cli-indexing-started = Đã thêm. Đang đọc tệp ở chế độ nền; xem tiến độ bằng `wisemann collection list`.
+cli-collection-line = { $name }: { $files } tệp, { $passages } đoạn{ $pending ->
+    [0] { "" }
+   *[other] , còn { $pending } tệp đang được đọc
+}

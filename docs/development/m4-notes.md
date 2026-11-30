@@ -56,3 +56,24 @@ Small sample, one seed: indicative only. Reproduce with `eval/fetch.sh && cargo 
 **Neither target is met, and the reranker did not help.** The reranker itself works (relevant passage 0.98, irrelevant 0.00002, in English and Vietnamese; `wm-engine-llama --test rerank`). My reading, not yet confirmed: SQuAD 2.0's unanswerable questions are written to look answerable (the right topic, a plausible-but-wrong detail), so the passage is relevant and the model's sentence is "supported" by it, even though it answers a different question. Relevance and verification scores can't catch that; only the model saying NOT_FOUND can, and a 4B model says it too rarely.
 
 What to try next, in order: (1) look at the failing cases by hand, which `wm-eval` doesn't print yet; (2) a larger answer model (Qwen3 14B or 32B; this machine can run both); (3) a stricter prompt or a second "does this passage answer this exact question" check; (4) bigger samples before trusting any change. The spec's targets were set for Qwen3 14B, so the 4B result is not yet a verdict on the design.
+
+## Second round: the metric split, and Qwen3 14B (30 Nov 2026, same 60 questions plus 30 off-corpus)
+
+The first round mixed two different things. SQuAD 2.0's "unanswerable" questions are adversarial rewrites of answerable ones ("Who invaded Scotland in the 10th century?" over a page about the Normans): the topic is present, one detail is false. That is not the product's promise ("not in your documents"), so `wm-eval` now reports it separately from **off-corpus** questions, taken from articles that were not indexed at all.
+
+| | Target | Qwen3 4B | Qwen3 14B |
+| --- | --- | --- | --- |
+| Not-found, topic absent (NFR-QUAL-02) | 90% | **100%** of 30 | **100%** of 30 |
+| Citation precision (NFR-QUAL-01) | 95% | 90.0% of 20 | **96.4%** of 28 |
+| Answerable questions answered | n/a | 66.7% | 93.3% |
+| Answer contains a gold answer | n/a | 50% | 90% |
+| Not-found, adversarial false premise | none set | 50% | 36.7% |
+| Median / p95 time to a finished answer | n/a | 4.0 s / 4.6 s | 13.7 s / 15.8 s |
+
+What this says, with a 90-question sample and one seed (indicative, not a verdict):
+
+- **The core promise holds on both models:** when the documents don't cover the topic, nothing is invented (60 of 60).
+- **14B meets the citation target and answers far more of what is answerable**; 4B is too timid and too loose.
+- **False-premise questions are the open weakness**, and the bigger model is slightly worse at them: it answers helpfully instead of noticing the premise is wrong. The reranker and the verifier cannot catch this because the cited passage really is about the topic. Ideas, untested: a prompt line telling the model to check names, dates and numbers in the question against the passages before answering; a second pass asking "does the passage state exactly what the question assumes?".
+- **Latency:** 13.7 s to a finished answer on 14B on an M4 Pro, in a debug-friendly path with no streaming. NFR-PERF-02 is about the first token (2.5 s); that can't be measured until streaming exists. Prompt processing of eight passages is probably most of it.
+- The reranker made no measurable difference in round one; it stays optional and off unless its model is installed.

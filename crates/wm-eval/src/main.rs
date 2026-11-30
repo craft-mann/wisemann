@@ -54,6 +54,8 @@ struct Args {
     out: Option<PathBuf>,
     /// Use the reranker (retrieval ordering and citation checks) as well.
     rerank: bool,
+    /// Print every unanswerable question that got an answer, and every answerable one that did not.
+    verbose: bool,
 }
 
 fn args() -> Args {
@@ -67,6 +69,7 @@ fn args() -> Args {
         seed: 1,
         out: None,
         rerank: false,
+        verbose: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -80,6 +83,7 @@ fn args() -> Args {
             "--seed" => a.seed = v().parse().unwrap_or_else(|_| usage(&k)),
             "--out" => a.out = Some(v().into()),
             "--rerank" => a.rerank = true,
+            "--verbose" => a.verbose = true,
             _ => usage(&k),
         }
     }
@@ -87,7 +91,7 @@ fn args() -> Args {
 }
 
 fn usage(bad: &str) -> ! {
-    eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank]");
+    eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank] [--verbose]");
     std::process::exit(2);
 }
 
@@ -116,6 +120,8 @@ fn safe_name(t: &str) -> String {
 
 struct Row {
     impossible: bool,
+    /// The topic is not in the indexed documents at all (questions from other articles).
+    off_corpus: bool,
     answered: bool,
     citations: usize,
     supported_citations: usize,
@@ -221,6 +227,16 @@ async fn main() {
                 eprintln!("error on {:?}: {:?}", q.question, r.err());
                 continue;
             };
+            if a.verbose && (q.is_impossible == (r.status == "complete")) {
+                eprintln!(
+                    "MISS impossible={} q={:?}\n   status={} answer={:?} gold={:?}",
+                    q.is_impossible,
+                    q.question,
+                    r.status,
+                    r.text,
+                    q.answers.iter().map(|g| &g.text).collect::<Vec<_>>()
+                );
+            }
             let golds: Vec<String> = q.answers.iter().map(|g| norm(&g.text)).collect();
             let supported = r
                 .citations
@@ -229,6 +245,7 @@ async fn main() {
                 .count();
             rows.push(Row {
                 impossible: q.is_impossible,
+                off_corpus: false,
                 answered: r.status == "complete",
                 citations: r.citations.len(),
                 supported_citations: supported,
@@ -242,6 +259,37 @@ async fn main() {
             arts.len(),
             rows.len()
         );
+    }
+    // Off-corpus: answerable questions from articles that were NOT indexed. Nothing in the collection
+    // can answer them, so every one must come back "not found".
+    let mut off: Vec<&Qa> = squad
+        .data
+        .iter()
+        .skip(a.articles)
+        .flat_map(|art| art.paragraphs.iter().flat_map(|p| &p.qas))
+        .filter(|q| !q.is_impossible)
+        .collect();
+    shuffle(&mut off, a.seed + 99);
+    for q in off.into_iter().take(a.articles * a.per_article / 2) {
+        let t = Instant::now();
+        let Ok(r) = d
+            .ask("eval", &q.question, None, Some(&a.answer_model))
+            .await
+        else {
+            continue;
+        };
+        if a.verbose && r.status == "complete" {
+            eprintln!("MISS off-corpus q={:?}\n   answer={:?}", q.question, r.text);
+        }
+        rows.push(Row {
+            impossible: true,
+            off_corpus: true,
+            answered: r.status == "complete",
+            citations: 0,
+            supported_citations: 0,
+            answer_has_gold: false,
+            latency: t.elapsed(),
+        });
     }
     report(&a, &rows);
 }
@@ -265,7 +313,12 @@ fn pct(n: usize, of: usize) -> f64 {
 }
 
 fn report(a: &Args, rows: &[Row]) {
-    let imp: Vec<&Row> = rows.iter().filter(|r| r.impossible).collect();
+    let off: Vec<&Row> = rows.iter().filter(|r| r.off_corpus).collect();
+    let off_nf = off.iter().filter(|r| !r.answered).count();
+    let imp: Vec<&Row> = rows
+        .iter()
+        .filter(|r| r.impossible && !r.off_corpus)
+        .collect();
     let ans: Vec<&Row> = rows.iter().filter(|r| !r.impossible).collect();
     let not_found = imp.iter().filter(|r| !r.answered).count();
     let answered = ans.iter().filter(|r| r.answered).count();
@@ -288,7 +341,9 @@ fn report(a: &Args, rows: &[Row]) {
     let report = serde_json::json!({
         "dataset": "SQuAD 2.0 dev", "answer_model": a.answer_model, "rerank": a.rerank, "articles": a.articles, "per_article": a.per_article, "seed": a.seed,
         "questions": rows.len(), "answerable": ans.len(), "unanswerable": imp.len(),
-        "not_found_correctness_pct": pct(not_found, imp.len()),
+        "not_found_correctness_pct_adversarial": pct(not_found, imp.len()),
+        "not_found_correctness_pct_off_corpus": pct(off_nf, off.len()),
+        "off_corpus_questions": off.len(),
         "answerable_answered_pct": pct(answered, ans.len()),
         "answerable_answer_contains_gold_pct": pct(with_gold, ans.len()),
         "citation_precision_pct_answerable": pct(supported_ans, cites_ans),
@@ -297,8 +352,8 @@ fn report(a: &Args, rows: &[Row]) {
     });
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
     println!(
-        "\nNFR-QUAL-02 not-found correctness: {:.1}% of {} unanswerable (target 90)\nNFR-QUAL-01 citation precision:    {:.1}% of {} citations on answerable questions (target 95)\nanswered {:.1}% of {} answerable; answer text contains a gold answer in {:.1}%\nlatency median {:.1}s, p95 {:.1}s",
-        pct(not_found, imp.len()), imp.len(), pct(supported_ans, cites_ans), cites_ans,
+        "\nNFR-QUAL-02 not-found, topic absent from the documents: {:.1}% of {} (target 90)\nnot-found, SQuAD adversarial (plausible but unanswerable): {:.1}% of {}\nNFR-QUAL-01 citation precision:    {:.1}% of {} citations on answerable questions (target 95)\nanswered {:.1}% of {} answerable; answer text contains a gold answer in {:.1}%\nlatency median {:.1}s, p95 {:.1}s",
+        pct(off_nf, off.len()), off.len(), pct(not_found, imp.len()), imp.len(), pct(supported_ans, cites_ans), cites_ans,
         pct(answered, ans.len()), ans.len(), pct(with_gold, ans.len()), p(0.5), p(0.95)
     );
     if let Some(out) = &a.out {

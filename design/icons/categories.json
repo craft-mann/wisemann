@@ -1,0 +1,83 @@
+{
+  "Brand": [
+    "owl"
+  ],
+  "Ask": [
+    "search",
+    "send",
+    "message",
+    "history",
+    "quote",
+    "copy",
+    "compare",
+    "external-link"
+  ],
+  "Knowledge": [
+    "folder",
+    "folder-plus",
+    "file",
+    "file-text",
+    "collection",
+    "database",
+    "scan",
+    "book",
+    "filter",
+    "calendar"
+  ],
+  "Models and system": [
+    "chip",
+    "memory",
+    "gauge",
+    "server",
+    "plug",
+    "terminal",
+    "download",
+    "upload",
+    "keyboard"
+  ],
+  "Privacy": [
+    "lock",
+    "shield",
+    "shield-check",
+    "offline",
+    "eye",
+    "eye-off"
+  ],
+  "Status": [
+    "check",
+    "check-circle",
+    "x-circle",
+    "alert-triangle",
+    "info",
+    "help",
+    "loader"
+  ],
+  "Actions": [
+    "plus",
+    "minus",
+    "x",
+    "edit",
+    "trash",
+    "refresh",
+    "more",
+    "pin",
+    "play",
+    "pause",
+    "stop"
+  ],
+  "Navigation": [
+    "chevron-down",
+    "chevron-up",
+    "chevron-left",
+    "chevron-right",
+    "arrow-left",
+    "sidebar",
+    "settings"
+  ],
+  "Appearance": [
+    "sun",
+    "moon",
+    "monitor",
+    "globe"
+  ]
+}

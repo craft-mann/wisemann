@@ -1,0 +1,138 @@
+# Chuỗi giao diện WiseMann — Tiếng Việt (vi). Cú pháp Fluent: https://projectfluent.org
+# Giọng văn: rõ ràng, ngắn gọn, bình tĩnh. Chỉ viết hoa chữ đầu câu. Không dùng dấu chấm than.
+# Ghi chú cho người dịch: giữ nguyên tên riêng (WiseMann, LM Studio, Ollama, OCR, MCP).
+
+app-name = WiseMann
+app-tagline = Hỏi tài liệu của bạn. Nhận câu trả lời có trích dẫn. Không gì rời khỏi máy tính của bạn.
+
+## Thanh bên
+nav-collections = Bộ sưu tập
+nav-new-collection = Bộ sưu tập mới
+nav-history = Lịch sử
+nav-templates = Mẫu
+nav-settings = Cài đặt
+nav-collapse = Thu gọn thanh bên
+nav-expand = Mở rộng thanh bên
+status-offline = Ngoại tuyến · không gì rời khỏi thiết bị này
+status-model = Mô hình
+status-indexed = Đã lập chỉ mục { $count } tệp
+
+## Hỏi
+ask-placeholder = Hỏi về { $collection }
+ask-send = Hỏi
+ask-stop = Dừng
+ask-searched = Đã tìm trong { $count } tài liệu
+ask-thinking = Đang đọc tài liệu của bạn…
+ask-not-found-title = Không tìm thấy trong tài liệu của bạn
+ask-not-found-body = Không có đoạn nào trong { $collection } trả lời câu này. Hãy thử từ khác, hoặc thêm tệp có liên quan.
+ask-strict-on = Trích dẫn nghiêm ngặt: bật
+ask-compare = So sánh song song
+ask-export = Xuất kèm trích dẫn
+ask-copy = Sao chép
+ask-copied = Đã sao chép
+ask-filter-type = Mọi loại tệp
+ask-filter-date = Mọi thời gian
+sources-title = Nguồn
+source-open = Mở tại đoạn này
+source-page = Trang { $page }
+source-missing = { $count } tài liệu không có điều khoản phù hợp
+
+## Bộ sưu tập
+collection-files = { $count } tệp
+collection-passages = { $count } đoạn
+collection-updated = Cập nhật { $when }
+collection-add = Thêm thư mục hoặc tệp
+collection-reindex = Lập chỉ mục lại tất cả
+collection-delete = Xóa bộ sưu tập
+collection-delete-confirm = Xóa { $name }? Tệp của bạn vẫn giữ nguyên; chỉ chỉ mục bị xóa.
+collection-rename = Đổi tên
+source-folder = Thư mục, gồm cả thư mục con
+source-file = Một tệp
+source-watching = Theo dõi
+status-up-to-date = Đã cập nhật
+status-updating = Đang cập nhật
+status-needs-ocr = { $count } trang cần OCR
+status-failed = Không đọc được
+status-unsupported = Loại tệp không được hỗ trợ
+indexing-progress = Đang lập chỉ mục { $count } tệp đã thay đổi
+indexing-paused = Đã tạm dừng lập chỉ mục
+connect-title = Kết nối nguồn
+connect-body = Trình kết nối sao chép tệp vào chỉ mục cục bộ của bộ sưu tập này. Tài liệu của bạn không bao giờ được tải lên đâu cả.
+
+## Bắt đầu
+onboarding-welcome-title = Tài liệu của bạn, được trả lời riêng tư
+onboarding-welcome-body = WiseMann đọc các tệp bạn chọn và trả lời câu hỏi về chúng, kèm trích dẫn cho từng ý. Ứng dụng chạy trên máy tính này và hoạt động ngoại tuyến.
+onboarding-start = Bắt đầu
+onboarding-models-title = Chọn mô hình phù hợp với máy tính này
+onboarding-models-body = WiseMann đã kiểm tra phần cứng của bạn. Sau khi tải xong, không cần kết nối internet.
+onboarding-recommended = Đề xuất
+onboarding-too-big = Cần khoảng { $gb } GB bộ nhớ. Mô hình sẽ chạy chậm trên máy này.
+onboarding-download = Tải xuống và tiếp tục
+onboarding-use-existing = Đã dùng LM Studio hoặc Ollama? Kết nối thay vì tải
+onboarding-first-collection-title = Tạo bộ sưu tập đầu tiên
+onboarding-first-collection-body = Bộ sưu tập là một nhóm thư mục mà bạn đặt câu hỏi, như "Hợp đồng 2026" hoặc "Chính sách nhân sự".
+onboarding-choose-folder = Chọn thư mục
+onboarding-done = Bắt đầu hỏi
+
+## Mô hình
+models-title = Mô hình
+models-answer = Mô hình trả lời
+models-search = Mô hình tìm kiếm
+models-backend = Công cụ chạy
+backend-builtin = Tích hợp sẵn (llama.cpp)
+backend-lmstudio = LM Studio
+backend-ollama = Ollama
+backend-openai = Máy chủ khác tương thích OpenAI
+model-download = Tải xuống
+model-downloading = Đang tải { $percent }%
+model-loaded = Đã nạp
+model-unload = Gỡ khỏi bộ nhớ
+model-remove = Xóa
+model-speed = ~{ $wps } từ/giây
+model-size = { $gb } GB
+
+## Cài đặt
+settings-general = Chung
+settings-appearance = Giao diện
+settings-privacy = Quyền riêng tư
+settings-shortcuts = Phím tắt
+settings-about = Giới thiệu
+theme-light = Sáng
+theme-dark = Tối
+theme-system = Theo hệ thống
+language = Ngôn ngữ
+privacy-encrypt = Mã hóa bộ sưu tập
+privacy-encrypt-desc = Khóa được lưu trong chuỗi khóa của hệ thống
+privacy-strict = Chỉ trả lời khi có trích dẫn
+privacy-strict-desc = Báo "không tìm thấy" thay vì đoán
+privacy-network = Cho phép truy cập mạng
+privacy-network-desc = Chỉ dùng để tải mô hình và cho các trình kết nối bạn bật
+privacy-telemetry = Gửi dữ liệu sử dụng ẩn danh
+privacy-telemetry-desc = Tắt. WiseMann không gửi gì trừ khi bạn bật mục này.
+api-local = API cục bộ và MCP
+api-local-desc = Cho phép các công cụ khác trên máy này hỏi bộ sưu tập của bạn. Chỉ lắng nghe trên localhost.
+
+## Lỗi và trạng thái
+error-model-missing-title = Chưa nạp mô hình
+error-model-missing-body = Tải một mô hình hoặc kết nối LM Studio hay Ollama để bắt đầu hỏi.
+error-out-of-memory = Mô hình đã hết bộ nhớ. Hãy thử mô hình nhỏ hơn hoặc đóng bớt ứng dụng khác.
+error-file-locked = { $file } đang mở trong ứng dụng khác. WiseMann sẽ thử lại khi tệp được đóng.
+error-disk-full = Không đủ dung lượng đĩa để tải xong. Hãy giải phóng { $gb } GB rồi thử lại.
+error-backend-unreachable = Không kết nối được { $backend } tại { $url }. Ứng dụng đó có đang chạy không?
+action-retry = Thử lại
+action-cancel = Hủy
+action-save = Lưu
+action-close = Đóng
+action-learn-more = Tìm hiểu thêm
+empty-collections-title = Tạo bộ sưu tập đầu tiên
+empty-collections-body = Thêm một thư mục tài liệu và hỏi bất cứ điều gì về chúng.
+empty-history-title = Chưa có câu hỏi nào
+empty-history-body = Các câu hỏi của bạn sẽ xuất hiện ở đây để bạn quay lại câu trả lời và nguồn của nó.
+
+## Agents and command line
+action-system_info-desc = Hiển thị chip, bộ nhớ và dung lượng ổ đĩa trống của máy Mac này.
+action-agent_status-desc = Cho biết các ứng dụng khác và dòng lệnh có được dùng WiseMann hay không.
+cli-agent-access-off = Các ứng dụng khác và dòng lệnh chưa thể dùng WiseMann. Hãy bật trong Cài đặt › Trợ lý và dòng lệnh.
+cli-not-running = WiseMann chưa chạy. Hãy mở ứng dụng, hoặc khởi động bằng lệnh: wisemann daemon
+cli-status-on = WiseMann đang chạy. Phiên bản { $version }.
+cli-denied = WiseMann không cho phép thao tác đó. Hãy kiểm tra Cài đặt › Trợ lý và dòng lệnh.

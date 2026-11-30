@@ -1,0 +1,149 @@
+# WiseMann UI strings — English (en). Fluent syntax: https://projectfluent.org
+# Voice: plain, direct, calm. Sentence case. No "please", no "successfully", no exclamation marks.
+
+app-name = WiseMann
+app-tagline = Ask your documents. Get cited answers. Nothing leaves your computer.
+
+## Sidebar
+nav-collections = Collections
+nav-new-collection = New collection
+nav-history = History
+nav-templates = Templates
+nav-settings = Settings
+nav-collapse = Collapse sidebar
+nav-expand = Expand sidebar
+status-offline = Offline · nothing leaves this device
+status-model = Model
+status-indexed = { $count ->
+    [one] { $count } file indexed
+   *[other] { $count } files indexed
+}
+
+## Ask
+ask-placeholder = Ask about { $collection }
+ask-send = Ask
+ask-stop = Stop
+ask-searched = Searched { $count } documents
+ask-thinking = Reading your documents…
+ask-not-found-title = Not found in your documents
+ask-not-found-body = No passage in { $collection } answers this. Try different words, or add the files that would.
+ask-strict-on = Strict citations: on
+ask-compare = Compare side by side
+ask-export = Export with citations
+ask-copy = Copy
+ask-copied = Copied
+ask-filter-type = All file types
+ask-filter-date = Any date
+sources-title = Sources
+source-open = Open at this passage
+source-page = Page { $page }
+source-missing = { $count ->
+    [one] 1 document has no matching clause
+   *[other] { $count } documents have no matching clause
+}
+
+## Collections
+collection-files = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}
+collection-passages = { $count } passages
+collection-updated = Updated { $when }
+collection-add = Add folder or files
+collection-reindex = Re-index all
+collection-delete = Delete collection
+collection-delete-confirm = Delete { $name }? Your files stay where they are; only the index is removed.
+collection-rename = Rename
+source-folder = Folder, includes subfolders
+source-file = Single file
+source-watching = Watching
+status-up-to-date = Up to date
+status-updating = Updating
+status-needs-ocr = { $count ->
+    [one] 1 page needs OCR
+   *[other] { $count } pages need OCR
+}
+status-failed = Couldn't read
+status-unsupported = File type not supported
+indexing-progress = Indexing { $count } changed files
+indexing-paused = Indexing paused
+connect-title = Connect a source
+connect-body = Connectors copy files into this collection's local index. Your documents are never uploaded anywhere.
+
+## Onboarding
+onboarding-welcome-title = Your documents, answered privately
+onboarding-welcome-body = WiseMann reads the files you choose and answers questions about them, with a citation for every claim. It runs on this computer and works offline.
+onboarding-start = Get started
+onboarding-models-title = Pick the models that fit this computer
+onboarding-models-body = WiseMann checked your hardware. After the download, no internet connection is needed.
+onboarding-recommended = Recommended
+onboarding-too-big = Needs about { $gb } GB of memory. It will run slowly on this computer.
+onboarding-download = Download and continue
+onboarding-use-existing = Already use LM Studio or Ollama? Connect it instead
+onboarding-first-collection-title = Make your first collection
+onboarding-first-collection-body = A collection is a set of folders you ask questions about, like "Contracts 2026" or "HR policies".
+onboarding-choose-folder = Choose a folder
+onboarding-done = Start asking
+
+## Models
+models-title = Models
+models-answer = Answer model
+models-search = Search model
+models-backend = Engine
+backend-builtin = Built-in (llama.cpp)
+backend-lmstudio = LM Studio
+backend-ollama = Ollama
+backend-openai = Other OpenAI-compatible server
+model-download = Download
+model-downloading = Downloading { $percent }%
+model-loaded = Loaded
+model-unload = Unload
+model-remove = Remove
+model-speed = ~{ $wps } words/sec
+model-size = { $gb } GB
+
+## Settings
+settings-general = General
+settings-appearance = Appearance
+settings-privacy = Privacy
+settings-shortcuts = Keyboard shortcuts
+settings-about = About
+theme-light = Light
+theme-dark = Dark
+theme-system = System
+language = Language
+privacy-encrypt = Encrypt collections
+privacy-encrypt-desc = Key kept in your system keychain
+privacy-strict = Answer only with citations
+privacy-strict-desc = Say "not found" instead of guessing
+privacy-network = Allow network access
+privacy-network-desc = Only for model downloads and connectors you turn on
+privacy-telemetry = Send anonymous usage data
+privacy-telemetry-desc = Off. WiseMann never sends anything unless you turn this on.
+api-local = Local API and MCP
+api-local-desc = Lets other tools on this computer ask your collections. Bound to localhost.
+
+## Errors and states
+error-model-missing-title = No model loaded
+error-model-missing-body = Download a model or connect LM Studio or Ollama to start asking.
+error-out-of-memory = The model ran out of memory. Try a smaller model or close other apps.
+error-file-locked = { $file } is open in another app. WiseMann will retry when it's closed.
+error-disk-full = Not enough disk space to finish the download. Free { $gb } GB and try again.
+error-backend-unreachable = Can't reach { $backend } at { $url }. Is it running?
+action-retry = Try again
+action-cancel = Cancel
+action-save = Save
+action-close = Close
+action-learn-more = Learn more
+empty-collections-title = Start your first collection
+empty-collections-body = Add a folder of documents and ask anything about them.
+empty-history-title = No questions yet
+empty-history-body = Questions you ask appear here, so you can return to an answer and its sources.
+
+## Agents and command line
+action-system_info-desc = Show this Mac's chip, memory and free disk space.
+action-agent_status-desc = Show whether other apps and the command line may use WiseMann.
+cli-agent-access-off = Other apps and the command line can't use WiseMann yet. Turn it on in Settings › Agents & CLI.
+cli-not-running = WiseMann isn't running. Open the app, or start it with: wisemann daemon
+cli-status-on = WiseMann is running. Version { $version }.
+cli-denied = WiseMann didn't allow that. Check Settings › Agents & CLI.

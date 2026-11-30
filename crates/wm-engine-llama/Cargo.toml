@@ -9,3 +9,7 @@ rust-version.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+wm-types.workspace = true
+llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["metal"] }

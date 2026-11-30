@@ -64,6 +64,8 @@ pub fn socket_candidates() -> Vec<PathBuf> {
 pub struct Peer {
     /// Declared in `hello`.
     pub name: Option<String>,
+    /// Process id of the other end, from the kernel (not declared by the client).
+    pub pid: Option<i32>,
 }
 
 #[async_trait::async_trait]
@@ -105,9 +107,11 @@ pub async fn serve<H: Handler>(listener: UnixListener, handler: Arc<H>) {
 }
 
 async fn serve_connection<H: Handler>(stream: UnixStream, handler: Arc<H>) -> std::io::Result<()> {
+    // The socket is 0600 in a 0700 folder, so only this user (and root) can connect at all.
+    let pid = stream.peer_cred().ok().and_then(|c| c.pid());
     let (r, mut w) = stream.into_split();
     let mut lines = BufReader::new(r).lines();
-    let mut peer = Peer::default();
+    let mut peer = Peer { name: None, pid };
     while let Some(line) = lines.next_line().await? {
         if line.trim().is_empty() {
             continue;

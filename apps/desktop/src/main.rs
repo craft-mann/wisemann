@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use tauri::State;
 use wm_daemon::Daemon;
-use wm_types::AppError;
+use wm_types::{AppError, Origin};
 
 /// Desktop calls bypass the agent gate: the user is at the keyboard.
 #[tauri::command]
@@ -16,7 +16,13 @@ async fn action(
     name: String,
     params: Option<Value>,
 ) -> Result<Value, AppError> {
-    wm_core::dispatch(&**daemon, &name, params.unwrap_or(Value::Null)).await
+    wm_core::call(
+        &**daemon,
+        &Origin::Desktop,
+        &name,
+        params.unwrap_or(Value::Null),
+    )
+    .await
 }
 
 fn main() {
@@ -24,7 +30,8 @@ fn main() {
         .setup(|app| {
             let data = wm_ipc::data_dir();
             std::fs::create_dir_all(&data)?;
-            let daemon = Daemon::new(data);
+            let daemon =
+                tauri::async_runtime::block_on(Daemon::open(data)).map_err(|e| e.to_string())?;
             let serving = daemon.clone();
             tauri::async_runtime::spawn(async move {
                 // Another daemon already owns the socket: the app still works in-process.

@@ -99,6 +99,9 @@ Every action exists three times with identical behaviour: a button in the app, a
 ```sh
 wisemann status                  # is WiseMann running, and may other apps use it?
 wisemann system info --json      # chip, memory, free disk
+wisemann settings get            # theme, language, shortcuts, …
+wisemann settings set theme dark # asks you on screen first
+wisemann agent clients           # which apps connected, and who you approved
 wisemann agent-reference         # Markdown list of every command and MCP tool
 wisemann mcp                     # MCP server on stdio, for Claude Desktop, Cursor, …
 ```
@@ -173,10 +176,10 @@ make deny                        # licences, advisories, no analytics crates
 WM_PROFILE=debug packaging/macos/bundle.sh   # target/bundle/WiseMann.app, ad-hoc signed, sandboxed
 ```
 
-Try the CLI against a throwaway profile (agent access is off until you switch it on):
+Try the CLI against a throwaway profile. Agent access is off and new apps wait for your approval; a debug build started with `WISEMANN_DEV_AUTO_APPROVE=1` skips both prompts so you can try it without the UI:
 
 ```sh
-export WISEMANN_DATA_DIR=$(mktemp -d)
+export WISEMANN_DATA_DIR=$(mktemp -d) WISEMANN_DEV_AUTO_APPROVE=1
 cargo run -p wm-daemon &
 echo '{"agent_access": true}' > "$WISEMANN_DATA_DIR/settings.json"
 cargo run -p wm-cli -- status
@@ -191,8 +194,8 @@ Releases are signed and notarized locally by the maintainer with `packaging/maco
 | | Milestone | State |
 | --- | --- | --- |
 | M0 | Skeleton: workspace, action layer, CLI, MCP, app shell, CI | done |
-| M1 | Store and types: SQLite, settings, agent switch and approvals, Fluent, theme and language | next |
-| M2 | Ingestion: parsers, chunker, folder watching, job queue | |
+| M1 | Store and types: SQLite, settings, agent switch and approvals, Fluent, theme and language | done (one security advisory awaiting a decision) |
+| M2 | Ingestion: parsers, chunker, folder watching, job queue | next |
 | M3 | Models: hardware check, catalog, download, llama.cpp engine, LM Studio and Ollama | |
 | M4 | Retrieval and answers: hybrid search, rerank, citations, evaluation set | |
 | M5 | Every screen and state from the design | |

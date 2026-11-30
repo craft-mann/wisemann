@@ -105,3 +105,198 @@ pub struct AgentStatus {
     pub version: String,
     pub data_dir: String,
 }
+
+// ---------------------------------------------------------------------------------------------
+// Settings (spec 02 `settings_get` / `settings_set`, spec 04 agent settings)
+// ---------------------------------------------------------------------------------------------
+
+use std::collections::BTreeMap;
+
+/// Colour theme. `System` follows macOS, live (FR-SET-01).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    Light,
+    Dark,
+    #[default]
+    System,
+}
+
+impl Theme {
+    /// Value of `data-theme` on `<html>`; `None` removes the attribute so the OS decides.
+    pub fn html_attr(self) -> Option<&'static str> {
+        match self {
+            Theme::Light => Some("light"),
+            Theme::Dark => Some("dark"),
+            Theme::System => None,
+        }
+    }
+}
+
+/// UI language (FR-SET-02).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Locale {
+    #[default]
+    En,
+    Vi,
+}
+
+impl Locale {
+    /// Value of `lang` on `<html>`.
+    pub fn html_lang(self) -> &'static str {
+        match self {
+            Locale::En => "en",
+            Locale::Vi => "vi",
+        }
+    }
+
+    /// `vi`, `vi_VN.UTF-8`, `en-US` … anything else is English.
+    pub fn from_tag(tag: &str) -> Locale {
+        if tag.to_ascii_lowercase().starts_with("vi") {
+            Locale::Vi
+        } else {
+            Locale::En
+        }
+    }
+}
+
+/// What an agent may do with one action, set by the user per action (FR-AGT-05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolPolicy {
+    /// Run without asking.
+    Allow,
+    /// Ask on screen every time.
+    Ask,
+    /// Never.
+    Block,
+}
+
+/// All settings. Stored in `settings.json`; unknown keys are ignored and missing ones take defaults,
+/// so older and newer versions can share a data folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub theme: Theme,
+    pub locale: Locale,
+    pub open_at_login: bool,
+    pub menu_bar: bool,
+    /// Global shortcut for the quick-ask window, e.g. `Alt+Space`.
+    pub global_shortcut: String,
+    /// "Allow network access": model downloads only (NFR-PRIV-01). Localhost engines always work.
+    pub network_allowed: bool,
+    /// Default for new collections (FR-ASK-04).
+    pub strict_default: bool,
+    /// Master switch for the CLI, MCP and other apps (FR-AGT-04). Off by default.
+    pub agent_access: bool,
+    /// Per-action overrides of the default tier behaviour (FR-AGT-05). Keyed by action name.
+    pub tool_policy: BTreeMap<String, ToolPolicy>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: Theme::System,
+            locale: Locale::En,
+            open_at_login: false,
+            menu_bar: true,
+            global_shortcut: "Alt+Space".into(),
+            network_allowed: true,
+            strict_default: true,
+            agent_access: false,
+            tool_policy: BTreeMap::new(),
+        }
+    }
+}
+
+/// Keys only the desktop app (the user at the keyboard) may change (spec 04: agents can't change
+/// their own permissions).
+pub const AGENT_SETTING_KEYS: &[&str] = &["agent_access", "tool_policy"];
+
+// ---------------------------------------------------------------------------------------------
+// Callers, agent clients, activity (spec 04)
+// ---------------------------------------------------------------------------------------------
+
+/// Where a call comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Origin {
+    /// The desktop app, in process: the user is at the keyboard.
+    Desktop,
+    /// A client on the local socket: the CLI, the MCP server, a script or an agent.
+    Socket { client: String, pid: Option<i32> },
+}
+
+/// An app or script that connected to the socket.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentClient {
+    pub id: String,
+    /// Declared in `hello`, e.g. `wisemann-cli`, `mcp`.
+    pub name: String,
+    /// Executable path of the process, as seen by the daemon.
+    pub path: String,
+    /// The user approved this client (FR-AGT-06). New clients start unapproved.
+    pub approved: bool,
+    /// May call "Read content" actions without asking each time.
+    pub allow_read: bool,
+    pub first_seen: i64,
+    pub last_used: Option<i64>,
+}
+
+/// One line of the agent activity log (FR-AGT-08). Never holds questions, answers or document text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ActivityEntry {
+    pub at: i64,
+    pub client: String,
+    pub action: String,
+    /// An [`ErrorCode`] name, or `OK`.
+    pub result: String,
+}
+
+/// A Confirm-tier call waiting for the user (FR-AGT-07).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Confirmation {
+    pub id: String,
+    pub client: String,
+    pub action: String,
+    /// The call's arguments, so the dialog can show exactly what will run (never logged).
+    pub params: serde_json::Value,
+    pub requested_at: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_private() {
+        let s = Settings::default();
+        assert!(!s.agent_access, "FR-AGT-04: agent access is off by default");
+        assert!(s.strict_default);
+    }
+
+    #[test]
+    fn partial_and_future_files_load() {
+        let s: Settings = serde_json::from_str(r#"{"theme":"dark","some_future_key":1}"#).unwrap();
+        assert_eq!(s.theme, Theme::Dark);
+        assert_eq!(s.locale, Locale::En);
+        assert_eq!(s.global_shortcut, "Alt+Space");
+    }
+
+    #[test]
+    fn theme_and_locale_map_to_html_attributes() {
+        assert_eq!(Theme::System.html_attr(), None); // FR-SET-01: the OS decides, live
+        assert_eq!(Theme::Dark.html_attr(), Some("dark"));
+        assert_eq!(Locale::Vi.html_lang(), "vi");
+        assert_eq!(Locale::from_tag("vi_VN.UTF-8"), Locale::Vi);
+        assert_eq!(Locale::from_tag("fr"), Locale::En);
+    }
+
+    #[test]
+    fn settings_round_trip() {
+        let mut s = Settings::default();
+        s.tool_policy.insert("search".into(), ToolPolicy::Ask);
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(s, back);
+    }
+}

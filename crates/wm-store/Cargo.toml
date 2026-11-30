@@ -1,6 +1,6 @@
 [package]
 name = "wm-store"
-description = "SQLite, migrations, durable job queue (M1)"
+description = "SQLite (WAL), migrations, settings file, agent clients and activity"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,3 +9,13 @@ rust-version.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+wm-types.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+ulid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -12,6 +12,7 @@ pub const PROTOCOL: &str = "2025-06-18";
 pub fn tools(strings: &Strings) -> Value {
     let list: Vec<Value> = ACTIONS
         .iter()
+        .filter(|a| a.agent_visible())
         .map(|a| {
             json!({
                 "name": a.name,
@@ -66,7 +67,7 @@ where
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
-            if wm_core::find(&name).is_none() {
+            if !wm_core::find(&name).is_some_and(|a| a.agent_visible()) {
                 return Some(
                     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": format!("unknown tool: {name}") } }),
                 );

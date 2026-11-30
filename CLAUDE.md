@@ -14,7 +14,7 @@ Spec rules: if two documents disagree, follow the higher one in `specs/README.md
 
 - **One action layer.** Every user-facing action is defined once in `wm-core` (name, tier, description key, CLI path, JSON schema). The desktop app (in-process), the CLI `wisemann` and the MCP server `wm-mcp` are three clients of it, so GUI, CLI and agents share behaviour, permissions and errors. **Every task adds the action, its CLI command, its MCP tool and its UI together; nothing is UI-only.** `cargo test -p wm-cli --test parity -p wm-mcp --test parity_and_e2e` fails when a binding is missing.
 - **`wm-daemon` owns data and models** (SQLite, LanceDB, loaded models, job queue). The app embeds it; `wm-daemon` runs it headless. `wm-cli` and `wm-mcp` depend only on `wm-types`, `wm-core` (registry only), `wm-ipc` and `wm-i18n`, never on engines or stores.
-- **Agent access is off by default** (`settings.json` `agent_access`). Socket clients get `AGENT_ACCESS_OFF` until the user switches it on; Confirm-tier actions need an on-screen confirmation. Tiers: Free, Read content, Confirm, Blocked. Agents never see document text in logs.
+- **Agent access is off by default** (`settings.json` `agent_access`). Socket clients get `AGENT_ACCESS_OFF` until the user switches it on, then `CLIENT_NOT_APPROVED` until the user approves that client (name + executable path); Confirm-tier actions wait for an on-screen confirmation. The decision lives in `wm_core::call`/`gate`. Blocked-tier actions are app-only and have no CLI command or MCP tool (the one exception to parity). Tiers: Free, Read content, Confirm, Blocked. Agents never see document text in logs.
 - **Cited or silent.** Never show uncited model text as an answer; no citations means `not_found`.
 - **Local and private.** One `net` module owns all outbound traffic (allow-list). Socket and stdio only for agents. No telemetry; `deny.toml` bans analytics crates.
 - **UI** talks to the core only through commands that are adapters over `wm-core`. Tokens, components and strings come from `design/` (see `design/CLAUDE.design.md`).
@@ -26,7 +26,7 @@ Spec rules: if two documents disagree, follow the higher one in `specs/README.md
 ## Commands
 
 - `make check` = `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo nextest run --workspace --locked`. `make deny` runs `cargo deny check`.
-- Try the CLI and MCP against a throwaway profile: `export WISEMANN_DATA_DIR=$(mktemp -d); cargo run -p wm-daemon &` then `echo '{"agent_access": true}' > $WISEMANN_DATA_DIR/settings.json; cargo run -p wm-cli -- status`. `WISEMANN_SOCKET` overrides the socket path.
+- Try the CLI and MCP against a throwaway profile (agent access is off, and every new client waits for approval, unless you use a debug build with the dev switch): `export WISEMANN_DATA_DIR=$(mktemp -d) WISEMANN_DEV_AUTO_APPROVE=1; cargo run -p wm-daemon &` then `echo '{"agent_access": true}' > $WISEMANN_DATA_DIR/settings.json; cargo run -p wm-cli -- status`. `WISEMANN_SOCKET` overrides the socket path.
 - Regenerate design outputs: `python3 design/gen.py design` (never hand-edit generated files).
 - Release is signed locally by the maintainer with `packaging/macos/release.sh`; CI never holds Apple secrets.
 

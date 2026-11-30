@@ -2,11 +2,11 @@
 
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use wm_i18n::{Locale, Strings};
+use wm_i18n::Strings;
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    let strings = Strings::new(Locale::from_env());
+    let strings = Strings::new(wm_i18n::locale_from_env());
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut out = tokio::io::stdout();
     // One connection to the daemon, opened on first use and kept for the session.

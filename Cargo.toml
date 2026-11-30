@@ -26,6 +26,7 @@ wm-core = { path = "crates/wm-core" }
 wm-ipc = { path = "crates/wm-ipc" }
 wm-i18n = { path = "crates/wm-i18n" }
 wm-daemon = { path = "crates/wm-daemon" }
+wm-store = { path = "crates/wm-store" }
 
 # Third-party, used by more than one member
 anyhow = "1"
@@ -36,3 +37,5 @@ serde_json = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time", "fs", "signal"] }
 tempfile = "3"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite"] }
+ulid = "1"

@@ -10,6 +10,7 @@
     "beforeBuildCommand": "cd \"$(git rev-parse --show-toplevel)/apps/ui\" && trunk build --release"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       { "title": "WiseMann", "width": 1200, "height": 800, "minWidth": 960, "minHeight": 640 }
     ],

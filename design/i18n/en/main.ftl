@@ -147,3 +147,22 @@ cli-agent-access-off = Other apps and the command line can't use WiseMann yet. T
 cli-not-running = WiseMann isn't running. Open the app, or start it with: wisemann daemon
 cli-status-on = WiseMann is running. Version { $version }.
 cli-denied = WiseMann didn't allow that. Check Settings › Agents & CLI.
+
+action-settings_get-desc = Show WiseMann's settings.
+action-settings_set-desc = Change settings, for example the theme or the language. WiseMann asks you first.
+action-agent_client_list-desc = List the apps and scripts that have connected, and whether you approved them.
+action-agent_activity_list-desc = Show what other apps did recently: when, which app, which action and how it ended. Never your document text.
+action-agent_client_approve-desc = Approve an app so it can use WiseMann.
+action-agent_client_remove-desc = Remove an app's approval.
+action-agent_activity_clear-desc = Clear the list of recent activity.
+action-confirmation_list-desc = List the actions waiting for your answer.
+action-confirmation_answer-desc = Allow or refuse an action that is waiting for your answer.
+cli-client-approved = approved
+cli-client-waiting = waiting for your approval
+cli-no-clients = No app has connected yet.
+cli-no-activity = Nothing yet.
+cli-settings-changed = Changed.
+
+## Language names (the same in every language)
+lang-name-en = English
+lang-name-vi = Tiếng Việt

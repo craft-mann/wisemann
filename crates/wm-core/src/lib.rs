@@ -1,11 +1,17 @@
 //! The one action layer (spec 04). Every user-facing action is defined here once and is reachable
-//! from the UI, the CLI and MCP. The registry is the single source for all three.
+//! from the UI, the CLI and MCP. The registry is the single source for all three, and `call` is the
+//! single place permissions are decided.
 
+use serde::Deserialize;
 use serde_json::{json, Value};
-use wm_types::{AppError, AppResult, ErrorCode, Tier};
+use wm_types::{
+    ActivityEntry, AgentClient, AgentStatus, AppError, AppResult, Confirmation, ErrorCode, Origin,
+    Settings, SystemInfo, Tier, ToolPolicy,
+};
 
-/// One action. `cli` is the command path under `wisemann`; `description_key` is a Fluent key
-/// present in both locales; `input_schema` is the JSON schema of its parameters.
+/// One action. `cli` is the command path under `wisemann` (empty for Blocked actions, which exist only in
+/// the app); `description_key` is a Fluent key present in both locales; `input_schema` is the JSON schema
+/// of its parameters.
 #[derive(Debug, Clone, Copy)]
 pub struct ActionDef {
     pub name: &'static str,
@@ -15,63 +21,325 @@ pub struct ActionDef {
     pub input_schema: fn() -> Value,
 }
 
+impl ActionDef {
+    /// Blocked actions are the one exception to CLI/MCP parity: they change the agent's own
+    /// permissions, so only the app (the user at the keyboard) may call them.
+    pub fn agent_visible(&self) -> bool {
+        self.tier != Tier::Blocked
+    }
+}
+
 fn no_params() -> Value {
     json!({ "type": "object", "properties": {}, "additionalProperties": false })
 }
+fn settings_patch() -> Value {
+    json!({ "type": "object", "description": "Changed settings only, e.g. {\"theme\": \"dark\"}", "additionalProperties": true })
+}
+fn limit_param() -> Value {
+    json!({ "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 50 } }, "additionalProperties": false })
+}
+fn id_param() -> Value {
+    json!({ "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"], "additionalProperties": false })
+}
+fn approve_param() -> Value {
+    json!({ "type": "object", "properties": { "id": { "type": "string" }, "allow_read": { "type": "boolean" } }, "required": ["id"], "additionalProperties": false })
+}
+fn answer_param() -> Value {
+    json!({ "type": "object", "properties": { "id": { "type": "string" }, "allow": { "type": "boolean" } }, "required": ["id", "allow"], "additionalProperties": false })
+}
 
-/// The registry. Add new actions here and in [`dispatch`]; the parity test fails if the CLI,
+const fn def(
+    name: &'static str,
+    tier: Tier,
+    key: &'static str,
+    cli: &'static [&'static str],
+    schema: fn() -> Value,
+) -> ActionDef {
+    ActionDef {
+        name,
+        tier,
+        description_key: key,
+        cli,
+        input_schema: schema,
+    }
+}
+
+/// The registry. Add new actions here, to [`Backend`] and to [`dispatch`]; the parity tests fail if the CLI,
 /// the MCP server or the locales are missing a binding.
 pub const ACTIONS: &[ActionDef] = &[
-    ActionDef {
-        name: "system_info",
-        tier: Tier::Free,
-        description_key: "action-system_info-desc",
-        cli: &["system", "info"],
-        input_schema: no_params,
-    },
-    ActionDef {
-        name: "agent_status",
-        tier: Tier::Free,
-        description_key: "action-agent_status-desc",
-        cli: &["status"],
-        input_schema: no_params,
-    },
+    def(
+        "system_info",
+        Tier::Free,
+        "action-system_info-desc",
+        &["system", "info"],
+        no_params,
+    ),
+    def(
+        "agent_status",
+        Tier::Free,
+        "action-agent_status-desc",
+        &["status"],
+        no_params,
+    ),
+    def(
+        "settings_get",
+        Tier::Free,
+        "action-settings_get-desc",
+        &["settings", "get"],
+        no_params,
+    ),
+    def(
+        "settings_set",
+        Tier::Confirm,
+        "action-settings_set-desc",
+        &["settings", "set"],
+        settings_patch,
+    ),
+    def(
+        "agent_client_list",
+        Tier::Free,
+        "action-agent_client_list-desc",
+        &["agent", "clients"],
+        no_params,
+    ),
+    def(
+        "agent_activity_list",
+        Tier::Free,
+        "action-agent_activity_list-desc",
+        &["agent", "activity"],
+        limit_param,
+    ),
+    // App-only: they change who may talk to WiseMann, so an agent can never call them.
+    def(
+        "agent_client_approve",
+        Tier::Blocked,
+        "action-agent_client_approve-desc",
+        &[],
+        approve_param,
+    ),
+    def(
+        "agent_client_remove",
+        Tier::Blocked,
+        "action-agent_client_remove-desc",
+        &[],
+        id_param,
+    ),
+    def(
+        "agent_activity_clear",
+        Tier::Blocked,
+        "action-agent_activity_clear-desc",
+        &[],
+        no_params,
+    ),
+    def(
+        "confirmation_list",
+        Tier::Blocked,
+        "action-confirmation_list-desc",
+        &[],
+        no_params,
+    ),
+    def(
+        "confirmation_answer",
+        Tier::Blocked,
+        "action-confirmation_answer-desc",
+        &[],
+        answer_param,
+    ),
 ];
 
 pub fn find(name: &str) -> Option<&'static ActionDef> {
     ACTIONS.iter().find(|a| a.name == name)
 }
 
-/// What the daemon implements. One method per action keeps the compiler honest about parity.
+/// What the daemon implements: one method per action (so the compiler keeps the registry honest),
+/// plus the few things `call` needs to decide permissions.
 #[async_trait::async_trait]
 pub trait Backend: Send + Sync {
-    async fn system_info(&self) -> AppResult<wm_types::SystemInfo>;
-    async fn agent_status(&self) -> AppResult<wm_types::AgentStatus>;
+    // Actions
+    async fn system_info(&self) -> AppResult<SystemInfo>;
+    async fn agent_status(&self) -> AppResult<AgentStatus>;
+    async fn settings_get(&self) -> AppResult<Settings>;
+    /// `from_app` is true only for the desktop: agents can't change `agent_access` or `tool_policy`.
+    async fn settings_set(&self, patch: Value, from_app: bool) -> AppResult<Settings>;
+    async fn agent_client_list(&self) -> AppResult<Vec<AgentClient>>;
+    async fn agent_client_approve(&self, id: &str, allow_read: bool) -> AppResult<()>;
+    async fn agent_client_remove(&self, id: &str) -> AppResult<()>;
+    async fn agent_activity_list(&self, limit: u32) -> AppResult<Vec<ActivityEntry>>;
+    async fn agent_activity_clear(&self) -> AppResult<()>;
+    async fn confirmation_list(&self) -> AppResult<Vec<Confirmation>>;
+    async fn confirmation_answer(&self, id: &str, allow: bool) -> AppResult<()>;
+
+    // Permission support
+    fn settings_now(&self) -> Settings;
+    /// Find or register the client (new ones start unapproved).
+    async fn client_for(&self, name: &str, pid: Option<i32>) -> AppResult<AgentClient>;
+    /// Ask the user and wait (the daemon applies the 5-minute timeout). `false` means denied or timed out.
+    async fn confirm(&self, client: &AgentClient, action: &ActionDef, params: &Value) -> bool;
+    async fn log_activity(&self, client: &str, action: &str, result: &str);
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Gate {
+    Run,
+    /// Show an on-screen confirmation first.
+    Confirm,
+    Deny(ErrorCode),
+}
+
+/// The permission rule (spec 04, "Tiers"): the master switch and client approval come first, then the
+/// user's per-action override, else the tier default. Pure, so it is easy to test exhaustively.
+pub fn gate(def: &ActionDef, settings: &Settings, client: &AgentClient) -> Gate {
+    if !settings.agent_access {
+        return Gate::Deny(ErrorCode::AgentAccessOff);
+    }
+    if !client.approved {
+        return Gate::Deny(ErrorCode::ClientNotApproved);
+    }
+    let policy = match def.tier {
+        Tier::Blocked => ToolPolicy::Block, // nothing can lift this
+        t => settings
+            .tool_policy
+            .get(def.name)
+            .copied()
+            .unwrap_or(match t {
+                Tier::Confirm => ToolPolicy::Ask,
+                _ => ToolPolicy::Allow,
+            }),
+    };
+    match policy {
+        ToolPolicy::Block => Gate::Deny(ErrorCode::PermissionDenied),
+        ToolPolicy::Ask => Gate::Confirm,
+        ToolPolicy::Allow if def.tier == Tier::ReadContent && !client.allow_read => {
+            Gate::Deny(ErrorCode::PermissionDenied)
+        }
+        ToolPolicy::Allow => Gate::Run,
+    }
+}
+
+/// The entry point for every action from every client. The desktop app (the user at the keyboard) runs
+/// directly; socket clients go through the gate, and every socket call is logged by code (FR-AGT-08).
+pub async fn call<B: Backend + ?Sized>(
+    b: &B,
+    origin: &Origin,
+    name: &str,
+    params: Value,
+) -> AppResult<Value> {
+    let Origin::Socket { client, pid } = origin else {
+        return dispatch(b, true, name, params).await;
+    };
+    let outcome = call_from_socket(b, client, *pid, name, params).await;
+    let code = match &outcome {
+        Ok(_) => "OK".to_owned(),
+        Err(e) => e.code.as_str(),
+    };
+    b.log_activity(client, name, &code).await;
+    outcome
+}
+
+async fn call_from_socket<B: Backend + ?Sized>(
+    b: &B,
+    client: &str,
+    pid: Option<i32>,
+    name: &str,
+    params: Value,
+) -> AppResult<Value> {
+    // The master switch is checked before anything else, so nothing leaks while access is off.
+    if !b.settings_now().agent_access {
+        return Err(AppError::new(
+            ErrorCode::AgentAccessOff,
+            "agent access is off",
+        ));
+    }
+    let c = b.client_for(client, pid).await?;
+    let Some(def) = find(name) else {
+        return Err(AppError::new(ErrorCode::UnknownAction, name));
+    };
+    match gate(def, &b.settings_now(), &c) {
+        Gate::Deny(code) => return Err(AppError::new(code, name)),
+        Gate::Confirm => {
+            if !b.confirm(&c, def, &params).await {
+                return Err(AppError::new(ErrorCode::ConfirmationDenied, name));
+            }
+        }
+        Gate::Run => {}
+    }
+    dispatch(b, false, name, params).await
+}
+
+#[derive(Deserialize)]
+struct IdParams {
+    id: String,
+}
+#[derive(Deserialize)]
+struct ApproveParams {
+    id: String,
+    #[serde(default)]
+    allow_read: bool,
+}
+#[derive(Deserialize)]
+struct AnswerParams {
+    id: String,
+    allow: bool,
+}
+#[derive(Deserialize, Default)]
+struct LimitParams {
+    limit: Option<u32>,
+}
+
+fn parse<T: for<'de> Deserialize<'de>>(params: Value) -> AppResult<T> {
+    serde_json::from_value(params)
+        .map_err(|e| AppError::new(ErrorCode::InvalidInput, e.to_string()))
 }
 
 fn to_value<T: serde::Serialize>(v: T) -> AppResult<Value> {
     serde_json::to_value(v).map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))
 }
 
-/// Run an action by name. Unknown names fail with `UNKNOWN_ACTION`.
+/// Run an action with no permission checks: use [`call`] unless you have already decided.
 pub async fn dispatch<B: Backend + ?Sized>(
-    backend: &B,
+    b: &B,
+    from_app: bool,
     name: &str,
-    _params: Value,
+    params: Value,
 ) -> AppResult<Value> {
+    let params = if params.is_null() { json!({}) } else { params };
     match name {
-        "system_info" => to_value(backend.system_info().await?),
-        "agent_status" => to_value(backend.agent_status().await?),
+        "system_info" => to_value(b.system_info().await?),
+        "agent_status" => to_value(b.agent_status().await?),
+        "settings_get" => to_value(b.settings_get().await?),
+        "settings_set" => to_value(b.settings_set(params, from_app).await?),
+        "agent_client_list" => to_value(b.agent_client_list().await?),
+        "agent_activity_list" => {
+            let p: LimitParams = parse(params)?;
+            to_value(
+                b.agent_activity_list(p.limit.unwrap_or(50).clamp(1, 500))
+                    .await?,
+            )
+        }
+        "agent_client_approve" => {
+            let p: ApproveParams = parse(params)?;
+            to_value(b.agent_client_approve(&p.id, p.allow_read).await?)
+        }
+        "agent_client_remove" => {
+            let p: IdParams = parse(params)?;
+            to_value(b.agent_client_remove(&p.id).await?)
+        }
+        "agent_activity_clear" => to_value(b.agent_activity_clear().await?),
+        "confirmation_list" => to_value(b.confirmation_list().await?),
+        "confirmation_answer" => {
+            let p: AnswerParams = parse(params)?;
+            to_value(b.confirmation_answer(&p.id, p.allow).await?)
+        }
         other => Err(AppError::new(ErrorCode::UnknownAction, other)),
     }
 }
 
-/// Markdown reference of every action, generated from the registry (FR-AGT-11).
+/// Markdown reference of every agent-visible action, generated from the registry (FR-AGT-11).
 pub fn agent_reference(describe: impl Fn(&str) -> String) -> String {
     let mut out = String::from(
         "# WiseMann actions\n\n| Action | CLI | Tier | What it does |\n| --- | --- | --- | --- |\n",
     );
-    for a in ACTIONS {
+    for a in ACTIONS.iter().filter(|a| a.agent_visible()) {
         out.push_str(&format!(
             "| `{}` | `wisemann {}` | {:?} | {} |\n",
             a.name,
@@ -87,27 +355,108 @@ pub fn agent_reference(describe: impl Fn(&str) -> String) -> String {
 mod tests {
     use super::*;
 
+    fn client(approved: bool, allow_read: bool) -> AgentClient {
+        AgentClient {
+            id: "c".into(),
+            name: "mcp".into(),
+            path: "/p".into(),
+            approved,
+            allow_read,
+            first_seen: 0,
+            last_used: None,
+        }
+    }
+    fn on() -> Settings {
+        Settings {
+            agent_access: true,
+            ..Settings::default()
+        }
+    }
+    fn d(name: &str) -> &'static ActionDef {
+        find(name).unwrap()
+    }
+
     #[test]
-    fn action_names_are_unique() {
+    fn action_names_are_unique_and_blocked_actions_have_no_cli_path() {
         let mut names: Vec<_> = ACTIONS.iter().map(|a| a.name).collect();
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), ACTIONS.len());
+        for a in ACTIONS {
+            assert_eq!(
+                a.cli.is_empty(),
+                !a.agent_visible(),
+                "{}: only Blocked actions are CLI-less",
+                a.name
+            );
+        }
     }
 
-    #[tokio::test]
-    async fn unknown_action_is_rejected() {
-        struct B;
-        #[async_trait::async_trait]
-        impl Backend for B {
-            async fn system_info(&self) -> AppResult<wm_types::SystemInfo> {
-                unreachable!()
-            }
-            async fn agent_status(&self) -> AppResult<wm_types::AgentStatus> {
-                unreachable!()
-            }
-        }
-        let err = dispatch(&B, "nope", Value::Null).await.unwrap_err();
-        assert_eq!(err.code, ErrorCode::UnknownAction);
+    #[test]
+    fn master_switch_and_approval_come_first() {
+        assert_eq!(
+            gate(d("system_info"), &Settings::default(), &client(true, true)),
+            Gate::Deny(ErrorCode::AgentAccessOff)
+        );
+        assert_eq!(
+            gate(d("system_info"), &on(), &client(false, false)),
+            Gate::Deny(ErrorCode::ClientNotApproved)
+        );
+        assert_eq!(
+            gate(d("system_info"), &on(), &client(true, false)),
+            Gate::Run
+        );
+    }
+
+    #[test]
+    fn tier_defaults() {
+        let c = client(true, false);
+        assert_eq!(
+            gate(d("settings_set"), &on(), &c),
+            Gate::Confirm,
+            "Confirm tier asks"
+        );
+        assert_eq!(
+            gate(d("agent_client_approve"), &on(), &c),
+            Gate::Deny(ErrorCode::PermissionDenied),
+            "an agent can't approve itself"
+        );
+        assert_eq!(
+            gate(d("confirmation_answer"), &on(), &client(true, true)),
+            Gate::Deny(ErrorCode::PermissionDenied),
+            "or answer its own prompt"
+        );
+    }
+
+    #[test]
+    fn user_overrides_apply_except_to_blocked_actions() {
+        let mut s = on();
+        s.tool_policy
+            .insert("system_info".into(), ToolPolicy::Block);
+        s.tool_policy
+            .insert("settings_set".into(), ToolPolicy::Allow);
+        s.tool_policy
+            .insert("agent_client_approve".into(), ToolPolicy::Allow);
+        let c = client(true, true);
+        assert_eq!(
+            gate(d("system_info"), &s, &c),
+            Gate::Deny(ErrorCode::PermissionDenied)
+        );
+        assert_eq!(gate(d("settings_set"), &s, &c), Gate::Run);
+        assert_eq!(
+            gate(d("agent_client_approve"), &s, &c),
+            Gate::Deny(ErrorCode::PermissionDenied),
+            "Blocked can't be lifted"
+        );
+    }
+
+    #[test]
+    fn registry_descriptions_resolve_in_the_agent_reference() {
+        let md = agent_reference(|k| k.to_owned());
+        assert!(md.contains("wisemann settings set"));
+        assert!(
+            !md.contains("agent_client_approve"),
+            "app-only actions are not advertised to agents"
+        );
     }
 }

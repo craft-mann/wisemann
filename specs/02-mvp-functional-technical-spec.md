@@ -175,7 +175,7 @@ One signed app process. The UI never touches files, models or the network; it on
 | Async runtime | tokio (multi-thread) | 1.x |
 | Inference | `llama-cpp-2` (llama.cpp bindings), Metal enabled by default on Apple Silicon | 0.1.15x, pinned exactly; bump deliberately |
 | Vector and keyword search | `lancedb` (embedded, vector + full-text + hybrid) | 0.40.x |
-| Relational store | `sqlx` with SQLite, WAL | 0.8.x |
+| Relational store | `sqlx` with SQLite, WAL (our own small migration runner on `PRAGMA user_version`, no sqlx macros) | 0.9.x (0.8 bundles a SQLite with an open advisory) |
 | Parsing | `pdfium-render` (PDF text and page layout, bundled `libpdfium` arm64), `docx-rs`, `calamine` (XLSX), `quick-xml` (PPTX), `pulldown-cmark`, `scraper` (HTML), `mail-parser` (EML) | latest stable at M2 |
 | File watching | `notify` with the FSEvents backend, 2 s debounce | 7.x |
 | Localisation | `fluent-bundle` and `fluent-templates` | latest stable |

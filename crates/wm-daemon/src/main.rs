@@ -12,6 +12,6 @@ async fn main() -> anyhow::Result<()> {
         data.display(),
         socket.display()
     );
-    Daemon::new(data).serve(&socket).await?;
+    Daemon::open(data).await?.serve(&socket).await?;
     Ok(())
 }

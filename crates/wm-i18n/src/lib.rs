@@ -9,59 +9,47 @@ use unic_langid::LanguageIdentifier;
 const EN: &str = include_str!("../../../design/i18n/en/main.ftl");
 const VI: &str = include_str!("../../../design/i18n/vi/main.ftl");
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Locale {
-    En,
-    Vi,
+pub use wm_types::Locale;
+
+fn source(l: Locale) -> &'static str {
+    match l {
+        Locale::En => EN,
+        Locale::Vi => VI,
+    }
 }
 
-impl Locale {
-    /// `vi`, `vi_VN.UTF-8`, `en-US` … anything else falls back to English.
-    pub fn from_tag(tag: &str) -> Locale {
-        if tag.to_ascii_lowercase().starts_with("vi") {
-            Locale::Vi
-        } else {
-            Locale::En
-        }
-    }
+fn langid(l: Locale) -> LanguageIdentifier {
+    l.html_lang().parse().expect("static language tag")
+}
 
-    pub fn from_env() -> Locale {
-        for v in ["WISEMANN_LANG", "LC_ALL", "LC_MESSAGES", "LANG"] {
-            if let Ok(val) = std::env::var(v) {
-                if !val.is_empty() {
-                    return Locale::from_tag(&val);
-                }
+/// `$WISEMANN_LANG`, then the usual POSIX variables; anything unrecognised is English.
+pub fn locale_from_env() -> Locale {
+    for v in ["WISEMANN_LANG", "LC_ALL", "LC_MESSAGES", "LANG"] {
+        if let Ok(val) = std::env::var(v) {
+            if !val.is_empty() {
+                return Locale::from_tag(&val);
             }
         }
-        Locale::En
     }
-
-    fn source(self) -> &'static str {
-        match self {
-            Locale::En => EN,
-            Locale::Vi => VI,
-        }
-    }
-
-    fn langid(self) -> LanguageIdentifier {
-        match self {
-            Locale::En => "en".parse().expect("static"),
-            Locale::Vi => "vi".parse().expect("static"),
-        }
-    }
+    Locale::En
 }
 
 pub struct Strings {
+    locale: Locale,
     bundle: FluentBundle<FluentResource>,
 }
 
 impl Strings {
     pub fn new(locale: Locale) -> Strings {
-        let res = FluentResource::try_new(locale.source().to_owned()).expect("valid Fluent");
-        let mut bundle = FluentBundle::new_concurrent(vec![locale.langid()]);
+        let res = FluentResource::try_new(source(locale).to_owned()).expect("valid Fluent");
+        let mut bundle = FluentBundle::new_concurrent(vec![langid(locale)]);
         bundle.set_use_isolating(false);
         bundle.add_resource(res).expect("no duplicate keys");
-        Strings { bundle }
+        Strings { locale, bundle }
+    }
+
+    pub fn locale(&self) -> Locale {
+        self.locale
     }
 
     /// The message, or the key itself when missing (tests catch missing keys).
@@ -87,6 +75,13 @@ impl Strings {
     }
 }
 
+/// Two `Strings` are equal when they are the same language (lets reactive UIs memoise them).
+impl PartialEq for Strings {
+    fn eq(&self, other: &Self) -> bool {
+        self.locale == other.locale
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -105,6 +100,51 @@ mod tests {
         en.sort();
         vi.sort();
         assert_eq!(en, vi, "Fluent key parity (NFR-I18N-01)");
+    }
+
+    /// `{ $name }` placeholders a message uses; both languages must use the same set.
+    fn placeholders(
+        src: &str,
+    ) -> std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
+        let mut out = std::collections::BTreeMap::new();
+        let mut key = String::new();
+        for line in src.lines() {
+            if line.chars().next().is_some_and(|c| c.is_ascii_lowercase()) {
+                key = line.split('=').next().unwrap_or("").trim().to_owned();
+            }
+            if key.is_empty() || line.trim_start().starts_with('#') {
+                continue;
+            }
+            let set: &mut std::collections::BTreeSet<String> = out.entry(key.clone()).or_default();
+            for part in line.split("{ $").skip(1) {
+                if let Some(name) = part
+                    .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+                    .next()
+                {
+                    set.insert(name.to_owned());
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn en_and_vi_use_the_same_placeholders() {
+        assert_eq!(
+            placeholders(EN),
+            placeholders(VI),
+            "a message uses a variable in one language only"
+        );
+    }
+
+    #[test]
+    fn every_message_resolves_without_fluent_errors() {
+        for l in [Locale::En, Locale::Vi] {
+            let s = Strings::new(l);
+            for k in keys(source(l)) {
+                assert!(s.has(&k), "{k} did not load in {l:?}");
+            }
+        }
     }
 
     #[test]

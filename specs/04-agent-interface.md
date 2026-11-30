@@ -46,8 +46,8 @@ flowchart LR
 | FR-AGT-03 | MCP server `wm-mcp` (stdio; launched by `wisemann mcp`) exposing every action as a tool with JSON schema, plus resources for collections and cited passages. | An MCP client lists the tools, calls `collection_list` and `ask`, and receives structured results with citations. |
 | FR-AGT-04 | Agent access is **off by default**. Settings › Agents & CLI has one master switch. While off, the socket rejects every client except the desktop app itself, with `AGENT_ACCESS_OFF`. | Fresh profile: `wisemann status` says agent access is off and exits 20; after switching on, it succeeds. |
 | FR-AGT-05 | Permission tiers per action: **Free**, **Read content**, **Confirm**, **Blocked** (table below). The user can raise or lower the tier of each action in Settings. | Changing a tier takes effect on the next call without restart; the default table is covered by a test. |
-| FR-AGT-06 | Client approval: the first call from a new client (identified by its declared name and process path) needs on-screen approval; approved clients are listed and removable. | A new client is refused until allowed; "Remove" revokes it immediately. |
-| FR-AGT-07 | Confirm-tier actions show an on-screen dialog with exactly what will run; 5-minute timeout means "no". | An agent calling `source_add` blocks until the user answers; timeout returns `CONFIRMATION_DENIED`. |
+| FR-AGT-06 | Client approval: a client is identified by the name it declares plus its executable path as the kernel reports it (`proc_pidpath`). A new client is registered as *waiting* and refused with `CLIENT_NOT_APPROVED` until the user approves it in Settings (optionally also allowing it to read passages without asking each time). Approved clients are listed and removable. | A new client is refused until allowed; the same name from another path is a different client; "Remove" revokes it on the next call. |
+| FR-AGT-07 | Confirm-tier actions wait in a queue the app shows as a dialog with exactly what will run (the call's arguments); the app answers through the app-only actions `confirmation_list` and `confirmation_answer`. No answer within 5 minutes means "no". | An agent calling `settings_set` blocks until the user answers; denial or timeout returns `CONFIRMATION_DENIED` and changes nothing. |
 | FR-AGT-08 | Activity log of agent calls (time, client, action, result code). It never stores questions, answers or document text. | Log file contains ids and codes only (CI grep test on a sample run). |
 | FR-AGT-09 | Search without generation: `search` returns ranked passages with citations and spans, so an agent can use its own model. `ask` runs the local model and returns the cited answer. | Both return the same `PassageCard` shape; `search` never loads the answer model. |
 | FR-AGT-10 | Events for long jobs (indexing, model download, answer stream) are available to clients as notifications and in the CLI as `--follow`. | `wisemann collection reindex --follow` prints progress until done. |
@@ -58,12 +58,26 @@ flowchart LR
 
 | Tier | Meaning | Default actions |
 | --- | --- | --- |
-| **Free** | No document content, no side effects beyond reads of metadata | `system_info`, `settings_get`, `collection_list`, `collection_sources`, `collection_problems`, `model_list`, `catalog_list`, `thread_list`, `engine_status`, `agent_status` |
+| **Free** | No document content, no side effects beyond reads of metadata | `system_info`, `settings_get`, `agent_status`, `agent_client_list`, `agent_activity_list` (M1); later `collection_list`, `collection_sources`, `collection_problems`, `model_list`, `catalog_list`, `thread_list`, `engine_status` |
 | **Read content** | Returns text from the user's documents or history; shown in the activity log; approved per client | `search`, `ask`, `thread_get`, `thread_search`, `get_passage`, `export_answer` |
-| **Confirm** | Changes state; needs an on-screen confirmation each time | `collection_create`, `collection_rename`, `collection_delete`, `source_add`, `source_remove`, `reindex`, `model_download`, `model_remove`, `model_load`, `engine_set`, `settings_set`, `wipe_all` |
-| **Blocked** | Never available to agents | `wipe_all`, `agent_*` settings changes (an agent cannot change its own permissions) |
+| **Confirm** | Changes state; needs an on-screen confirmation each time | `settings_set` (M1; a partial patch such as `{"theme": "dark"}`, and agents can never change the `agent_access` or `tool_policy` keys even when the user confirms); later `collection_create`, `collection_rename`, `collection_delete`, `source_add`, `source_remove`, `reindex`, `model_download`, `model_remove`, `model_load`, `engine_set` |
+| **Blocked** | App only: never callable by agents, and not exposed as a CLI command or MCP tool. This is the one deliberate exception to FR-AGT-01 (an agent must not be able to change its own permissions). | `wipe_all`, `agent_client_approve`, `agent_client_remove`, `agent_activity_clear`, `confirmation_list`, `confirmation_answer`, and the `agent_access` and `tool_policy` settings keys |
 
 `ask_cancel`, `model_pause`, `model_unload` and `source_set_watching` are Free: they only stop or pause work. A user can lower any tier except Blocked.
+
+## How a call is decided
+
+`wm_core::call` is the only entry point. The desktop app (the user at the keyboard) runs directly. A socket client goes through, in order:
+
+1. Is **agent access** on? If not, `AGENT_ACCESS_OFF`, before anything else is looked at.
+2. Is this **client approved**? If not, `CLIENT_NOT_APPROVED` (it is registered as waiting).
+3. Does the action exist? `UNKNOWN_ACTION`.
+4. The user's **per-action override** (`tool_policy`: allow, ask, block), else the tier default: Free runs, Read content runs for clients allowed to read, Confirm asks, Blocked is denied. A Blocked action can't be overridden.
+5. Ask means a confirmation: `CONFIRMATION_DENIED` on no or timeout.
+
+Every socket call is logged by code (who, which action, how it ended), never with its arguments or results, and the log keeps 30 days.
+
+For development only, a **debug build** started with `WISEMANN_DEV_AUTO_APPROVE=1` approves every client and confirmation, so the CLI can be tried without a UI. Release builds ignore the variable.
 
 ## Privacy
 

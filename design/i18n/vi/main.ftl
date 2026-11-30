@@ -136,3 +136,22 @@ cli-agent-access-off = Các ứng dụng khác và dòng lệnh chưa thể dùn
 cli-not-running = WiseMann chưa chạy. Hãy mở ứng dụng, hoặc khởi động bằng lệnh: wisemann daemon
 cli-status-on = WiseMann đang chạy. Phiên bản { $version }.
 cli-denied = WiseMann không cho phép thao tác đó. Hãy kiểm tra Cài đặt › Trợ lý và dòng lệnh.
+
+action-settings_get-desc = Hiển thị cài đặt của WiseMann.
+action-settings_set-desc = Thay đổi cài đặt, ví dụ giao diện hoặc ngôn ngữ. WiseMann sẽ hỏi bạn trước.
+action-agent_client_list-desc = Liệt kê các ứng dụng và tập lệnh đã kết nối, và cho biết bạn đã duyệt hay chưa.
+action-agent_activity_list-desc = Hiển thị hoạt động gần đây của các ứng dụng khác: lúc nào, ứng dụng nào, thao tác nào và kết quả ra sao. Không bao giờ có nội dung tài liệu của bạn.
+action-agent_client_approve-desc = Duyệt một ứng dụng để nó dùng được WiseMann.
+action-agent_client_remove-desc = Gỡ quyền đã duyệt của một ứng dụng.
+action-agent_activity_clear-desc = Xóa danh sách hoạt động gần đây.
+action-confirmation_list-desc = Liệt kê các thao tác đang chờ bạn trả lời.
+action-confirmation_answer-desc = Cho phép hoặc từ chối một thao tác đang chờ bạn trả lời.
+cli-client-approved = đã duyệt
+cli-client-waiting = đang chờ bạn duyệt
+cli-no-clients = Chưa có ứng dụng nào kết nối.
+cli-no-activity = Chưa có gì.
+cli-settings-changed = Đã thay đổi.
+
+## Language names (the same in every language)
+lang-name-en = English
+lang-name-vi = Tiếng Việt

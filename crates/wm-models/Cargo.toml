@@ -9,3 +9,16 @@ rust-version.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+wm-types.workspace = true
+serde.workspace = true
+tokio.workspace = true
+toml = "0.9"
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["default-tls", "stream"] }
+futures-util = "0.3"
+url = "2"
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -355,3 +355,51 @@ pub struct FileInfo {
     pub passages: i64,
     pub indexed_at: Option<i64>,
 }
+
+// ---- Models (M3) ----
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelRole {
+    Answer,
+    Embed,
+    Rerank,
+}
+
+/// How a model sits in this Mac's memory (spec 02, "Recommendation rule").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fit {
+    Fits,
+    /// Estimate over 80% of the GPU budget: works, but slowly.
+    Slow,
+    /// Estimate over the whole budget: can't be chosen.
+    WontFit,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CatalogModel {
+    pub id: String,
+    pub role: ModelRole,
+    pub name: String,
+    pub size_bytes: u64,
+    /// Memory needed to run it, from the formula in the spec.
+    pub estimate_bytes: u64,
+    pub fit: Fit,
+    /// The context length the estimate assumes (the longest that fits, down to 4,096).
+    pub context_tokens: u32,
+    pub recommended: bool,
+    pub installed: bool,
+}
+
+/// `status`: `downloading`, `paused`, `ready`, `failed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstalledModel {
+    pub id: String,
+    pub role: ModelRole,
+    pub engine: String,
+    pub status: String,
+    pub size_bytes: u64,
+    pub downloaded_bytes: u64,
+    pub error_code: Option<String>,
+}

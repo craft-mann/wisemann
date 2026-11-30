@@ -3,6 +3,7 @@
 
 mod confirm;
 mod index;
+mod models;
 mod watch;
 
 use std::path::{Path, PathBuf};
@@ -15,8 +16,8 @@ use wm_core::{ActionDef, Backend};
 use wm_ipc::Peer;
 use wm_store::{ClientKey, SettingsFile, Store};
 use wm_types::{
-    ActivityEntry, AgentClient, AgentStatus, AppError, AppResult, Collection, Confirmation,
-    ErrorCode, FileInfo, Origin, Settings, Source, SystemInfo,
+    ActivityEntry, AgentClient, AgentStatus, AppError, AppResult, CatalogModel, Collection,
+    Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source, SystemInfo,
 };
 
 pub use confirm::Confirmations;
@@ -30,6 +31,9 @@ pub struct Options {
     pub dev_auto_approve: bool,
     /// Quiet time after a file change before the source is re-read (FR-COL-04: 2 s).
     pub watch_debounce: Duration,
+    /// Tests only: a smaller catalog and a local server standing in for Hugging Face.
+    pub catalog: Option<Vec<wm_models::CatalogEntry>>,
+    pub model_base_url: Option<url::Url>,
 }
 
 impl Default for Options {
@@ -39,6 +43,8 @@ impl Default for Options {
             dev_auto_approve: cfg!(debug_assertions)
                 && std::env::var("WISEMANN_DEV_AUTO_APPROVE").is_ok_and(|v| v == "1"),
             watch_debounce: Duration::from_secs(2),
+            catalog: None,
+            model_base_url: None,
         }
     }
 }
@@ -51,6 +57,7 @@ pub struct Daemon {
     dev_auto_approve: bool,
     indexer: Arc<Indexer>,
     watches: watch::Watches,
+    models: Arc<models::Models>,
 }
 
 impl Daemon {
@@ -62,6 +69,7 @@ impl Daemon {
         let data_dir = data_dir.into();
         let store = Store::open(&data_dir.join("wisemann.db")).await?;
         store.prune_activity().await?;
+        store.pause_stale_downloads().await?;
         if opts.dev_auto_approve {
             eprintln!("wm-daemon: DEV AUTO-APPROVE is on (debug build): every client and confirmation is allowed");
         }
@@ -84,6 +92,11 @@ impl Daemon {
             }
             indexer.spawn(src, false);
         }
+        let models = Arc::new(models::Models::new(
+            data_dir.join("models"),
+            opts.catalog,
+            opts.model_base_url,
+        ));
         Ok(Arc::new(Daemon {
             settings: SettingsFile::new(&data_dir),
             data_dir,
@@ -92,12 +105,19 @@ impl Daemon {
             dev_auto_approve: opts.dev_auto_approve,
             indexer,
             watches,
+            models,
         }))
     }
 
     /// True when no background indexing is running (tests and the UI's progress bar use this).
     pub fn is_idle(&self) -> bool {
-        self.indexer.is_idle()
+        self.indexer.is_idle() && self.models.is_idle()
+    }
+
+    fn memory_bytes(&self) -> u64 {
+        run("sysctl", &["-n", "hw.memsize"])
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0)
     }
 
     pub fn store(&self) -> &Store {
@@ -150,7 +170,8 @@ impl Backend for Daemon {
             memory_bytes: run("sysctl", &["-n", "hw.memsize"])
                 .and_then(|s| s.parse().ok())
                 .unwrap_or(0),
-            metal_budget_bytes: None,
+            // Estimated from installed memory until the Metal query lands (see docs/development/m3-notes.md).
+            metal_budget_bytes: Some(wm_models::budget_estimate_bytes(self.memory_bytes())),
             disk_free_bytes: disk_free(&self.data_dir),
             macos_version: run("sw_vers", &["-productVersion"]).unwrap_or_else(|| "unknown".into()),
         })
@@ -241,6 +262,54 @@ impl Backend for Daemon {
     async fn source_remove(&self, id: &str) -> AppResult<()> {
         self.watches.unwatch(id);
         self.store.remove_source(id).await
+    }
+
+    async fn catalog_list(&self) -> AppResult<Vec<CatalogModel>> {
+        let ready: Vec<String> = self
+            .store
+            .list_models()
+            .await?
+            .into_iter()
+            .filter(|m| m.status == "ready" || m.status == "loaded")
+            .map(|m| m.id)
+            .collect();
+        Ok(wm_models::list_entries(
+            self.models.entries(),
+            self.memory_bytes(),
+            &ready,
+        ))
+    }
+
+    async fn model_list(&self) -> AppResult<Vec<InstalledModel>> {
+        self.models.list(&self.store).await
+    }
+
+    async fn model_download(&self, model: &str) -> AppResult<()> {
+        let fit = self
+            .catalog_list()
+            .await?
+            .into_iter()
+            .find(|m| m.id == model)
+            .map(|m| m.fit)
+            .ok_or_else(|| AppError::new(ErrorCode::NotFound, format!("model {model}")))?;
+        self.models.start(
+            self.store.clone(),
+            model,
+            fit,
+            self.settings.load().network_allowed,
+            disk_free(&self.data_dir),
+        )
+    }
+
+    async fn model_pause(&self, model: &str) -> AppResult<()> {
+        self.models.entry(model)?;
+        self.models.pause(model);
+        Ok(())
+    }
+
+    async fn model_remove(&self, model: &str) -> AppResult<()> {
+        self.models.remove_files(model).await?;
+        self.store.remove_model(model).await
     }
 
     async fn agent_client_list(&self) -> AppResult<Vec<AgentClient>> {

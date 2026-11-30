@@ -175,3 +175,12 @@ cli-collection-line = { $name }: { $files } tệp, { $passages } đoạn{ $pendi
     [0] { "" }
    *[other] , còn { $pending } tệp đang được đọc
 }
+
+# M3: mô hình
+action-catalog_list-desc = Liệt kê các mô hình WiseMann đề xuất, kèm dung lượng, bộ nhớ cần trên máy này và việc có chạy vừa hay không.
+action-model_list-desc = Liệt kê các mô hình đã tải và đang tải cùng trạng thái và tiến độ.
+action-model_download-desc = Tải một mô hình đề xuất (tiếp tục được nếu bị gián đoạn, kiểm tra bằng checksum). Cần cho phép truy cập mạng.
+action-model_pause-desc = Tạm dừng một lượt tải. Chạy lại lệnh tải để tiếp tục từ chỗ đã dừng.
+action-model_remove-desc = Xóa một mô hình đã tải khỏi máy này, hoặc hủy lượt tải của nó.
+cli-no-models = Chưa tải mô hình nào. Xem `wisemann model catalog`.
+cli-download-started = Đang tải ở chế độ nền; theo dõi bằng `wisemann model list`.

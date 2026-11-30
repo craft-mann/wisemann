@@ -186,3 +186,12 @@ cli-collection-line = { $name }: { $files } files, { $passages } passages{ $pend
     [0] { "" }
    *[other] , { $pending } still being read
 }
+
+# M3: models
+action-catalog_list-desc = List the models WiseMann recommends, with size, memory needed on this Mac, and whether each one fits.
+action-model_list-desc = List downloaded and downloading models with their status and progress.
+action-model_download-desc = Download a recommended model (resumes if interrupted, verified by checksum). Needs network access to be allowed.
+action-model_pause-desc = Pause a download. Run download again to continue where it stopped.
+action-model_remove-desc = Delete a downloaded model from this Mac, or cancel its download.
+cli-no-models = No models downloaded yet. See `wisemann model catalog`.
+cli-download-started = Downloading in the background; watch it with `wisemann model list`.

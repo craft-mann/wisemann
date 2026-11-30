@@ -4,10 +4,12 @@
 
 mod agents;
 mod library;
+mod models;
 mod settings;
 
 pub use agents::ClientKey;
 pub use library::{FileRow, NewPassage};
+pub use models::ModelRow;
 pub use settings::SettingsFile;
 
 use std::path::Path;
@@ -46,6 +48,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0003_library",
         include_str!("../migrations/0003_library.sql"),
     ),
+    ("0004_models", include_str!("../migrations/0004_models.sql")),
 ];
 
 async fn migrate(pool: &SqlitePool) -> Result<(), AppError> {

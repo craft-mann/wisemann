@@ -41,6 +41,11 @@ pub enum Command {
         #[command(subcommand)]
         what: SourceCmd,
     },
+    /// Models on this Mac.
+    Model {
+        #[command(subcommand)]
+        what: ModelCmd,
+    },
     /// Other apps and scripts that use WiseMann.
     Agent {
         #[command(subcommand)]
@@ -108,6 +113,20 @@ pub enum SourceCmd {
     },
     /// Stop using a folder or file (its index is dropped, the file is not touched).
     Remove { id: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ModelCmd {
+    /// Recommended models and whether they fit this Mac.
+    Catalog,
+    /// Downloaded and downloading models.
+    List,
+    /// Download a model (resumes if interrupted).
+    Download { model: String },
+    /// Pause a download.
+    Pause { model: String },
+    /// Delete a model or cancel its download.
+    Remove { model: String },
 }
 
 #[derive(Subcommand, Debug)]
@@ -185,6 +204,13 @@ impl Command {
                     }),
                 ),
                 SourceCmd::Remove { id } => ("source_remove", json!({ "id": id })),
+            },
+            Command::Model { what } => match what {
+                ModelCmd::Catalog => ("catalog_list", json!({})),
+                ModelCmd::List => ("model_list", json!({})),
+                ModelCmd::Download { model } => ("model_download", json!({ "model": model })),
+                ModelCmd::Pause { model } => ("model_pause", json!({ "model": model })),
+                ModelCmd::Remove { model } => ("model_remove", json!({ "model": model })),
             },
             Command::Agent {
                 what: AgentCmd::Clients,
@@ -322,6 +348,55 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
         "collection_rename" | "collection_delete" | "collection_reindex" | "source_remove" => {
             s.get("cli-done")
         }
+        "catalog_list" => match v.as_array() {
+            Some(a) => a
+                .iter()
+                .map(|m| {
+                    let fit = text(&m["fit"]);
+                    format!(
+                        "{}{}  {:.1} GB download, about {:.1} GB memory  [{}]{}",
+                        text(&m["id"]),
+                        if m["recommended"] == true { " *" } else { "" },
+                        m["size_bytes"].as_f64().unwrap_or(0.0) / 1e9,
+                        m["estimate_bytes"].as_f64().unwrap_or(0.0) / 1e9,
+                        fit,
+                        if m["installed"] == true {
+                            " installed"
+                        } else {
+                            ""
+                        },
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            None => String::new(),
+        },
+        "model_list" => match v.as_array() {
+            Some(a) if !a.is_empty() => a
+                .iter()
+                .map(|m| {
+                    let pct = match m["size_bytes"].as_u64().filter(|s| *s > 0) {
+                        Some(s) => m["downloaded_bytes"].as_u64().unwrap_or(0) * 100 / s,
+                        None => 0,
+                    };
+                    let why = m["error_code"]
+                        .as_str()
+                        .map(|c| format!(" ({c})"))
+                        .unwrap_or_default();
+                    format!(
+                        "{}  {}  {}%{}",
+                        text(&m["id"]),
+                        text(&m["status"]),
+                        pct,
+                        why
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => s.get("cli-no-models"),
+        },
+        "model_download" => s.get("cli-download-started"),
+        "model_pause" | "model_remove" => s.get("cli-done"),
         "agent_client_list" => match v.as_array() {
             Some(a) if !a.is_empty() => a
                 .iter()

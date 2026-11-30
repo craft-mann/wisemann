@@ -1,7 +1,7 @@
 //! The built-in engine: llama.cpp on Metal through `llama-cpp-2` (M3). The Rust side stays safe; the
 //! unsafe FFI lives inside that crate.
 //!
-//! Embeddings (the search model) and generation (the answer model). Reranking follows.
+//! Embeddings (the search model), reranking (a cross-encoder) and generation (the answer model).
 
 use std::num::NonZeroU32;
 use std::path::Path;
@@ -92,6 +92,73 @@ impl Embedder {
             ctx.decode(&mut batch).map_err(engine_err)?;
             let v = ctx.embeddings_seq_ith(0).map_err(engine_err)?;
             out.push(normalise(v));
+        }
+        Ok(out)
+    }
+}
+
+/// A loaded reranker: scores how well a passage answers a question, reading both together (more accurate
+/// than comparing two separate vectors, so it orders the top candidates and checks citations).
+pub struct Reranker {
+    model: LlamaModel,
+    max_tokens: usize,
+}
+
+impl Reranker {
+    pub fn load(path: &Path) -> Result<Reranker, AppError> {
+        if !path.exists() {
+            return Err(AppError::new(
+                ErrorCode::ModelMissing,
+                "model file not found",
+            ));
+        }
+        let b = backend()?;
+        let model = LlamaModel::load_from_file(
+            b,
+            path,
+            &LlamaModelParams::default().with_n_gpu_layers(GPU_LAYERS),
+        )
+        .map_err(model_err)?;
+        Ok(Reranker {
+            model,
+            max_tokens: 2048,
+        })
+    }
+
+    /// One relevance score in 0..1 per document, in order (a sigmoid over the model's raw score).
+    pub fn score(&self, query: &str, docs: &[String]) -> Result<Vec<f32>, AppError> {
+        let b = backend()?;
+        let params = LlamaContextParams::default()
+            .with_n_ctx(NonZeroU32::new(self.max_tokens as u32))
+            .with_n_batch(self.max_tokens as u32)
+            .with_n_ubatch(self.max_tokens as u32)
+            .with_embeddings(true)
+            .with_pooling_type(LlamaPoolingType::Rank);
+        let mut ctx = self.model.new_context(b, params).map_err(engine_err)?;
+        let vocab = self.model.vocab();
+        let q = vocab.tokenize(query.as_bytes(), false, false);
+        let mut out = Vec::with_capacity(docs.len());
+        for d in docs {
+            // [BOS] query [EOS] [SEP] document [EOS], the layout llama.cpp uses for this model family.
+            let mut t = vec![vocab.bos()];
+            t.extend(q.iter().take(self.max_tokens / 4));
+            t.push(vocab.eos());
+            t.push(vocab.sep());
+            let room = self.max_tokens.saturating_sub(t.len() + 1);
+            t.extend(
+                vocab
+                    .tokenize(d.as_bytes(), false, false)
+                    .into_iter()
+                    .take(room),
+            );
+            t.push(vocab.eos());
+            let mut batch = LlamaBatch::new(self.max_tokens, 1);
+            batch.add_sequence(&t, 0, false).map_err(engine_err)?;
+            ctx.clear_kv_cache();
+            ctx.decode(&mut batch).map_err(engine_err)?;
+            let raw = ctx.embeddings_seq_ith(0).map_err(engine_err)?;
+            let logit = raw.first().copied().unwrap_or(f32::MIN);
+            out.push(1.0 / (1.0 + (-logit).exp()));
         }
         Ok(out)
     }

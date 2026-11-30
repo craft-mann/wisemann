@@ -7,16 +7,18 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use tokio::sync::Mutex;
-use wm_engine_llama::{Embedder, Generator};
+use wm_engine_llama::{Embedder, Generator, Reranker};
 use wm_store::Store;
 use wm_types::{AppError, AppResult, ErrorCode, ModelRole};
 
 pub const EMBED_MODEL: &str = "bge-m3-q8_0";
+pub const RERANK_MODEL: &str = "bge-reranker-v2-m3-q8_0";
 
 pub struct Engines {
     store: Store,
     models_dir: PathBuf,
     embedder: Mutex<Option<Arc<Embedder>>>,
+    reranker: Mutex<Option<Arc<Reranker>>>,
     generator: Mutex<Option<(String, Arc<Generator>)>>,
     /// One backfill at a time.
     backfill: Mutex<()>,
@@ -29,6 +31,7 @@ impl Engines {
             store,
             models_dir,
             embedder: Mutex::new(None),
+            reranker: Mutex::new(None),
             generator: Mutex::new(None),
             backfill: Mutex::new(()),
             running: AtomicUsize::new(0),
@@ -64,6 +67,22 @@ impl Engines {
         let e = Arc::new(e);
         *slot = Some(e.clone());
         Some(e)
+    }
+
+    /// The reranker, if it is downloaded. Loads it the first time.
+    pub async fn reranker(&self) -> Option<Arc<Reranker>> {
+        let mut slot = self.reranker.lock().await;
+        if let Some(r) = slot.as_ref() {
+            return Some(r.clone());
+        }
+        let path = self.path_of(RERANK_MODEL).await?;
+        let r = tokio::task::spawn_blocking(move || Reranker::load(&path))
+            .await
+            .ok()?
+            .ok()?;
+        let r = Arc::new(r);
+        *slot = Some(r.clone());
+        Some(r)
     }
 
     /// An answer model: the one asked for, else the largest installed one.
@@ -141,13 +160,16 @@ impl Engines {
 /// answers) and embedding similarity (works across languages). Runs on a blocking thread.
 pub struct SupportScorer {
     pub embedder: Option<Arc<Embedder>>,
+    /// When present it decides alone: reading sentence and passage together is the most reliable check.
+    pub reranker: Option<Arc<Reranker>>,
     cache: std::cell::RefCell<HashMap<String, Vec<f32>>>,
 }
 
 impl SupportScorer {
-    pub fn new(embedder: Option<Arc<Embedder>>) -> Self {
+    pub fn new(embedder: Option<Arc<Embedder>>, reranker: Option<Arc<Reranker>>) -> Self {
         SupportScorer {
             embedder,
+            reranker,
             cache: Default::default(),
         }
     }
@@ -169,6 +191,14 @@ pub const COS_FULL: f32 = 0.70;
 
 impl wm_answer::Scorer for SupportScorer {
     fn support(&self, sentence: &str, passage: &str) -> f32 {
+        if let Some(r) = &self.reranker {
+            let plain = wm_answer::without_markers(sentence);
+            return r
+                .score(&plain, &[passage.to_owned()])
+                .ok()
+                .and_then(|v| v.first().copied())
+                .unwrap_or(0.0);
+        }
         let lexical = wm_answer::Lexical.support(sentence, passage);
         let semantic = self
             .embedder

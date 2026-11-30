@@ -25,6 +25,7 @@ Spec rules: if two documents disagree, follow the higher one in `specs/README.md
 
 ## Commands
 
+- Real-model tests (`wm-engine-llama`, `wm-daemon --test ask`) skip themselves unless the models are in `~/.wisemann-dev/models` (`wisemann model download bge-m3-q8_0 qwen3-4b-q4_k_m` with `WISEMANN_DATA_DIR=~/.wisemann-dev`). `wm-eval` measures answer quality on SQuAD 2.0 (`eval/fetch.sh` first).
 - `make check` = `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo nextest run --workspace --locked`. `make deny` runs `cargo deny check`.
 - Try the CLI and MCP against a throwaway profile (agent access is off, and every new client waits for approval, unless you use a debug build with the dev switch): `export WISEMANN_DATA_DIR=$(mktemp -d) WISEMANN_DEV_AUTO_APPROVE=1; cargo run -p wm-daemon &` then `echo '{"agent_access": true}' > $WISEMANN_DATA_DIR/settings.json; cargo run -p wm-cli -- status`. `WISEMANN_SOCKET` overrides the socket path.
 - Regenerate design outputs: `python3 design/gen.py design` (never hand-edit generated files).

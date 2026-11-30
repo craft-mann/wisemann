@@ -10,6 +10,13 @@ use wm_types::{Answer, AppError, AppResult, ErrorCode, SourceCard, Thread, Threa
 
 use crate::engines::{Engines, SupportScorer, EMBED_MODEL};
 
+/// Candidates taken from the fused search before the reranker picks the best few.
+const CANDIDATES: usize = 40;
+/// A passage must score at least this against the question to be shown to the model (spec 02).
+const RERANK_KEEP: f32 = 0.15;
+/// A sentence must score at least this against the passage it cites when the reranker verifies it.
+pub const RERANK_SUPPORT: f32 = 0.30;
+
 /// Passages shown to the model.
 const TOP: usize = 8;
 /// A sentence needs at least this support from a passage it cites (tuned on the fixture questions;
@@ -123,16 +130,34 @@ pub async fn ask(
         }
         None => None,
     };
+    let reranker = engines.reranker().await;
+    let take = if reranker.is_some() { CANDIDATES } else { TOP };
     let hits = wm_retrieve::search(
         store,
         &coll,
         &search_text,
         qvec.as_deref(),
         EMBED_MODEL,
-        TOP,
+        take,
     )
     .await?;
-    let passages: Vec<PassageRef> = hits.into_iter().map(|h| h.passage).collect();
+    let mut passages: Vec<PassageRef> = hits.into_iter().map(|h| h.passage).collect();
+    if let Some(r) = &reranker {
+        // Rerank: read the question and each candidate together, keep the best few that clear the bar.
+        let (r, q) = (r.clone(), search_text.clone());
+        let texts: Vec<String> = passages.iter().map(|p| p.text.clone()).collect();
+        let scores = tokio::task::spawn_blocking(move || r.score(&q, &texts))
+            .await
+            .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;
+        let mut ranked: Vec<(f32, PassageRef)> = scores.into_iter().zip(passages).collect();
+        ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+        passages = ranked
+            .into_iter()
+            .filter(|(sc, _)| *sc >= RERANK_KEEP)
+            .take(TOP)
+            .map(|(_, p)| p)
+            .collect();
+    }
 
     let finish = |status: &str,
                   text: String,
@@ -162,16 +187,15 @@ pub async fn ask(
         .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;
 
         // 4. Verify every sentence against the passage it cites.
-        let (ps, emb) = (passages.clone(), embedder.clone());
+        let (ps, emb, rr) = (passages.clone(), embedder.clone(), reranker.clone());
+        let threshold = if rr.is_some() {
+            RERANK_SUPPORT
+        } else {
+            SUPPORT_THRESHOLD
+        };
         let verified = tokio::task::spawn_blocking(move || {
-            let scorer = SupportScorer::new(emb);
-            wm_answer::verify(
-                &reply.text,
-                &ps,
-                &scorer as &dyn Scorer,
-                SUPPORT_THRESHOLD,
-                strict,
-            )
+            let scorer = SupportScorer::new(emb, rr);
+            wm_answer::verify(&reply.text, &ps, &scorer as &dyn Scorer, threshold, strict)
         })
         .await
         .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;

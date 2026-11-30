@@ -9,3 +9,16 @@ rust-version.workspace = true
 
 [lints]
 workspace = true
+
+[[bin]]
+name = "wm-eval"
+path = "src/main.rs"
+
+[dependencies]
+wm-types.workspace = true
+wm-core.workspace = true
+wm-daemon.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tempfile.workspace = true

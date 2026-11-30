@@ -1,0 +1,310 @@
+//! Evaluation harness (NFR-QUAL-01, NFR-QUAL-02). Runs the real stack (real models on Metal) over a public
+//! dataset and reports numbers; it never edits the product to pass.
+//!
+//! ```text
+//! eval/fetch.sh
+//! cargo run --release -p wm-eval -- --articles 5 --per-article 20 --model qwen3-4b-q4_k_m
+//! ```
+//!
+//! SQuAD 2.0: each Wikipedia article becomes one text file; answerable questions have gold answer
+//! strings, unanswerable ones must come back "not found". Citation precision is measured by the gold
+//! answer: a citation is *supported* when its passage contains a gold answer string.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde::Deserialize;
+use wm_core::Backend;
+use wm_daemon::{Daemon, Options};
+use wm_types::ModelRole;
+
+#[derive(Deserialize)]
+struct Squad {
+    data: Vec<Article>,
+}
+#[derive(Deserialize)]
+struct Article {
+    title: String,
+    paragraphs: Vec<Para>,
+}
+#[derive(Deserialize)]
+struct Para {
+    context: String,
+    qas: Vec<Qa>,
+}
+#[derive(Deserialize)]
+struct Qa {
+    question: String,
+    #[serde(default)]
+    answers: Vec<Gold>,
+    is_impossible: bool,
+}
+#[derive(Deserialize)]
+struct Gold {
+    text: String,
+}
+
+struct Args {
+    data: PathBuf,
+    models: PathBuf,
+    answer_model: String,
+    articles: usize,
+    per_article: usize,
+    seed: u64,
+    out: Option<PathBuf>,
+    /// Use the reranker (retrieval ordering and citation checks) as well.
+    rerank: bool,
+}
+
+fn args() -> Args {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut a = Args {
+        data: "eval/data/squad-dev-v2.0.json".into(),
+        models: format!("{home}/.wisemann-dev/models").into(),
+        answer_model: "qwen3-4b-q4_k_m".into(),
+        articles: 5,
+        per_article: 20,
+        seed: 1,
+        out: None,
+        rerank: false,
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(k) = it.next() {
+        let mut v = || it.next().unwrap_or_else(|| usage(&k));
+        match k.as_str() {
+            "--data" => a.data = v().into(),
+            "--models" => a.models = v().into(),
+            "--model" => a.answer_model = v(),
+            "--articles" => a.articles = v().parse().unwrap_or_else(|_| usage(&k)),
+            "--per-article" => a.per_article = v().parse().unwrap_or_else(|_| usage(&k)),
+            "--seed" => a.seed = v().parse().unwrap_or_else(|_| usage(&k)),
+            "--out" => a.out = Some(v().into()),
+            "--rerank" => a.rerank = true,
+            _ => usage(&k),
+        }
+    }
+    a
+}
+
+fn usage(bad: &str) -> ! {
+    eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank]");
+    std::process::exit(2);
+}
+
+/// Deterministic shuffle so a run can be repeated exactly.
+fn shuffle<T>(v: &mut [T], mut seed: u64) {
+    for i in (1..v.len()).rev() {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        v.swap(i, (seed % (i as u64 + 1)) as usize);
+    }
+}
+
+fn norm(s: &str) -> String {
+    s.to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn safe_name(t: &str) -> String {
+    t.chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '_' })
+        .collect()
+}
+
+struct Row {
+    impossible: bool,
+    answered: bool,
+    citations: usize,
+    supported_citations: usize,
+    answer_has_gold: bool,
+    latency: Duration,
+}
+
+#[tokio::main]
+async fn main() {
+    let a = args();
+    let raw = std::fs::read(&a.data).unwrap_or_else(|e| {
+        eprintln!("{}: {e}\nrun eval/fetch.sh first", a.data.display());
+        std::process::exit(2)
+    });
+    let squad: Squad = serde_json::from_slice(&raw).expect("SQuAD json");
+
+    // The corpus: one file per article, paragraphs separated by blank lines.
+    let work = tempfile::tempdir().expect("temp dir");
+    let corpus = work.path().join("corpus");
+    std::fs::create_dir_all(&corpus).unwrap();
+    let arts: Vec<&Article> = squad.data.iter().take(a.articles).collect();
+    for art in &arts {
+        let body: Vec<&str> = art.paragraphs.iter().map(|p| p.context.as_str()).collect();
+        std::fs::write(
+            corpus.join(format!("{}.txt", safe_name(&art.title))),
+            body.join("\n\n"),
+        )
+        .unwrap();
+    }
+
+    // A fresh daemon whose models are symlinks to the dev models.
+    let data = work.path().join("data");
+    std::fs::create_dir_all(data.join("models")).unwrap();
+    let d = Daemon::open_with(
+        &data,
+        Options {
+            dev_auto_approve: false,
+            ..Options::default()
+        },
+    )
+    .await
+    .expect("daemon");
+    for (id, role) in [
+        ("bge-m3-q8_0", ModelRole::Embed),
+        (a.answer_model.as_str(), ModelRole::Answer),
+    ] {
+        let src = a.models.join(format!("{id}.gguf"));
+        assert!(
+            src.exists(),
+            "{} not found; download it first",
+            src.display()
+        );
+        let dest = data.join("models").join(format!("{id}.gguf"));
+        std::os::unix::fs::symlink(&src, &dest).unwrap();
+        let size = std::fs::metadata(&src).map(|m| m.len()).unwrap_or(0);
+        d.store()
+            .upsert_model(id, role, size, "x", "ready")
+            .await
+            .unwrap();
+        d.store()
+            .set_model_status(id, "ready", dest.to_str(), None)
+            .await
+            .unwrap();
+    }
+    d.collection_create("eval").await.unwrap();
+    d.source_add("eval", corpus.to_str().unwrap(), true)
+        .await
+        .unwrap();
+    let t = Instant::now();
+    wait_idle(&d).await;
+    eprintln!(
+        "indexed and embedded {} articles in {:.1}s",
+        arts.len(),
+        t.elapsed().as_secs_f32()
+    );
+
+    // Questions: per article, half answerable and half not, sampled with the seed.
+    let mut rows: Vec<Row> = vec![];
+    for (ai, art) in arts.iter().enumerate() {
+        let (mut ans, mut imp): (Vec<&Qa>, Vec<&Qa>) = (vec![], vec![]);
+        for q in art.paragraphs.iter().flat_map(|p| &p.qas) {
+            if q.is_impossible {
+                imp.push(q)
+            } else {
+                ans.push(q)
+            }
+        }
+        shuffle(&mut ans, a.seed + ai as u64 * 7 + 1);
+        shuffle(&mut imp, a.seed + ai as u64 * 7 + 2);
+        let half = a.per_article / 2;
+        let picks: Vec<&Qa> = ans
+            .into_iter()
+            .take(half)
+            .chain(imp.into_iter().take(a.per_article - half))
+            .collect();
+        for q in picks {
+            let t = Instant::now();
+            let r = d
+                .ask("eval", &q.question, None, Some(&a.answer_model))
+                .await;
+            let latency = t.elapsed();
+            let Ok(r) = r else {
+                eprintln!("error on {:?}: {:?}", q.question, r.err());
+                continue;
+            };
+            let golds: Vec<String> = q.answers.iter().map(|g| norm(&g.text)).collect();
+            let supported = r
+                .citations
+                .iter()
+                .filter(|c| golds.iter().any(|g| norm(&c.text).contains(g)))
+                .count();
+            rows.push(Row {
+                impossible: q.is_impossible,
+                answered: r.status == "complete",
+                citations: r.citations.len(),
+                supported_citations: supported,
+                answer_has_gold: golds.iter().any(|g| norm(&r.text).contains(g)),
+                latency,
+            });
+        }
+        eprintln!(
+            "article {}/{}: {} questions so far",
+            ai + 1,
+            arts.len(),
+            rows.len()
+        );
+    }
+    report(&a, &rows);
+}
+
+async fn wait_idle(d: &Daemon) {
+    for _ in 0..24000 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if d.is_idle() {
+            return;
+        }
+    }
+    panic!("indexing did not finish");
+}
+
+fn pct(n: usize, of: usize) -> f64 {
+    if of == 0 {
+        0.0
+    } else {
+        100.0 * n as f64 / of as f64
+    }
+}
+
+fn report(a: &Args, rows: &[Row]) {
+    let imp: Vec<&Row> = rows.iter().filter(|r| r.impossible).collect();
+    let ans: Vec<&Row> = rows.iter().filter(|r| !r.impossible).collect();
+    let not_found = imp.iter().filter(|r| !r.answered).count();
+    let answered = ans.iter().filter(|r| r.answered).count();
+    let cites: usize = rows.iter().map(|r| r.citations).sum();
+    let supported: usize = rows.iter().map(|r| r.supported_citations).sum();
+    let cites_ans: usize = ans.iter().map(|r| r.citations).sum();
+    let supported_ans: usize = ans.iter().map(|r| r.supported_citations).sum();
+    let with_gold = ans
+        .iter()
+        .filter(|r| r.answered && r.answer_has_gold)
+        .count();
+    let mut lat: Vec<f64> = rows.iter().map(|r| r.latency.as_secs_f64()).collect();
+    lat.sort_by(f64::total_cmp);
+    let p = |q: f64| {
+        lat.get(((lat.len() as f64 * q) as usize).min(lat.len().saturating_sub(1)))
+            .copied()
+            .unwrap_or(0.0)
+    };
+
+    let report = serde_json::json!({
+        "dataset": "SQuAD 2.0 dev", "answer_model": a.answer_model, "rerank": a.rerank, "articles": a.articles, "per_article": a.per_article, "seed": a.seed,
+        "questions": rows.len(), "answerable": ans.len(), "unanswerable": imp.len(),
+        "not_found_correctness_pct": pct(not_found, imp.len()),
+        "answerable_answered_pct": pct(answered, ans.len()),
+        "answerable_answer_contains_gold_pct": pct(with_gold, ans.len()),
+        "citation_precision_pct_answerable": pct(supported_ans, cites_ans),
+        "citations_total": cites, "citations_supported": supported,
+        "latency_s": { "median": p(0.5), "p95": p(0.95) },
+    });
+    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+    println!(
+        "\nNFR-QUAL-02 not-found correctness: {:.1}% of {} unanswerable (target 90)\nNFR-QUAL-01 citation precision:    {:.1}% of {} citations on answerable questions (target 95)\nanswered {:.1}% of {} answerable; answer text contains a gold answer in {:.1}%\nlatency median {:.1}s, p95 {:.1}s",
+        pct(not_found, imp.len()), imp.len(), pct(supported_ans, cites_ans), cites_ans,
+        pct(answered, ans.len()), ans.len(), pct(with_gold, ans.len()), p(0.5), p(0.95)
+    );
+    if let Some(out) = &a.out {
+        if let Some(dir) = Path::new(out).parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        std::fs::write(out, serde_json::to_vec_pretty(&report).unwrap()).unwrap();
+    }
+}

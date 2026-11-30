@@ -102,11 +102,15 @@ wisemann system info --json      # chip, memory, free disk
 wisemann settings get            # theme, language, shortcuts, …
 wisemann settings set theme dark # asks you on screen first
 wisemann agent clients           # which apps connected, and who you approved
+wisemann model catalog           # recommended models and whether they fit this Mac
+wisemann model download bge-m3-q8_0   # checksum-verified, resumes if interrupted
+wisemann collection create Work
+wisemann source add Work ~/Documents/contracts   # a folder or a file; kept up to date
+wisemann ask Work "What is the notice period?"   # cited answer, or "Not found in your documents."
+wisemann thread list --query notice              # search past questions and answers
 wisemann agent-reference         # Markdown list of every command and MCP tool
 wisemann mcp                     # MCP server on stdio, for Claude Desktop, Cursor, …
 ```
-
-Planned with the first real features: `wisemann ask "…" -c <collection>`, `search`, `collection`, `source`, `history`, `model`.
 
 **Privacy for agents.** Agent access is **off by default**. When on, every action has a tier:
 
@@ -184,6 +188,16 @@ cargo run -p wm-daemon &
 echo '{"agent_access": true}' > "$WISEMANN_DATA_DIR/settings.json"
 cargo run -p wm-cli -- status
 ```
+
+To ask real questions, download the two models and index the sample files (about 3 GB; needs network access once):
+
+```sh
+wisemann model download bge-m3-q8_0 && wisemann model download qwen3-4b-q4_k_m
+wisemann collection create Demo && wisemann source add Demo fixtures/docs
+wisemann ask Demo "How many days of annual leave do employees get?"
+```
+
+Measure quality with the evaluation harness (public SQuAD 2.0 data, real models): `eval/fetch.sh && cargo run --release -p wm-eval -- --articles 5`. See `docs/development/m4-notes.md`.
 
 `WISEMANN_SOCKET` overrides the socket path. The sandboxed app binds `~/Library/Containers/app.craftmann.wisemann/Data/tmp/wm.sock`, and the CLI and MCP find it there.
 

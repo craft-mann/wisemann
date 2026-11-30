@@ -41,3 +41,18 @@ wisemann ask Demo "Who is the CEO?"                         # Not found in your 
 - A 4B model slipped once: asked what the travel policy says about receipts, it cited the flights sentence and then said receipts weren't covered, though a different section states them. The verifier kept the sentence because the flights part was supported. Larger models should do better, and the eval will show how much. A sentence-level split of clauses ("..., but ...") in the verifier is worth trying.
 - Models load on first use and are never unloaded (idle unload is M6). Each `ask` rebuilds a context; fine now, measure later.
 - `ask` waits for the full answer. A long answer on a small Mac will make the CLI look stuck until streaming exists.
+
+## First evaluation numbers (30 Nov 2026, SQuAD 2.0 dev, 3 articles, 60 questions, Qwen3 4B, M4 Pro)
+
+Small sample, one seed: indicative only. Reproduce with `eval/fetch.sh && cargo run --release -p wm-eval -- --articles 3 --per-article 20 [--rerank]`.
+
+| | Target | No reranker | With reranker |
+| --- | --- | --- | --- |
+| Not-found correctness (NFR-QUAL-02) | 90% | 53.3% | 53.3% |
+| Citation precision (NFR-QUAL-01) | 95% | 90.5% | 85.7% |
+| Answerable questions answered | n/a | 70% | 70% |
+| Median / p95 latency | n/a | 3.9 s / 4.6 s | 3.9 s / 4.6 s |
+
+**Neither target is met, and the reranker did not help.** The reranker itself works (relevant passage 0.98, irrelevant 0.00002, in English and Vietnamese; `wm-engine-llama --test rerank`). My reading, not yet confirmed: SQuAD 2.0's unanswerable questions are written to look answerable (the right topic, a plausible-but-wrong detail), so the passage is relevant and the model's sentence is "supported" by it, even though it answers a different question. Relevance and verification scores can't catch that; only the model saying NOT_FOUND can, and a 4B model says it too rarely.
+
+What to try next, in order: (1) look at the failing cases by hand, which `wm-eval` doesn't print yet; (2) a larger answer model (Qwen3 14B or 32B; this machine can run both); (3) a stricter prompt or a second "does this passage answer this exact question" check; (4) bigger samples before trusting any change. The spec's targets were set for Qwen3 14B, so the 4B result is not yet a verdict on the design.

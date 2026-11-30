@@ -31,3 +31,7 @@ rustc-ice-*.txt
 packaging/**/out/
 .env
 /apps/desktop/gen/
+
+# Evaluation data and results are downloaded or generated locally
+eval/data/
+eval/results/

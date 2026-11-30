@@ -14,7 +14,7 @@
   part of the <a href="https://www.craftmann.app/">CraftMann</a> family
 </p>
 
-> **Status: pre-0.1, milestone M2 built (not yet pushed).** The workspace, the action layer, the `wisemann` CLI, the MCP server and the app shell run today. Document indexing, models and answers are not built yet (they start in M1 to M4). The screenshots below are the **approved design**, not the current build.
+> **Status: pre-0.1, milestones M0 to M2 built.** The workspace, the action layer, the `wisemann` CLI, the MCP server, the app shell, the store, settings, agent permissions and document ingestion (collections, folder watching) run today. Models and answers are not built yet (M3 and M4). The screenshots below are the **approved design**, not the current build.
 
 <p align="center">
   <img src="docs/images/ask.png" alt="WiseMann answering a question with numbered citations and a source panel" width="900">

@@ -195,3 +195,16 @@ action-model_pause-desc = Pause a download. Run download again to continue where
 action-model_remove-desc = Delete a downloaded model from this Mac, or cancel its download.
 cli-no-models = No models downloaded yet. See `wisemann model catalog`.
 cli-download-started = Downloading in the background; watch it with `wisemann model list`.
+
+# M4: asking
+action-ask-desc = Ask a question about a collection. The answer cites the passages it rests on; if your documents don't answer it, you get "not found", never a guess.
+action-thread_list-desc = List past questions (threads), or search them by what was asked or answered.
+action-thread_get-desc = Show one thread: every question, answer and its cited sources.
+action-thread_delete-desc = Delete a thread from the history.
+cli-not-found = Not found in your documents.
+cli-sources = Sources
+cli-no-threads = No questions yet.
+cli-removed-sentences = { $count ->
+    [one] 1 sentence was left out because no source supported it.
+   *[other] { $count } sentences were left out because no source supported them.
+}

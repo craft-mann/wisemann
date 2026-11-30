@@ -50,17 +50,26 @@ fn embeds_on_metal_and_ranks_by_meaning_across_languages() {
         assert_eq!(x.len(), 1024);
         assert!((dot(x, x) - 1.0).abs() < 1e-3, "unit length");
     }
-    assert!(dot(&v[4], &v[0]) > dot(&v[4], &v[2]), "English question finds the leave passage");
+    assert!(
+        dot(&v[4], &v[0]) > dot(&v[4], &v[2]),
+        "English question finds the leave passage"
+    );
     assert!(dot(&v[4], &v[0]) > dot(&v[4], &v[1]));
     assert!(
         dot(&v[3], &v[0]) > dot(&v[3], &v[2]),
         "a Vietnamese question finds the English passage (cross-language search)"
     );
-    assert!(dot(&v[3], &v[4]) > 0.6, "same question in two languages is close: {}", dot(&v[3], &v[4]));
+    assert!(
+        dot(&v[3], &v[4]) > 0.6,
+        "same question in two languages is close: {}",
+        dot(&v[3], &v[4])
+    );
 }
 
 #[test]
 fn a_missing_model_is_a_clean_error() {
-    let e = Embedder::load(std::path::Path::new("/no/such/model.gguf")).err().unwrap();
+    let e = Embedder::load(std::path::Path::new("/no/such/model.gguf"))
+        .err()
+        .unwrap();
     assert_eq!(e.code, wm_types::ErrorCode::ModelMissing);
 }

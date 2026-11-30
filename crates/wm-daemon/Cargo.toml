@@ -22,6 +22,9 @@ wm-store.workspace = true
 wm-ingest = { path = "../wm-ingest" }
 notify = "8"
 wm-models = { path = "../wm-models" }
+wm-engine-llama = { path = "../wm-engine-llama" }
+wm-retrieve = { path = "../wm-retrieve" }
+wm-answer = { path = "../wm-answer" }
 url = "2"
 async-trait.workspace = true
 serde_json.workspace = true

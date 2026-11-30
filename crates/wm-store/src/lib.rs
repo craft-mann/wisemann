@@ -5,12 +5,16 @@
 mod agents;
 mod library;
 mod models;
+mod search;
 mod settings;
+mod threads;
 
 pub use agents::ClientKey;
 pub use library::{FileRow, NewPassage};
 pub use models::ModelRow;
+pub use search::{fts_query, PassageRef};
 pub use settings::SettingsFile;
+pub use threads::{CitationRow, MessageRow};
 
 use std::path::Path;
 use std::str::FromStr;
@@ -49,6 +53,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
         include_str!("../migrations/0003_library.sql"),
     ),
     ("0004_models", include_str!("../migrations/0004_models.sql")),
+    ("0005_search", include_str!("../migrations/0005_search.sql")),
 ];
 
 async fn migrate(pool: &SqlitePool) -> Result<(), AppError> {

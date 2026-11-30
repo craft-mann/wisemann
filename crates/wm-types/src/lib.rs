@@ -403,3 +403,63 @@ pub struct InstalledModel {
     pub downloaded_bytes: u64,
     pub error_code: Option<String>,
 }
+
+// ---- Asking (M4) ----
+
+/// One source card behind a `[n]` in an answer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceCard {
+    pub n: u32,
+    pub passage_id: String,
+    pub path: String,
+    pub file_name: String,
+    pub page: Option<u32>,
+    pub section: Option<String>,
+    /// The whole passage text, so the UI can show it with the span highlighted.
+    pub text: String,
+    /// The cited part of `text`, as character offsets.
+    pub span_start: u32,
+    pub span_end: u32,
+    pub verified: bool,
+    /// The file changed after this answer was written (its hash differs now).
+    pub file_changed: bool,
+}
+
+/// `status` is `complete` or `not_found`. Not found carries no text: WiseMann never invents one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Answer {
+    pub thread_id: String,
+    pub message_id: String,
+    pub status: String,
+    pub text: String,
+    pub citations: Vec<SourceCard>,
+    pub removed_sentences: u32,
+    pub model_id: Option<String>,
+    pub latency_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadSummary {
+    pub id: String,
+    pub collection_id: String,
+    pub title: String,
+    pub created_at: i64,
+    pub messages: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThreadMessage {
+    pub id: String,
+    /// `user` or `assistant`.
+    pub role: String,
+    pub content: String,
+    pub status: String,
+    pub created_at: i64,
+    pub citations: Vec<SourceCard>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Thread {
+    pub summary: ThreadSummary,
+    pub messages: Vec<ThreadMessage>,
+}

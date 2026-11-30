@@ -5,9 +5,9 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 use wm_types::{
-    ActivityEntry, AgentClient, AgentStatus, AppError, AppResult, CatalogModel, Collection,
-    Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source, SystemInfo, Tier,
-    ToolPolicy,
+    ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, CatalogModel, Collection,
+    Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source, SystemInfo,
+    Thread, ThreadSummary, Tier, ToolPolicy,
 };
 
 /// One action. `cli` is the command path under `wisemann` (empty for Blocked actions, which exist only in
@@ -73,6 +73,21 @@ fn file_list_param() -> Value {
 }
 fn model_ref() -> Value {
     json!({ "type": "object", "properties": { "model": { "type": "string", "description": "Catalog id, e.g. qwen3-8b-q4_k_m" } }, "required": ["model"], "additionalProperties": false })
+}
+fn ask_param() -> Value {
+    json!({ "type": "object", "properties": {
+        "collection": { "type": "string", "description": "Collection id or name" },
+        "question": { "type": "string", "minLength": 1 },
+        "thread": { "type": "string", "description": "Continue this thread (follow-up question)" },
+        "model": { "type": "string", "description": "Answer model id; default is the best installed" }
+    }, "required": ["collection", "question"], "additionalProperties": false })
+}
+fn thread_list_param() -> Value {
+    json!({ "type": "object", "properties": {
+        "collection": { "type": "string" },
+        "query": { "type": "string", "description": "Search past questions and answers" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 50 }
+    }, "additionalProperties": false })
 }
 fn optional_collection() -> Value {
     json!({ "type": "object", "properties": { "collection": { "type": "string" } }, "additionalProperties": false })
@@ -237,6 +252,34 @@ pub const ACTIONS: &[ActionDef] = &[
         &["model", "remove"],
         model_ref,
     ),
+    def(
+        "ask",
+        Tier::ReadContent,
+        "action-ask-desc",
+        &["ask"],
+        ask_param,
+    ),
+    def(
+        "thread_list",
+        Tier::ReadContent,
+        "action-thread_list-desc",
+        &["thread", "list"],
+        thread_list_param,
+    ),
+    def(
+        "thread_get",
+        Tier::ReadContent,
+        "action-thread_get-desc",
+        &["thread", "show"],
+        id_param,
+    ),
+    def(
+        "thread_delete",
+        Tier::Confirm,
+        "action-thread_delete-desc",
+        &["thread", "delete"],
+        id_param,
+    ),
     // App-only: they change who may talk to WiseMann, so an agent can never call them.
     def(
         "agent_client_approve",
@@ -316,6 +359,22 @@ pub trait Backend: Send + Sync {
     async fn model_download(&self, model: &str) -> AppResult<()>;
     async fn model_pause(&self, model: &str) -> AppResult<()>;
     async fn model_remove(&self, model: &str) -> AppResult<()>;
+
+    async fn ask(
+        &self,
+        collection: &str,
+        question: &str,
+        thread: Option<&str>,
+        model: Option<&str>,
+    ) -> AppResult<Answer>;
+    async fn thread_list(
+        &self,
+        collection: Option<&str>,
+        query: Option<&str>,
+        limit: u32,
+    ) -> AppResult<Vec<ThreadSummary>>;
+    async fn thread_get(&self, id: &str) -> AppResult<Thread>;
+    async fn thread_delete(&self, id: &str) -> AppResult<()>;
 
     // Permission support
     fn settings_now(&self) -> Settings;
@@ -451,6 +510,19 @@ struct FilesParams {
 struct ModelParams {
     model: String,
 }
+#[derive(Deserialize)]
+struct AskParams {
+    collection: String,
+    question: String,
+    thread: Option<String>,
+    model: Option<String>,
+}
+#[derive(Deserialize, Default)]
+struct ThreadListParams {
+    collection: Option<String>,
+    query: Option<String>,
+    limit: Option<u32>,
+}
 #[derive(Deserialize, Default)]
 struct OptCollectionParams {
     collection: Option<String>,
@@ -548,6 +620,37 @@ pub async fn dispatch<B: Backend + ?Sized>(
         "model_remove" => {
             let p: ModelParams = parse(params)?;
             to_value(b.model_remove(&p.model).await?)
+        }
+        "ask" => {
+            let p: AskParams = parse(params)?;
+            to_value(
+                b.ask(
+                    &p.collection,
+                    &p.question,
+                    p.thread.as_deref(),
+                    p.model.as_deref(),
+                )
+                .await?,
+            )
+        }
+        "thread_list" => {
+            let p: ThreadListParams = parse(params)?;
+            to_value(
+                b.thread_list(
+                    p.collection.as_deref(),
+                    p.query.as_deref(),
+                    p.limit.unwrap_or(50).clamp(1, 200),
+                )
+                .await?,
+            )
+        }
+        "thread_get" => {
+            let p: IdParams = parse(params)?;
+            to_value(b.thread_get(&p.id).await?)
+        }
+        "thread_delete" => {
+            let p: IdParams = parse(params)?;
+            to_value(b.thread_delete(&p.id).await?)
         }
         "agent_client_approve" => {
             let p: ApproveParams = parse(params)?;

@@ -41,6 +41,23 @@ pub enum Command {
         #[command(subcommand)]
         what: SourceCmd,
     },
+    /// Ask a question about a collection. The answer cites its sources, or says it found nothing.
+    Ask {
+        /// Collection id or name.
+        collection: String,
+        question: String,
+        /// Continue an earlier thread (a follow-up question).
+        #[arg(long)]
+        thread: Option<String>,
+        /// Answer model id (default: the largest installed).
+        #[arg(long)]
+        model: Option<String>,
+    },
+    /// Past questions and answers.
+    Thread {
+        #[command(subcommand)]
+        what: ThreadCmd,
+    },
     /// Models on this Mac.
     Model {
         #[command(subcommand)]
@@ -113,6 +130,24 @@ pub enum SourceCmd {
     },
     /// Stop using a folder or file (its index is dropped, the file is not touched).
     Remove { id: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ThreadCmd {
+    /// Recent threads, or those matching `--query`.
+    List {
+        #[arg(long)]
+        collection: Option<String>,
+        /// Search what was asked and answered.
+        #[arg(long)]
+        query: Option<String>,
+        #[arg(long, default_value_t = 20)]
+        limit: u32,
+    },
+    /// One thread with its answers and sources.
+    Show { id: String },
+    /// Delete a thread.
+    Delete { id: String },
 }
 
 #[derive(Subcommand, Debug)]
@@ -204,6 +239,39 @@ impl Command {
                     }),
                 ),
                 SourceCmd::Remove { id } => ("source_remove", json!({ "id": id })),
+            },
+            Command::Ask {
+                collection,
+                question,
+                thread,
+                model,
+            } => {
+                let mut p = json!({ "collection": collection, "question": question });
+                if let Some(t) = thread {
+                    p["thread"] = json!(t);
+                }
+                if let Some(m) = model {
+                    p["model"] = json!(m);
+                }
+                ("ask", p)
+            }
+            Command::Thread { what } => match what {
+                ThreadCmd::List {
+                    collection,
+                    query,
+                    limit,
+                } => {
+                    let mut p = json!({ "limit": limit });
+                    if let Some(c) = collection {
+                        p["collection"] = json!(c);
+                    }
+                    if let Some(q) = query {
+                        p["query"] = json!(q);
+                    }
+                    ("thread_list", p)
+                }
+                ThreadCmd::Show { id } => ("thread_get", json!({ "id": id })),
+                ThreadCmd::Delete { id } => ("thread_delete", json!({ "id": id })),
             },
             Command::Model { what } => match what {
                 ModelCmd::Catalog => ("catalog_list", json!({})),
@@ -348,6 +416,37 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
         "collection_rename" | "collection_delete" | "collection_reindex" | "source_remove" => {
             s.get("cli-done")
         }
+        "ask" => render_answer(v, s),
+        "thread_list" => match v.as_array() {
+            Some(a) if !a.is_empty() => a
+                .iter()
+                .map(|t| format!("{}  {}", text(&t["id"]), text(&t["title"])))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => s.get("cli-no-threads"),
+        },
+        "thread_get" => v["messages"]
+            .as_array()
+            .map(|ms| {
+                ms.iter()
+                    .map(|m| {
+                        if m["role"] == "user" {
+                            format!("> {}", text(&m["content"]))
+                        } else {
+                            render_answer(
+                                &serde_json::json!({
+                                    "status": m["status"], "text": m["content"], "citations": m["citations"],
+                                    "removed_sentences": 0
+                                }),
+                                s,
+                            )
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
+            })
+            .unwrap_or_default(),
+        "thread_delete" => s.get("cli-done"),
         "catalog_list" => match v.as_array() {
             Some(a) => a
                 .iter()
@@ -430,4 +529,33 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
         },
         _ => serde_json::to_string_pretty(v).unwrap_or_default(),
     }
+}
+
+/// An answer as text: the answer, then its numbered sources. "Not found" says so and nothing else.
+fn render_answer(v: &serde_json::Value, s: &wm_i18n::Strings) -> String {
+    let text = |x: &serde_json::Value| x.as_str().unwrap_or("").to_owned();
+    if v["status"] == "not_found" {
+        return s.get("cli-not-found");
+    }
+    let mut out = text(&v["text"]);
+    if let Some(cs) = v["citations"].as_array().filter(|c| !c.is_empty()) {
+        out.push_str(&format!("\n\n{}", s.get("cli-sources")));
+        for c in cs {
+            let loc = match (c["page"].as_u64(), c["section"].as_str()) {
+                (Some(p), _) => format!(" · page {p}"),
+                (None, Some(sec)) => format!(" · {sec}"),
+                _ => String::new(),
+            };
+            out.push_str(&format!("\n[{}] {}{}", c["n"], text(&c["file_name"]), loc));
+        }
+    }
+    if let Some(n) = v["removed_sentences"].as_u64().filter(|n| *n > 0) {
+        let mut a = wm_i18n::FluentArgs::new();
+        a.set("count", n);
+        out.push_str(&format!(
+            "\n\n{}",
+            s.get_args("cli-removed-sentences", Some(&a))
+        ));
+    }
+    out
 }

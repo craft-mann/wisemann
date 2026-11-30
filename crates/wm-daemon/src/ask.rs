@@ -1,0 +1,296 @@
+//! The ask pipeline: retrieve, generate from numbered passages, verify every sentence, persist.
+//! "Cited or silent": nothing the model said reaches the user unless a passage supports it.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use wm_answer::{Scorer, Status};
+use wm_store::{CitationRow, PassageRef, Store};
+use wm_types::{Answer, AppError, AppResult, ErrorCode, SourceCard, Thread, ThreadMessage};
+
+use crate::engines::{Engines, SupportScorer, EMBED_MODEL};
+
+/// Passages shown to the model.
+const TOP: usize = 8;
+/// A sentence needs at least this support from a passage it cites (tuned on the fixture questions;
+/// `docs/development/m4-notes.md`).
+pub const SUPPORT_THRESHOLD: f32 = 0.5;
+const MAX_NEW_TOKENS: usize = 400;
+
+pub fn card(
+    n: u32,
+    p: &PassageRef,
+    span: (u32, u32),
+    verified: bool,
+    stored_sha: Option<&str>,
+) -> SourceCard {
+    SourceCard {
+        n,
+        passage_id: p.id.clone(),
+        path: p.path.clone(),
+        file_name: std::path::Path::new(&p.path)
+            .file_name()
+            .and_then(|f| f.to_str())
+            .unwrap_or(&p.path)
+            .to_owned(),
+        page: p.page,
+        section: p.section.clone(),
+        text: p.text.clone(),
+        span_start: span.0,
+        span_end: span.1,
+        verified,
+        file_changed: stored_sha.is_some_and(|s| s != p.file_sha256),
+    }
+}
+
+/// What the user asked, and where.
+pub struct Request<'a> {
+    pub collection: &'a str,
+    pub question: &'a str,
+    pub thread: Option<&'a str>,
+    pub model: Option<&'a str>,
+}
+
+pub async fn ask(
+    store: &Store,
+    engines: &Arc<Engines>,
+    ctx_for: impl Fn(&str) -> u32,
+    req: Request<'_>,
+    strict_default: bool,
+) -> AppResult<Answer> {
+    let Request {
+        collection,
+        question,
+        thread,
+        model,
+    } = req;
+    let started = Instant::now();
+    let question = question.trim();
+    if question.is_empty() {
+        return Err(AppError::new(ErrorCode::InvalidInput, "question is empty"));
+    }
+    let coll = store.resolve_collection(collection).await?;
+    let strict = store
+        .collection(&coll)
+        .await
+        .map(|c| c.strict_citations)
+        .unwrap_or(strict_default);
+    let thread_id = match thread {
+        Some(t) => {
+            if store.thread_collection(t).await? != coll {
+                return Err(AppError::new(
+                    ErrorCode::InvalidInput,
+                    "thread belongs to another collection",
+                ));
+            }
+            t.to_owned()
+        }
+        None => store.create_thread(&coll, question).await?,
+    };
+    // Earlier turns for follow-ups (FR-ASK-08): complete answers only.
+    let msgs = store.thread_messages(&thread_id).await?;
+    let mut history = vec![];
+    let mut last_q: Option<String> = None;
+    for m in &msgs {
+        match (m.role.as_str(), m.status.as_str()) {
+            ("user", _) => last_q = Some(m.content.clone()),
+            ("assistant", "complete") => {
+                if let Some(q) = last_q.take() {
+                    history.push((q, m.content.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+    store
+        .add_message(&thread_id, "user", question, "complete", None, None)
+        .await?;
+
+    // 1. Retrieve. A follow-up like "and the second one?" searches with the previous question too.
+    let embedder = engines.embedder().await;
+    let search_text = match history.last() {
+        Some((q, _)) if question.split_whitespace().count() < 6 => format!("{q} {question}"),
+        _ => question.to_owned(),
+    };
+    let qvec = match &embedder {
+        Some(e) => {
+            let (e, t) = (e.clone(), search_text.clone());
+            tokio::task::spawn_blocking(move || e.embed(&[t]))
+                .await
+                .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?
+                .ok()
+                .and_then(|mut v| v.pop())
+        }
+        None => None,
+    };
+    let hits = wm_retrieve::search(
+        store,
+        &coll,
+        &search_text,
+        qvec.as_deref(),
+        EMBED_MODEL,
+        TOP,
+    )
+    .await?;
+    let passages: Vec<PassageRef> = hits.into_iter().map(|h| h.passage).collect();
+
+    let finish = |status: &str,
+                  text: String,
+                  cites: Vec<SourceCard>,
+                  removed: usize,
+                  model_id: Option<String>| {
+        let latency = started.elapsed().as_millis() as u64;
+        (status.to_owned(), text, cites, removed, model_id, latency)
+    };
+
+    // 2. Nothing retrieved: say so without calling the model.
+    let (status, text, cites, removed, model_id, latency) = if passages.is_empty() {
+        finish("not_found", String::new(), vec![], 0, None)
+    } else {
+        // 3. Generate from the numbered passages.
+        let (model_id, generator) = engines.generator(model, ctx_for).await?;
+        let messages = wm_answer::build_messages(question, &passages, &history);
+        let g = generator.clone();
+        let reply = tokio::task::spawn_blocking(move || {
+            let m: Vec<(&str, &str)> = messages
+                .iter()
+                .map(|(r, c)| (r.as_str(), c.as_str()))
+                .collect();
+            g.generate(&m, MAX_NEW_TOKENS, |_| true)
+        })
+        .await
+        .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;
+
+        // 4. Verify every sentence against the passage it cites.
+        let (ps, emb) = (passages.clone(), embedder.clone());
+        let verified = tokio::task::spawn_blocking(move || {
+            let scorer = SupportScorer::new(emb);
+            wm_answer::verify(
+                &reply.text,
+                &ps,
+                &scorer as &dyn Scorer,
+                SUPPORT_THRESHOLD,
+                strict,
+            )
+        })
+        .await
+        .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
+        match verified.status {
+            Status::NotFound => finish(
+                "not_found",
+                String::new(),
+                vec![],
+                verified.removed_sentences,
+                Some(model_id),
+            ),
+            Status::Complete => {
+                let cites = verified
+                    .citations
+                    .iter()
+                    .map(|c| {
+                        card(
+                            c.n as u32,
+                            &passages[c.n - 1],
+                            (c.span_start as u32, c.span_end as u32),
+                            c.verified,
+                            None,
+                        )
+                    })
+                    .collect();
+                finish(
+                    "complete",
+                    verified.text,
+                    cites,
+                    verified.removed_sentences,
+                    Some(model_id),
+                )
+            }
+        }
+    };
+
+    // 5. Persist the exchange.
+    let message_id = store
+        .add_message(
+            &thread_id,
+            "assistant",
+            &text,
+            &status,
+            model_id.as_deref(),
+            Some(latency),
+        )
+        .await?;
+    let rows: Vec<CitationRow> = cites
+        .iter()
+        .map(|c| {
+            let sha = passages
+                .iter()
+                .find(|p| p.id == c.passage_id)
+                .map(|p| p.file_sha256.clone())
+                .unwrap_or_default();
+            CitationRow {
+                n: c.n,
+                passage_id: c.passage_id.clone(),
+                file_sha256: sha,
+                span_start: c.span_start,
+                span_end: c.span_end,
+                verified: c.verified,
+            }
+        })
+        .collect();
+    store.add_citations(&message_id, &rows).await?;
+    Ok(Answer {
+        thread_id,
+        message_id,
+        status,
+        text,
+        citations: cites,
+        removed_sentences: removed as u32,
+        model_id,
+        latency_ms: latency,
+    })
+}
+
+pub async fn thread_get(store: &Store, id: &str) -> AppResult<Thread> {
+    let summary = store.thread_summary(id).await?;
+    let mut messages = vec![];
+    for m in store.thread_messages(id).await? {
+        let rows = store.message_citations(&m.id).await?;
+        let ids: Vec<String> = rows.iter().map(|r| r.passage_id.clone()).collect();
+        let refs = store.passage_refs(&ids).await?;
+        let citations = rows
+            .iter()
+            .map(|r| match refs.iter().find(|p| p.id == r.passage_id) {
+                Some(p) => card(
+                    r.n,
+                    p,
+                    (r.span_start, r.span_end),
+                    r.verified,
+                    Some(&r.file_sha256),
+                ),
+                // The file was re-indexed since: the passage is gone, so say the source changed.
+                None => SourceCard {
+                    n: r.n,
+                    passage_id: r.passage_id.clone(),
+                    path: String::new(),
+                    file_name: String::new(),
+                    page: None,
+                    section: None,
+                    text: String::new(),
+                    span_start: r.span_start,
+                    span_end: r.span_end,
+                    verified: r.verified,
+                    file_changed: true,
+                },
+            })
+            .collect();
+        messages.push(ThreadMessage {
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            status: m.status,
+            created_at: m.created_at,
+            citations,
+        });
+    }
+    Ok(Thread { summary, messages })
+}

@@ -27,14 +27,21 @@ pub struct Indexer {
     lock: Mutex<()>,
     /// Background syncs started and not yet finished (so tests and the UI can wait for "idle").
     running: AtomicUsize,
+    /// Called after each background sync (the daemon starts embedding the new passages).
+    after_sync: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Indexer {
     pub fn new(store: Store) -> Self {
+        Self::with_hook(store, None)
+    }
+
+    pub fn with_hook(store: Store, after_sync: Option<Arc<dyn Fn() + Send + Sync>>) -> Self {
         Indexer {
             store,
             lock: Mutex::new(()),
             running: AtomicUsize::new(0),
+            after_sync,
         }
     }
 
@@ -45,6 +52,9 @@ impl Indexer {
         tokio::spawn(async move {
             // Errors are stored on the files themselves; a failed sync is retried on the next change.
             let _ = me.sync(&source, retry_failed).await;
+            if let Some(f) = &me.after_sync {
+                f();
+            }
             me.running.fetch_sub(1, Ordering::SeqCst);
         });
     }

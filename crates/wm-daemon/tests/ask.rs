@@ -1,0 +1,290 @@
+//! The whole product loop with the real models on Metal: index, embed, retrieve, generate, verify, persist.
+//! Skipped (loudly) unless `bge-m3-q8_0` and `qwen3-4b-q4_k_m` are in ~/.wisemann-dev/models
+//! (`wisemann model download ...` fetches them).
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use wm_core::Backend;
+use wm_daemon::{Daemon, Options};
+use wm_types::ModelRole;
+
+fn dev_models() -> Option<PathBuf> {
+    let d = PathBuf::from(std::env::var_os("HOME")?).join(".wisemann-dev/models");
+    (d.join("bge-m3-q8_0.gguf").exists() && d.join("qwen3-4b-q4_k_m.gguf").exists()).then_some(d)
+}
+
+async fn setup() -> Option<(tempfile::TempDir, std::sync::Arc<Daemon>, String)> {
+    let (data, d, c, _docs) = setup_with_docs().await?;
+    // keep the copied corpus alive for as long as the data dir
+    std::mem::forget(_docs);
+    Some((data, d, c))
+}
+
+async fn setup_with_docs() -> Option<(
+    tempfile::TempDir,
+    std::sync::Arc<Daemon>,
+    String,
+    tempfile::TempDir,
+)> {
+    let Some(models) = dev_models() else {
+        eprintln!("SKIPPED: real models not found in ~/.wisemann-dev/models");
+        return None;
+    };
+    let data = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(data.path().join("models")).unwrap();
+    let d = Daemon::open_with(
+        data.path(),
+        Options {
+            dev_auto_approve: false,
+            ..Options::default()
+        },
+    )
+    .await
+    .unwrap();
+    for (id, role, size) in [
+        ("bge-m3-q8_0", ModelRole::Embed, 634_553_760),
+        ("qwen3-4b-q4_k_m", ModelRole::Answer, 2_497_280_256),
+    ] {
+        let dest = data.path().join("models").join(format!("{id}.gguf"));
+        std::os::unix::fs::symlink(models.join(format!("{id}.gguf")), &dest).unwrap();
+        d.store()
+            .upsert_model(id, role, size, "x", "ready")
+            .await
+            .unwrap();
+        d.store()
+            .set_model_status(id, "ready", dest.to_str(), None)
+            .await
+            .unwrap();
+    }
+    // A copy of the corpus, so a test can edit files without touching the repository.
+    let docs = tempfile::tempdir().unwrap();
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/docs");
+    for e in std::fs::read_dir(src).unwrap() {
+        let e = e.unwrap();
+        std::fs::copy(e.path(), docs.path().join(e.file_name())).unwrap();
+    }
+    d.collection_create("Demo").await.unwrap();
+    d.source_add("demo", docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    for _ in 0..1200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if d.is_idle() {
+            break;
+        }
+    }
+    assert!(d.is_idle(), "indexing and embedding finished");
+    let n = d.store().vector_count("bge-m3-q8_0").await.unwrap();
+    assert!(n >= 10, "passages were embedded: {n}");
+    Some((data, d, "demo".into(), docs))
+}
+
+#[tokio::test]
+async fn cited_answers_not_found_and_other_languages() {
+    let Some((_data, d, c)) = setup().await else {
+        return;
+    };
+
+    let a = d
+        .ask(
+            &c,
+            "How many days of annual leave do employees get?",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(a.status, "complete");
+    assert!(
+        a.text.contains("25") && a.text.contains("[1]"),
+        "{}",
+        a.text
+    );
+    let card = &a.citations[0];
+    assert_eq!(
+        (card.file_name.as_str(), card.page),
+        ("handbook.pdf", Some(1))
+    );
+    assert!(card.verified && card.text.contains("annual leave"));
+    let span: String = card
+        .text
+        .chars()
+        .skip(card.span_start as usize)
+        .take((card.span_end - card.span_start) as usize)
+        .collect();
+    assert!(
+        span.contains("annual leave"),
+        "the span highlights the supporting sentence: {span:?}"
+    );
+
+    // FR-ASK-04: nothing in the documents answers this, so no text at all, never a guess.
+    for q in [
+        "Who is the CEO of the company?",
+        "What is the company's parking policy?",
+    ] {
+        let n = d.ask(&c, q, None, None).await.unwrap();
+        assert_eq!(n.status, "not_found", "{q}");
+        assert!(n.text.is_empty() && n.citations.is_empty());
+    }
+
+    // FR-ASK-09: a Vietnamese question over English documents is answered in Vietnamese, with a citation.
+    let vi = d
+        .ask(&c, "Bao nhiêu ngày nghỉ phép hàng năm?", None, None)
+        .await
+        .unwrap();
+    assert_eq!(vi.status, "complete");
+    assert!(
+        vi.text.contains("25") && vi.text.contains("ngày"),
+        "{}",
+        vi.text
+    );
+    assert_eq!(vi.citations[0].file_name, "handbook.pdf");
+
+    // Locations other than PDF pages: a docx section and a slide.
+    let t = d
+        .ask(
+            &c,
+            "How long is the notice period for termination?",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            t.citations[0].file_name.as_str(),
+            t.citations[0].section.as_deref()
+        ),
+        ("contract.docx", Some("Termination"))
+    );
+    let l = d
+        .ask(&c, "When is the product launch planned?", None, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        (l.citations[0].file_name.as_str(), l.citations[0].page),
+        ("roadmap.pptx", Some(2))
+    );
+}
+
+#[tokio::test]
+async fn threads_follow_ups_history_and_changed_sources() {
+    let Some((_data, d, c, docs)) = setup_with_docs().await else {
+        return;
+    };
+
+    let first = d
+        .ask(&c, "Is remote work allowed?", None, None)
+        .await
+        .unwrap();
+    assert_eq!(first.status, "complete");
+    // FR-ASK-08: a short follow-up resolves against the previous turn.
+    let follow = d
+        .ask(&c, "Who has to approve it?", Some(&first.thread_id), None)
+        .await
+        .unwrap();
+    assert_eq!(follow.thread_id, first.thread_id);
+    assert_eq!(follow.status, "complete", "{follow:?}");
+    assert!(
+        follow.text.to_lowercase().contains("manager"),
+        "{}",
+        follow.text
+    );
+
+    // History: one thread, four messages, with citations on the answers (FR-HIS-01/02).
+    let t = d.thread_get(&first.thread_id).await.unwrap();
+    assert_eq!(t.messages.len(), 4);
+    assert_eq!(t.messages[1].citations[0].file_name, "handbook.pdf");
+    assert!(!t.messages[1].citations[0].file_changed);
+    assert_eq!(d.thread_list(Some(&c), None, 10).await.unwrap().len(), 1);
+    assert_eq!(
+        d.thread_list(None, Some("remote"), 10).await.unwrap().len(),
+        1,
+        "search finds it"
+    );
+    assert!(d
+        .thread_list(None, Some("zebra"), 10)
+        .await
+        .unwrap()
+        .is_empty());
+
+    // A thread belongs to its collection.
+    d.collection_create("Other").await.unwrap();
+    assert_eq!(
+        d.ask("other", "Hi there friend", Some(&first.thread_id), None)
+            .await
+            .unwrap_err()
+            .code,
+        wm_types::ErrorCode::InvalidInput
+    );
+
+    // The cited file changes and is re-indexed: the old card says its source changed instead of showing
+    // text that is no longer in the file (FR-ASK-05 and the "file changed since this answer" rule).
+    std::fs::copy(
+        docs.path().join("scan.pdf"),
+        docs.path().join("handbook.pdf"),
+    )
+    .unwrap();
+    d.collection_reindex(&c).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    for _ in 0..400 {
+        if d.is_idle() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let after = d.thread_get(&first.thread_id).await.unwrap();
+    assert!(after.messages[1].citations[0].file_changed);
+    assert!(after.messages[1].citations[0].text.is_empty());
+    assert_eq!(
+        after.messages[1].content, t.messages[1].content,
+        "the stored answer itself is untouched"
+    );
+
+    d.thread_delete(&first.thread_id).await.unwrap();
+    assert_eq!(
+        d.thread_get(&first.thread_id).await.unwrap_err().code,
+        wm_types::ErrorCode::NotFound
+    );
+}
+
+#[tokio::test]
+async fn no_answer_model_is_a_clear_error_and_empty_collections_say_not_found() {
+    let data = tempfile::tempdir().unwrap();
+    let d = Daemon::open_with(
+        data.path(),
+        Options {
+            dev_auto_approve: false,
+            ..Options::default()
+        },
+    )
+    .await
+    .unwrap();
+    d.collection_create("Empty").await.unwrap();
+    let a = d
+        .ask("empty", "Anything in here?", None, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        a.status, "not_found",
+        "nothing retrieved: no model call needed"
+    );
+    let docs = tempfile::tempdir().unwrap();
+    std::fs::write(docs.path().join("a.txt"), "Alpha beta gamma delta.\n").unwrap();
+    d.source_add("empty", docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        if d.is_idle() {
+            break;
+        }
+    }
+    let e = d.ask("empty", "alpha beta", None, None).await.unwrap_err();
+    assert_eq!(
+        e.code,
+        wm_types::ErrorCode::ModelMissing,
+        "keyword search found a passage but no answer model is installed"
+    );
+}

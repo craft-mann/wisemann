@@ -184,3 +184,16 @@ action-model_pause-desc = Tạm dừng một lượt tải. Chạy lại lệnh 
 action-model_remove-desc = Xóa một mô hình đã tải khỏi máy này, hoặc hủy lượt tải của nó.
 cli-no-models = Chưa tải mô hình nào. Xem `wisemann model catalog`.
 cli-download-started = Đang tải ở chế độ nền; theo dõi bằng `wisemann model list`.
+
+# M4: đặt câu hỏi
+action-ask-desc = Đặt câu hỏi về một bộ sưu tập. Câu trả lời trích dẫn các đoạn mà nó dựa vào; nếu tài liệu của bạn không trả lời được, bạn nhận "không tìm thấy", không bao giờ là phỏng đoán.
+action-thread_list-desc = Liệt kê các câu hỏi đã hỏi (cuộc trò chuyện), hoặc tìm kiếm theo nội dung đã hỏi hay đã trả lời.
+action-thread_get-desc = Hiển thị một cuộc trò chuyện: mọi câu hỏi, câu trả lời và các nguồn được trích dẫn.
+action-thread_delete-desc = Xóa một cuộc trò chuyện khỏi lịch sử.
+cli-not-found = Không tìm thấy trong tài liệu của bạn.
+cli-sources = Nguồn
+cli-no-threads = Chưa có câu hỏi nào.
+cli-removed-sentences = { $count ->
+    [one] 1 câu đã bị lược bỏ vì không có nguồn nào chứng minh.
+   *[other] { $count } câu đã bị lược bỏ vì không có nguồn nào chứng minh.
+}

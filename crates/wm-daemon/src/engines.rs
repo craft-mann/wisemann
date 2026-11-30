@@ -1,0 +1,184 @@
+//! Loaded models and the embedding backfill. Models load lazily on first use and stay loaded
+//! (idle unload comes with M6). All inference runs on blocking threads, never on the async runtime.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+use tokio::sync::Mutex;
+use wm_engine_llama::{Embedder, Generator};
+use wm_store::Store;
+use wm_types::{AppError, AppResult, ErrorCode, ModelRole};
+
+pub const EMBED_MODEL: &str = "bge-m3-q8_0";
+
+pub struct Engines {
+    store: Store,
+    models_dir: PathBuf,
+    embedder: Mutex<Option<Arc<Embedder>>>,
+    generator: Mutex<Option<(String, Arc<Generator>)>>,
+    /// One backfill at a time.
+    backfill: Mutex<()>,
+    running: AtomicUsize,
+}
+
+impl Engines {
+    pub fn new(store: Store, models_dir: PathBuf) -> Engines {
+        Engines {
+            store,
+            models_dir,
+            embedder: Mutex::new(None),
+            generator: Mutex::new(None),
+            backfill: Mutex::new(()),
+            running: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn is_idle(&self) -> bool {
+        self.running.load(Ordering::SeqCst) == 0
+    }
+
+    async fn path_of(&self, id: &str) -> Option<PathBuf> {
+        self.store
+            .list_models()
+            .await
+            .ok()?
+            .into_iter()
+            .find(|m| m.id == id && (m.status == "ready" || m.status == "loaded"))
+            .and_then(|m| m.path.map(PathBuf::from))
+            .filter(|p| p.starts_with(&self.models_dir) || p.exists())
+    }
+
+    /// The search model, if it is downloaded. Loads it the first time.
+    pub async fn embedder(&self) -> Option<Arc<Embedder>> {
+        let mut slot = self.embedder.lock().await;
+        if let Some(e) = slot.as_ref() {
+            return Some(e.clone());
+        }
+        let path = self.path_of(EMBED_MODEL).await?;
+        let e = tokio::task::spawn_blocking(move || Embedder::load(&path))
+            .await
+            .ok()?
+            .ok()?;
+        let e = Arc::new(e);
+        *slot = Some(e.clone());
+        Some(e)
+    }
+
+    /// An answer model: the one asked for, else the largest installed one.
+    pub async fn generator(
+        &self,
+        wanted: Option<&str>,
+        ctx: impl Fn(&str) -> u32,
+    ) -> AppResult<(String, Arc<Generator>)> {
+        let mut slot = self.generator.lock().await;
+        let models = self.store.list_models().await?;
+        let ready = models.iter().filter(|m| {
+            m.role == ModelRole::Answer && (m.status == "ready" || m.status == "loaded")
+        });
+        let pick = match wanted {
+            Some(id) => ready.clone().find(|m| m.id == id).ok_or_else(|| {
+                AppError::new(ErrorCode::ModelMissing, format!("{id} is not downloaded"))
+            })?,
+            None => ready.max_by_key(|m| m.size_bytes).ok_or_else(|| {
+                AppError::new(ErrorCode::ModelMissing, "no answer model is downloaded")
+            })?,
+        };
+        if let Some((id, g)) = slot.as_ref() {
+            if *id == pick.id {
+                return Ok((id.clone(), g.clone()));
+            }
+        }
+        let path = PathBuf::from(
+            pick.path
+                .clone()
+                .ok_or_else(|| AppError::new(ErrorCode::ModelMissing, "no file"))?,
+        );
+        let (id, n_ctx) = (pick.id.clone(), ctx(&pick.id).clamp(2048, 8192));
+        *slot = None; // free the old one before loading the next
+        let g = tokio::task::spawn_blocking(move || Generator::load(&path, n_ctx))
+            .await
+            .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;
+        let g = Arc::new(g);
+        *slot = Some((id.clone(), g.clone()));
+        Ok((id, g))
+    }
+
+    /// Embed every passage that has no vector yet, in batches. Safe to call often.
+    pub fn kick(self: &Arc<Self>) {
+        self.running.fetch_add(1, Ordering::SeqCst);
+        let me = self.clone();
+        tokio::spawn(async move {
+            let _ = me.backfill_all().await;
+            me.running.fetch_sub(1, Ordering::SeqCst);
+        });
+    }
+
+    async fn backfill_all(&self) -> AppResult<()> {
+        let _one = self.backfill.lock().await;
+        let Some(embedder) = self.embedder().await else {
+            return Ok(()); // no search model yet: keyword search still works
+        };
+        loop {
+            let batch = self.store.passages_to_embed(EMBED_MODEL, 32).await?;
+            if batch.is_empty() {
+                return Ok(());
+            }
+            let texts: Vec<String> = batch.iter().map(|(_, t)| t.clone()).collect();
+            let e = embedder.clone();
+            let vecs = tokio::task::spawn_blocking(move || e.embed(&texts))
+                .await
+                .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;
+            let items: Vec<(String, Vec<f32>)> =
+                batch.into_iter().map(|(id, _)| id).zip(vecs).collect();
+            self.store.put_vectors(EMBED_MODEL, &items).await?;
+        }
+    }
+}
+
+/// Scores how well a passage supports a sentence: the larger of word overlap (exact for same-language
+/// answers) and embedding similarity (works across languages). Runs on a blocking thread.
+pub struct SupportScorer {
+    pub embedder: Option<Arc<Embedder>>,
+    cache: std::cell::RefCell<HashMap<String, Vec<f32>>>,
+}
+
+impl SupportScorer {
+    pub fn new(embedder: Option<Arc<Embedder>>) -> Self {
+        SupportScorer {
+            embedder,
+            cache: Default::default(),
+        }
+    }
+
+    fn vec(&self, e: &Embedder, text: &str) -> Option<Vec<f32>> {
+        if let Some(v) = self.cache.borrow().get(text) {
+            return Some(v.clone());
+        }
+        let v = e.embed(&[text.to_owned()]).ok()?.pop()?;
+        self.cache.borrow_mut().insert(text.to_owned(), v.clone());
+        Some(v)
+    }
+}
+
+/// Cosine similarity at or below this counts as no support; the score rises linearly to 1.0 at
+/// `COS_FULL`. bge-m3 gives related sentence/passage pairs roughly 0.5 to 0.8 and unrelated ones below 0.4.
+pub const COS_FLOOR: f32 = 0.35;
+pub const COS_FULL: f32 = 0.70;
+
+impl wm_answer::Scorer for SupportScorer {
+    fn support(&self, sentence: &str, passage: &str) -> f32 {
+        let lexical = wm_answer::Lexical.support(sentence, passage);
+        let semantic = self
+            .embedder
+            .as_deref()
+            .and_then(|e| {
+                let (a, b) = (self.vec(e, sentence)?, self.vec(e, passage)?);
+                Some(a.iter().zip(&b).map(|(x, y)| x * y).sum::<f32>())
+            })
+            .map(|cos| ((cos - COS_FLOOR) / (COS_FULL - COS_FLOOR)).clamp(0.0, 1.0))
+            .unwrap_or(0.0);
+        lexical.max(semantic)
+    }
+}

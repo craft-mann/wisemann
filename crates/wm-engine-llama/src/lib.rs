@@ -1,7 +1,7 @@
 //! The built-in engine: llama.cpp on Metal through `llama-cpp-2` (M3). The Rust side stays safe; the
 //! unsafe FFI lives inside that crate.
 //!
-//! This first slice does embeddings (the search model). Generation and reranking follow.
+//! Embeddings (the search model) and generation (the answer model). Reranking follows.
 
 use std::num::NonZeroU32;
 use std::path::Path;
@@ -11,7 +11,8 @@ use llama_cpp_2::context::params::{LlamaContextParams, LlamaPoolingType};
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
-use llama_cpp_2::model::LlamaModel;
+use llama_cpp_2::model::{LlamaChatMessage, LlamaModel};
+use llama_cpp_2::sampling::LlamaSampler;
 use wm_types::{AppError, ErrorCode};
 
 /// llama.cpp's backend can be initialised once per process.
@@ -47,7 +48,10 @@ pub struct Embedder {
 impl Embedder {
     pub fn load(path: &Path) -> Result<Embedder, AppError> {
         if !path.exists() {
-            return Err(AppError::new(ErrorCode::ModelMissing, "model file not found"));
+            return Err(AppError::new(
+                ErrorCode::ModelMissing,
+                "model file not found",
+            ));
         }
         let b = backend()?;
         let model = LlamaModel::load_from_file(
@@ -90,6 +94,139 @@ impl Embedder {
             out.push(normalise(v));
         }
         Ok(out)
+    }
+}
+
+/// A loaded answer model.
+pub struct Generator {
+    model: LlamaModel,
+    n_ctx: u32,
+}
+
+/// What a generation produced.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Generated {
+    pub text: String,
+    pub prompt_tokens: usize,
+    pub new_tokens: usize,
+    pub tokens_per_second: f32,
+    /// False when the caller stopped it, or it hit `max_new_tokens`.
+    pub finished: bool,
+}
+
+impl Generator {
+    /// `n_ctx` is the context length (prompt plus answer), chosen by the caller from the memory estimate.
+    pub fn load(path: &Path, n_ctx: u32) -> Result<Generator, AppError> {
+        if !path.exists() {
+            return Err(AppError::new(
+                ErrorCode::ModelMissing,
+                "model file not found",
+            ));
+        }
+        let b = backend()?;
+        let model = LlamaModel::load_from_file(
+            b,
+            path,
+            &LlamaModelParams::default().with_n_gpu_layers(GPU_LAYERS),
+        )
+        .map_err(model_err)?;
+        Ok(Generator { model, n_ctx })
+    }
+
+    /// Run the model's chat template over `messages` (role, content) and generate greedily, calling
+    /// `on_piece` with each new piece of text. Return false from it to stop early.
+    pub fn generate(
+        &self,
+        messages: &[(&str, &str)],
+        max_new_tokens: usize,
+        mut on_piece: impl FnMut(&str) -> bool,
+    ) -> Result<Generated, AppError> {
+        let b = backend()?;
+        let chat: Vec<LlamaChatMessage> = messages
+            .iter()
+            .map(|(r, c)| LlamaChatMessage::new((*r).to_owned(), (*c).to_owned()))
+            .collect::<Result<_, _>>()
+            .map_err(engine_err)?;
+        let tmpl = self.model.chat_template(None).map_err(engine_err)?;
+        let prompt = self
+            .model
+            .apply_chat_template(&tmpl, &chat, true)
+            .map_err(engine_err)?;
+        let vocab = self.model.vocab();
+        let tokens = vocab.tokenize(prompt.as_bytes(), false, true);
+        if tokens.len() + max_new_tokens > self.n_ctx as usize {
+            return Err(AppError::new(
+                ErrorCode::InvalidInput,
+                format!("prompt of {} tokens does not fit the context", tokens.len()),
+            ));
+        }
+        let mut ctx = self
+            .model
+            .new_context(
+                b,
+                LlamaContextParams::default()
+                    .with_n_ctx(NonZeroU32::new(self.n_ctx))
+                    .with_n_batch(self.n_ctx.min(2048)),
+            )
+            .map_err(engine_err)?;
+        let mut batch = LlamaBatch::new(self.n_ctx.min(2048) as usize, 1);
+        // Feed the prompt in batches; only the last token needs logits.
+        let mut pos = 0usize;
+        while pos < tokens.len() {
+            batch.clear();
+            let end = (pos + 2048).min(tokens.len());
+            for (i, t) in tokens[pos..end].iter().enumerate() {
+                batch
+                    .add(
+                        *t,
+                        (pos + i) as i32,
+                        &[0],
+                        end == tokens.len() && pos + i == end - 1,
+                    )
+                    .map_err(engine_err)?;
+            }
+            ctx.decode(&mut batch).map_err(engine_err)?;
+            pos = end;
+        }
+        let mut sampler = LlamaSampler::greedy();
+        let started = std::time::Instant::now();
+        let (mut text, mut pending, mut n, mut finished) =
+            (String::new(), Vec::<u8>::new(), 0usize, false);
+        let mut cur = tokens.len();
+        while n < max_new_tokens {
+            let t = sampler.sample(&ctx, batch.n_tokens() - 1);
+            if vocab.is_eog(t) {
+                finished = true;
+                break;
+            }
+            pending.extend(vocab.token_to_piece(t, false, None));
+            // Emit only whole UTF-8 characters; a split character waits for its next bytes.
+            let valid = match std::str::from_utf8(&pending) {
+                Ok(s) => s.len(),
+                Err(e) => e.valid_up_to(),
+            };
+            if valid > 0 {
+                let piece = String::from_utf8_lossy(&pending[..valid]).into_owned();
+                pending.drain(..valid);
+                text.push_str(&piece);
+                if !on_piece(&piece) {
+                    break;
+                }
+            }
+            n += 1;
+            batch.clear();
+            batch.add(t, cur as i32, &[0], true).map_err(engine_err)?;
+            cur += 1;
+            ctx.decode(&mut batch).map_err(engine_err)?;
+        }
+        let secs = started.elapsed().as_secs_f32().max(1e-3);
+        Ok(Generated {
+            text,
+            prompt_tokens: tokens.len(),
+            new_tokens: n,
+            tokens_per_second: n as f32 / secs,
+            finished,
+        })
     }
 }
 

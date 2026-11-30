@@ -1,7 +1,9 @@
 //! The one owner of data and models. M1 adds the store, typed settings, agent clients and the
 //! confirmation queue behind the `Backend` trait; later milestones add ingestion, models and answers.
 
+mod ask;
 mod confirm;
+mod engines;
 mod index;
 mod models;
 mod watch;
@@ -16,11 +18,13 @@ use wm_core::{ActionDef, Backend};
 use wm_ipc::Peer;
 use wm_store::{ClientKey, SettingsFile, Store};
 use wm_types::{
-    ActivityEntry, AgentClient, AgentStatus, AppError, AppResult, CatalogModel, Collection,
+    ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, CatalogModel, Collection,
     Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source, SystemInfo,
+    Thread, ThreadSummary,
 };
 
 pub use confirm::Confirmations;
+pub use engines::Engines;
 pub use index::{Indexer, Summary};
 
 pub struct Options {
@@ -58,6 +62,7 @@ pub struct Daemon {
     indexer: Arc<Indexer>,
     watches: watch::Watches,
     models: Arc<models::Models>,
+    engines: Arc<engines::Engines>,
 }
 
 impl Daemon {
@@ -73,7 +78,15 @@ impl Daemon {
         if opts.dev_auto_approve {
             eprintln!("wm-daemon: DEV AUTO-APPROVE is on (debug build): every client and confirmation is allowed");
         }
-        let indexer = Arc::new(Indexer::new(store.clone()));
+        let engines = Arc::new(engines::Engines::new(
+            store.clone(),
+            data_dir.join("models"),
+        ));
+        let hook: Arc<dyn Fn() + Send + Sync> = {
+            let e = engines.clone();
+            Arc::new(move || e.kick())
+        };
+        let indexer = Arc::new(Indexer::with_hook(store.clone(), Some(hook)));
         let watches = {
             let (indexer, store) = (indexer.clone(), store.clone());
             watch::Watches::start(opts.watch_debounce, move |source_id| {
@@ -106,12 +119,13 @@ impl Daemon {
             indexer,
             watches,
             models,
+            engines,
         }))
     }
 
     /// True when no background indexing is running (tests and the UI's progress bar use this).
     pub fn is_idle(&self) -> bool {
-        self.indexer.is_idle() && self.models.is_idle()
+        self.indexer.is_idle() && self.models.is_idle() && self.engines.is_idle()
     }
 
     fn memory_bytes(&self) -> u64 {
@@ -298,6 +312,10 @@ impl Backend for Daemon {
             fit,
             self.settings.load().network_allowed,
             disk_free(&self.data_dir),
+            {
+                let e = self.engines.clone();
+                Arc::new(move || e.kick())
+            },
         )
     }
 
@@ -310,6 +328,66 @@ impl Backend for Daemon {
     async fn model_remove(&self, model: &str) -> AppResult<()> {
         self.models.remove_files(model).await?;
         self.store.remove_model(model).await
+    }
+
+    async fn ask(
+        &self,
+        collection: &str,
+        question: &str,
+        thread: Option<&str>,
+        model: Option<&str>,
+    ) -> AppResult<Answer> {
+        let catalog = self.catalog_list().await?;
+        let ctx = move |id: &str| {
+            catalog
+                .iter()
+                .find(|m| m.id == id)
+                .map(|m| m.context_tokens)
+                .unwrap_or(4096)
+        };
+        ask::ask(
+            &self.store,
+            &self.engines,
+            ctx,
+            ask::Request {
+                collection,
+                question,
+                thread,
+                model,
+            },
+            self.settings.load().strict_default,
+        )
+        .await
+    }
+
+    async fn thread_list(
+        &self,
+        collection: Option<&str>,
+        query: Option<&str>,
+        limit: u32,
+    ) -> AppResult<Vec<ThreadSummary>> {
+        let coll = match collection {
+            Some(c) => Some(self.store.resolve_collection(c).await?),
+            None => None,
+        };
+        match query {
+            Some(q) => {
+                let mut all = self.store.search_threads(q, limit).await?;
+                if let Some(c) = &coll {
+                    all.retain(|t| &t.collection_id == c);
+                }
+                Ok(all)
+            }
+            None => self.store.list_threads(coll.as_deref(), limit).await,
+        }
+    }
+
+    async fn thread_get(&self, id: &str) -> AppResult<Thread> {
+        ask::thread_get(&self.store, id).await
+    }
+
+    async fn thread_delete(&self, id: &str) -> AppResult<()> {
+        self.store.delete_thread(id).await
     }
 
     async fn agent_client_list(&self) -> AppResult<Vec<AgentClient>> {

@@ -1,1 +1,537 @@
-//! Prompt builder, streaming, citation verifier (M4). Placeholder until its milestone.
+//! Prompt, citation parsing and the "cited or silent" rule (M4). Pure functions: the model and the
+//! scorer are passed in, so every rule here is tested without an engine.
+//!
+//! The rule (spec 02, FR-ASK-03/04): every factual sentence carries `[n]` pointing at a retrieved
+//! passage that supports it. Under strict citations a sentence that fails is removed; if nothing is
+//! left, the answer is "not found". Uncited model text is never shown as an answer.
+
+use serde::{Deserialize, Serialize};
+use wm_store::PassageRef;
+
+/// What the model must reply, exactly, when the passages don't answer.
+pub const NOT_FOUND: &str = "NOT_FOUND";
+
+/// The language of the question decides the language of the answer (FR-ASK-09).
+pub fn question_language(q: &str) -> &'static str {
+    // Letters only Vietnamese uses, plus the tone marks on a few vowels.
+    const VI: &str = "ăâđêôơưĂÂĐÊÔƠƯạảãấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ";
+    if q.chars().any(|c| VI.contains(c)) {
+        "Vietnamese"
+    } else {
+        "English"
+    }
+}
+
+/// How a passage is named in the prompt and on its card: file name plus page or section.
+pub fn label(p: &PassageRef) -> String {
+    let name = std::path::Path::new(&p.path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&p.path);
+    match (p.page, p.section.as_deref()) {
+        (Some(pg), _) => format!("{name} · page {pg}"),
+        (None, Some(s)) => format!("{name} · {s}"),
+        _ => name.to_owned(),
+    }
+}
+
+/// The chat messages for the answer model: instructions, numbered passages, the last turns, the question.
+/// `history` holds earlier (question, answer) pairs, oldest first; only the last two are used.
+pub fn build_messages(
+    question: &str,
+    passages: &[PassageRef],
+    history: &[(String, String)],
+) -> Vec<(String, String)> {
+    let mut system = format!(
+        "You answer only from the numbered passages. After every sentence that states a fact, \
+add the number of the passage that supports it, like [2]. If the passages don't answer the \
+question, reply exactly {NOT_FOUND}. Answer in {}. Be concise. /no_think\n\n",
+        question_language(question)
+    );
+    for (i, p) in passages.iter().enumerate() {
+        system.push_str(&format!("[{}] {}\n{}\n\n", i + 1, label(p), p.text));
+    }
+    let mut msgs = vec![("system".to_owned(), system)];
+    for (q, a) in history.iter().rev().take(2).rev() {
+        msgs.push(("user".to_owned(), q.clone()));
+        msgs.push(("assistant".to_owned(), a.clone()));
+    }
+    msgs.push(("user".to_owned(), question.to_owned()));
+    msgs
+}
+
+/// A sentence of the answer and the passage numbers it cites (valid ones only).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sentence {
+    pub text: String,
+    pub cites: Vec<usize>,
+}
+
+/// Remove `<think>…</think>` blocks (the model may still emit them) and trim.
+pub fn strip_thinking(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("<think>") {
+        out.push_str(&rest[..i]);
+        match rest[i..].find("</think>") {
+            Some(j) => rest = &rest[i + j + "</think>".len()..],
+            None => {
+                rest = "";
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_owned()
+}
+
+/// Cut text into sentences. A citation marker that lands after the full stop (". [2]") belongs to the
+/// sentence before it. Newlines and list bullets also end a sentence.
+pub fn split_sentences(text: &str, n_passages: usize) -> Vec<Sentence> {
+    let mut raw: Vec<String> = vec![];
+    let mut cur = String::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        cur.push(c);
+        let end_punct = matches!(c, '.' | '!' | '?' | '。');
+        // A full stop inside a number or abbreviation ("3.5", "e.g.") does not end the sentence.
+        let next = chars.get(i + 1).copied();
+        let ends = (end_punct && next.is_none_or(|n| n.is_whitespace() || n == '[')) || c == '\n';
+        if ends {
+            // Take any citation markers that follow directly: ". [1][2]"
+            let mut j = i + 1;
+            loop {
+                while j < chars.len() && chars[j] == ' ' {
+                    j += 1;
+                }
+                if j < chars.len() && chars[j] == '[' {
+                    if let Some(close) = chars[j..].iter().position(|&x| x == ']') {
+                        let inner: String = chars[j + 1..j + close].iter().collect();
+                        if inner.chars().all(|d| d.is_ascii_digit()) && !inner.is_empty() {
+                            cur.push(' ');
+                            cur.extend(&chars[j..=j + close]);
+                            j += close + 1;
+                            continue;
+                        }
+                    }
+                }
+                break;
+            }
+            raw.push(std::mem::take(&mut cur));
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    if !cur.trim().is_empty() {
+        raw.push(cur);
+    }
+    raw.into_iter()
+        .map(|s| {
+            s.trim()
+                .trim_start_matches(['-', '*', '•'])
+                .trim()
+                .to_owned()
+        })
+        .filter(|s| s.chars().any(|c| c.is_alphanumeric()))
+        .map(|s| {
+            let cites = markers(&s, n_passages);
+            Sentence { text: s, cites }
+        })
+        .collect()
+}
+
+/// Valid `[n]` markers in a sentence (1 to `n_passages`), in order, without repeats.
+pub fn markers(s: &str, n_passages: usize) -> Vec<usize> {
+    let mut out = vec![];
+    let b: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == '[' {
+            if let Some(close) = b[i..].iter().position(|&x| x == ']') {
+                let inner: String = b[i + 1..i + close].iter().collect();
+                if let Ok(n) = inner.parse::<usize>() {
+                    if (1..=n_passages).contains(&n) && !out.contains(&n) {
+                        out.push(n);
+                    }
+                }
+                i += close;
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Text without its `[n]` markers, for scoring.
+pub fn without_markers(s: &str) -> String {
+    let mut out = String::new();
+    let mut depth_digits = false;
+    let mut buf = String::new();
+    for c in s.chars() {
+        match (c, depth_digits) {
+            ('[', false) => {
+                depth_digits = true;
+                buf.clear();
+                buf.push(c);
+            }
+            (']', true) => {
+                if buf[1..].chars().all(|d| d.is_ascii_digit()) {
+                    // a marker: drop it
+                } else {
+                    out.push_str(&buf);
+                    out.push(c);
+                }
+                depth_digits = false;
+            }
+            (_, true) => buf.push(c),
+            (_, false) => out.push(c),
+        }
+    }
+    if depth_digits {
+        out.push_str(&buf); // an unclosed '[' is just text
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// How well a passage supports a sentence, 0.0 to 1.0.
+pub trait Scorer {
+    fn support(&self, sentence: &str, passage: &str) -> f32;
+}
+
+/// Share of the sentence's content words that appear in the passage (diacritics and case ignored).
+/// Cheap and exact for same-language answers; useless across languages, so the daemon combines it with
+/// an embedding scorer.
+pub struct Lexical;
+
+fn fold(c: char) -> char {
+    match c {
+        'à' | 'á' | 'ả' | 'ã' | 'ạ' | 'ă' | 'ằ' | 'ắ' | 'ẳ' | 'ẵ' | 'ặ' | 'â' | 'ầ' | 'ấ' | 'ẩ'
+        | 'ẫ' | 'ậ' => 'a',
+        'è' | 'é' | 'ẻ' | 'ẽ' | 'ẹ' | 'ê' | 'ề' | 'ế' | 'ể' | 'ễ' | 'ệ' => 'e',
+        'ì' | 'í' | 'ỉ' | 'ĩ' | 'ị' => 'i',
+        'ò' | 'ó' | 'ỏ' | 'õ' | 'ọ' | 'ô' | 'ồ' | 'ố' | 'ổ' | 'ỗ' | 'ộ' | 'ơ' | 'ờ' | 'ớ' | 'ở'
+        | 'ỡ' | 'ợ' => 'o',
+        'ù' | 'ú' | 'ủ' | 'ũ' | 'ụ' | 'ư' | 'ừ' | 'ứ' | 'ử' | 'ữ' | 'ự' => 'u',
+        'ỳ' | 'ý' | 'ỷ' | 'ỹ' | 'ỵ' => 'y',
+        'đ' => 'd',
+        c => c,
+    }
+}
+
+fn words(s: &str) -> Vec<String> {
+    s.to_lowercase()
+        .chars()
+        .map(fold)
+        .collect::<String>()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() > 2)
+        .map(str::to_owned)
+        .collect()
+}
+
+impl Scorer for Lexical {
+    fn support(&self, sentence: &str, passage: &str) -> f32 {
+        let s = words(&without_markers(sentence));
+        if s.is_empty() {
+            return 0.0;
+        }
+        let p = words(passage);
+        s.iter().filter(|w| p.contains(w)).count() as f32 / s.len() as f32
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Citation {
+    /// The number shown in the answer.
+    pub n: usize,
+    pub passage_id: String,
+    /// The part of the passage the sentence rests on, as character offsets into the passage text.
+    pub span_start: usize,
+    pub span_end: usize,
+    pub verified: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum Status {
+    Complete,
+    NotFound,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Verified {
+    pub status: Status,
+    /// Markdown with `[n]` markers; empty when not found.
+    pub text: String,
+    pub citations: Vec<Citation>,
+    pub removed_sentences: usize,
+}
+
+/// The passage sentence that best matches `sentence`, as character offsets into the passage text.
+pub fn best_span(sentence: &str, passage: &str) -> (usize, usize) {
+    let mut best = (0, passage.chars().count(), -1.0f32);
+    let mut start = 0usize;
+    let mut cur = String::new();
+    let mut idx = 0usize;
+    let consider = |text: &str, from: usize, to: usize, best: &mut (usize, usize, f32)| {
+        if text.trim().is_empty() {
+            return;
+        }
+        let s = Lexical.support(sentence, text);
+        if s > best.2 {
+            *best = (from, to, s);
+        }
+    };
+    for c in passage.chars() {
+        cur.push(c);
+        idx += 1;
+        if matches!(c, '.' | '!' | '?' | '\n') {
+            consider(&cur, start, idx, &mut best);
+            cur.clear();
+            start = idx;
+        }
+    }
+    consider(&cur, start, idx, &mut best);
+    (best.0, best.1)
+}
+
+/// Apply the rule. `reply` is the model's text, `passages` the numbered passages it was shown.
+/// A sentence is kept only if it cites a valid passage and the best of its citations scores at least
+/// `threshold`. With `strict` off, failing sentences stay but without a citation (the UI marks them).
+pub fn verify(
+    reply: &str,
+    passages: &[PassageRef],
+    scorer: &dyn Scorer,
+    threshold: f32,
+    strict: bool,
+) -> Verified {
+    let reply = strip_thinking(reply);
+    if reply.trim().is_empty() || reply.trim().trim_matches(['.', '"', '`', ' ']) == NOT_FOUND {
+        return not_found(0);
+    }
+    let sentences = split_sentences(&reply, passages.len());
+    let (mut kept, mut citations, mut removed) = (vec![], vec![], 0usize);
+    for s in sentences {
+        if s.text.contains(NOT_FOUND) {
+            removed += 1;
+            continue;
+        }
+        let plain = without_markers(&s.text);
+        let best = s
+            .cites
+            .iter()
+            .map(|&n| (n, scorer.support(&plain, &passages[n - 1].text)))
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        let supported = best.is_some_and(|(_, sc)| sc >= threshold);
+        if supported {
+            for &n in &s.cites {
+                if citations.iter().any(|c: &Citation| c.n == n) {
+                    continue;
+                }
+                let p = &passages[n - 1];
+                let (a, b) = best_span(&plain, &p.text);
+                citations.push(Citation {
+                    n,
+                    passage_id: p.id.clone(),
+                    span_start: a,
+                    span_end: b,
+                    verified: true,
+                });
+            }
+            kept.push(s.text);
+        } else if strict {
+            removed += 1;
+        } else {
+            kept.push(plain);
+        }
+    }
+    citations.sort_by_key(|c| c.n);
+    if kept.is_empty() || (strict && citations.is_empty()) {
+        return not_found(removed);
+    }
+    Verified {
+        status: Status::Complete,
+        text: kept.join(" "),
+        citations,
+        removed_sentences: removed,
+    }
+}
+
+fn not_found(removed: usize) -> Verified {
+    Verified {
+        status: Status::NotFound,
+        text: String::new(),
+        citations: vec![],
+        removed_sentences: removed,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn p(id: &str, path: &str, page: Option<u32>, text: &str) -> PassageRef {
+        PassageRef {
+            id: id.into(),
+            file_id: "f".into(),
+            path: path.into(),
+            file_sha256: "s".into(),
+            page,
+            section: None,
+            char_start: 0,
+            char_end: text.len(),
+            text: text.into(),
+        }
+    }
+    fn passages() -> Vec<PassageRef> {
+        vec![
+            p("p1", "/d/handbook.pdf", Some(2), "Employees receive twenty five days of annual leave. Remote work needs manager approval."),
+            p("p2", "/d/contract.docx", None, "Either party may terminate with thirty days written notice."),
+        ]
+    }
+
+    #[test]
+    fn language_follows_the_question() {
+        assert_eq!(question_language("How many days of leave?"), "English");
+        assert_eq!(question_language("Bao nhiêu ngày nghỉ phép?"), "Vietnamese");
+    }
+
+    #[test]
+    fn the_prompt_numbers_passages_with_locations_and_keeps_two_turns() {
+        let hist: Vec<(String, String)> =
+            (0..3).map(|i| (format!("q{i}"), format!("a{i}"))).collect();
+        let m = build_messages("And the second one?", &passages(), &hist);
+        assert_eq!(m[0].0, "system");
+        assert!(m[0]
+            .1
+            .contains("[1] handbook.pdf · page 2\nEmployees receive"));
+        assert!(m[0].1.contains("[2] contract.docx\nEither party"));
+        assert!(m[0].1.contains("reply exactly NOT_FOUND") && m[0].1.contains("Answer in English"));
+        let roles: Vec<_> = m.iter().map(|x| x.0.as_str()).collect();
+        assert_eq!(
+            roles,
+            ["system", "user", "assistant", "user", "assistant", "user"]
+        );
+        assert_eq!(m[1].1, "q1", "only the last two turns");
+    }
+
+    #[test]
+    fn sentences_take_citations_before_or_after_the_full_stop() {
+        let s = split_sentences(
+            "Staff get 25 days [1]. Notice is 30 days. [2] See 3.5 below [9].",
+            2,
+        );
+        assert_eq!(s.len(), 3, "{s:?}");
+        assert_eq!(s[0].cites, [1]);
+        assert_eq!(
+            s[1].cites,
+            [2],
+            "marker after the stop belongs to the sentence before"
+        );
+        assert!(
+            s[2].cites.is_empty(),
+            "[9] is not a real passage, and 3.5 does not split"
+        );
+    }
+
+    #[test]
+    fn thinking_blocks_are_stripped() {
+        assert_eq!(
+            strip_thinking("<think>hmm</think>Answer [1]."),
+            "Answer [1]."
+        );
+        assert_eq!(strip_thinking("<think>never closed"), "");
+    }
+
+    #[test]
+    fn supported_cited_sentences_survive_with_spans() {
+        let v = verify(
+            "Employees receive twenty five days of annual leave [1]. Either party may terminate with thirty days notice [2].",
+            &passages(),
+            &Lexical,
+            0.5,
+            true,
+        );
+        assert_eq!(v.status, Status::Complete);
+        assert_eq!(v.citations.iter().map(|c| c.n).collect::<Vec<_>>(), [1, 2]);
+        assert!(v.citations.iter().all(|c| c.verified));
+        let c1 = &v.citations[0];
+        let span: String = passages()[0]
+            .text
+            .chars()
+            .skip(c1.span_start)
+            .take(c1.span_end - c1.span_start)
+            .collect();
+        assert!(
+            span.starts_with("Employees receive"),
+            "the span is the matching sentence: {span:?}"
+        );
+        assert!(!span.contains("Remote"));
+        assert_eq!(v.removed_sentences, 0);
+    }
+
+    #[test]
+    fn uncited_and_unsupported_sentences_are_removed_in_strict_mode() {
+        let v = verify(
+            "Employees receive twenty five days of annual leave [1]. The CEO likes tea. Pigs fly over the moon [2].",
+            &passages(),
+            &Lexical,
+            0.5,
+            true,
+        );
+        assert_eq!(v.status, Status::Complete);
+        assert_eq!(
+            v.removed_sentences, 2,
+            "one uncited, one citing a passage that does not support it"
+        );
+        assert!(!v.text.contains("tea") && !v.text.contains("Pigs"));
+        assert_eq!(v.citations.len(), 1);
+    }
+
+    #[test]
+    fn nothing_left_means_not_found_never_invented_text() {
+        for reply in [
+            "NOT_FOUND",
+            "NOT_FOUND.",
+            "The CEO likes tea.",
+            "Made up [1].",
+            "",
+            "<think>x</think>",
+        ] {
+            let v = verify(reply, &passages(), &Lexical, 0.5, true);
+            assert_eq!(v.status, Status::NotFound, "{reply:?}");
+            assert!(v.text.is_empty() && v.citations.is_empty());
+        }
+    }
+
+    #[test]
+    fn with_strict_off_failing_sentences_stay_without_citations() {
+        let v = verify(
+            "The CEO likes tea. Staff get twenty five days of annual leave [1].",
+            &passages(),
+            &Lexical,
+            0.5,
+            false,
+        );
+        assert_eq!(v.status, Status::Complete);
+        assert!(v.text.contains("The CEO likes tea."));
+        assert_eq!(v.citations.len(), 1, "only the supported sentence cites");
+    }
+
+    #[test]
+    fn lexical_scoring_ignores_case_and_vietnamese_accents() {
+        let s = Lexical.support("Nghỉ phép hàng năm", "NGHI PHEP hang nam la 25 ngay");
+        assert!(s > 0.9, "{s}");
+        assert_eq!(Lexical.support("", "x"), 0.0);
+    }
+
+    #[test]
+    fn markers_are_removed_for_scoring() {
+        assert_eq!(
+            without_markers("Staff get 25 days [1][2]. See [a]."),
+            "Staff get 25 days . See [a]."
+        );
+    }
+}

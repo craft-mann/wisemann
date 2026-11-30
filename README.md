@@ -14,7 +14,7 @@
   part of the <a href="https://www.craftmann.app/">CraftMann</a> family
 </p>
 
-> **Status: pre-0.1, milestones M0 to M2 built.** The workspace, the action layer, the `wisemann` CLI, the MCP server, the app shell, the store, settings, agent permissions and document ingestion (collections, folder watching) run today. Model downloads work; running models and answering are not built yet (M3 second half and M4). The screenshots below are the **approved design**, not the current build.
+> **Status: pre-0.1, milestones M0 to M2 built.** The workspace, the action layer, the `wisemann` CLI, the MCP server, the app shell, the store, settings, agent permissions and document ingestion (collections, folder watching) run today. You can already download models, index a folder and ask it questions from the command line; every answer cites its sources or says it found nothing. The app screens are not built yet (M5). The screenshots below are the **approved design**, not the current build.
 
 <p align="center">
   <img src="docs/images/ask.png" alt="WiseMann answering a question with numbered citations and a source panel" width="900">
@@ -197,7 +197,7 @@ Releases are signed and notarized locally by the maintainer with `packaging/maco
 | M1 | Store and types: SQLite, settings, agent switch and approvals, Fluent, theme and language | done (one security advisory awaiting a decision) |
 | M2 | Ingestion: parsers, chunker, folder watching, resume after restart | built; security-scoped bookmarks and the sandboxed folder picker are still to do (see `docs/development/m2-notes.md`) |
 | M3 | Models: hardware check, catalog, download, llama.cpp engine, LM Studio and Ollama | first half built: catalog, memory fit, verified resumable downloads, network allow-list (see `docs/development/m3-notes.md`); inference engine next |
-| M4 | Retrieval and answers: hybrid search, rerank, citations, evaluation set | |
+| M4 | Retrieval and answers: hybrid search, rerank, citations, evaluation set | first working loop: hybrid search, cited answers, strict not-found, follow-ups, history; no reranker, streaming or evaluation set yet (see `docs/development/m4-notes.md`) |
 | M5 | Every screen and state from the design | |
 | M6 | Hardening: performance, crash safety, network test, VoiceOver | |
 | M7 | Signed, notarized v0.1.0 | |

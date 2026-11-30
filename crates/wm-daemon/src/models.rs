@@ -77,6 +77,7 @@ impl Models {
         fit: Fit,
         network_allowed: bool,
         free_disk: Option<u64>,
+        after_ready: Arc<dyn Fn() + Send + Sync>,
     ) -> AppResult<()> {
         let e = self.entry(id)?.clone();
         if fit == Fit::WontFit {
@@ -137,9 +138,11 @@ impl Models {
             .await;
             let _ = match res {
                 Ok(DownloadOutcome::Done(path)) => {
-                    store
+                    let r = store
                         .set_model_status(&e.id, "ready", path.to_str(), None)
-                        .await
+                        .await;
+                    after_ready();
+                    r
                 }
                 Ok(DownloadOutcome::Paused) => {
                     store.set_model_status(&e.id, "paused", None, None).await

@@ -1,0 +1,15 @@
+[package]
+name = "wm-i18n"
+description = "Fluent loading shared by the UI, CLI and MCP server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fluent-bundle = "0.16"
+unic-langid = "0.9"

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Assemble target/bundle/WiseMann.app: the Tauri app plus the `wisemann` CLI, `wm-mcp` and `wm-daemon`
+# in Contents/MacOS, signed ad-hoc (or with $WM_SIGN_IDENTITY) with the sandbox entitlements.
+# The CLI and MCP helpers are not sandboxed: they are clients started from a terminal or an agent.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+ID="${WM_SIGN_IDENTITY:--}"
+PROFILE="${WM_PROFILE:-release}"
+FLAGS=(); [ "$PROFILE" = release ] || FLAGS=(--debug)
+(cd apps/desktop && cargo tauri build "${FLAGS[@]}" --bundles app)
+cargo build $([ "$PROFILE" = release ] && echo --release) -p wm-cli -p wm-mcp -p wm-daemon
+SRC="target/$([ "$PROFILE" = release ] && echo release || echo debug)"
+APP="$SRC/bundle/macos/WiseMann.app"
+for b in wisemann wm-mcp wm-daemon; do
+  cp "$SRC/$b" "$APP/Contents/MacOS/$b"
+  codesign --force --options runtime --sign "$ID" "$APP/Contents/MacOS/$b"
+done
+codesign --force --options runtime --sign "$ID" --entitlements packaging/macos/entitlements.plist "$APP"
+codesign --verify --strict --verbose=2 "$APP"
+mkdir -p target/bundle && rm -rf target/bundle/WiseMann.app && cp -R "$APP" target/bundle/WiseMann.app
+du -sh target/bundle/WiseMann.app
+echo "target/bundle/WiseMann.app"

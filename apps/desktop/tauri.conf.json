@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "WiseMann",
+  "version": "0.1.0",
+  "identifier": "app.craftmann.wisemann",
+  "build": {
+    "frontendDist": "../../dist",
+    "devUrl": "http://localhost:1420",
+    "beforeDevCommand": "cd \"$(git rev-parse --show-toplevel)/apps/ui\" && trunk serve --port 1420",
+    "beforeBuildCommand": "cd \"$(git rev-parse --show-toplevel)/apps/ui\" && trunk build --release"
+  },
+  "app": {
+    "windows": [
+      { "title": "WiseMann", "width": 1200, "height": 800, "minWidth": 960, "minHeight": 640 }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "category": "Productivity",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
+    "macOS": {
+      "minimumSystemVersion": "14.0",
+      "entitlements": "../../packaging/macos/entitlements.plist"
+    }
+  }
+}

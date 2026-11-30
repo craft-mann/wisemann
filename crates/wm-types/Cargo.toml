@@ -1,0 +1,16 @@
+[package]
+name = "wm-types"
+description = "Shared payload types, error codes and tiers (native and wasm)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

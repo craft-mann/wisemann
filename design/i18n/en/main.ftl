@@ -216,3 +216,16 @@ ask-error-generic = Something went wrong, so there is no answer. Try again.
 ask-sources-empty = Sources for an answer appear here.
 source-file-changed = This file changed after the answer was written.
 nav-new-question = New question
+
+## Models screen
+nav-models = Models
+models-subtitle = Everything runs on this Mac. Models are downloaded once, then work offline.
+models-recommended = Recommended
+models-installed = Installed
+fit-slow = Slow on this Mac
+fit-wont = Needs more memory
+model-paused = Paused
+model-failed = Download failed
+model-pause = Pause
+models-memory = Needs about { $gb } GB of memory
+models-rerank = Reranker

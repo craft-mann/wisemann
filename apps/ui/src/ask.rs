@@ -26,7 +26,7 @@ enum Outcome {
     Failed(AppError),
 }
 
-fn tr(t: &Strings, key: &str, args: &[(&str, &str)]) -> String {
+pub fn tr(t: &Strings, key: &str, args: &[(&str, &str)]) -> String {
     let mut a = FluentArgs::new();
     for (k, v) in args {
         a.set(*k, v.to_string());

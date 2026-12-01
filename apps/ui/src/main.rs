@@ -4,6 +4,7 @@
 mod answer;
 mod ask;
 mod core;
+mod models;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -78,6 +79,7 @@ impl Store {
 #[derive(Clone, Copy, PartialEq)]
 enum View {
     Home,
+    Models,
     Settings,
 }
 
@@ -237,6 +239,8 @@ fn App() -> impl IntoView {
                     }
                 }).collect_view()}
                 <NavItem icon=Icon::History label=sig("nav-history") current=Signal::derive(|| false) on_click=Callback::new(|_| ()) />
+                <NavItem icon=Icon::Chip label=sig("nav-models") current=Signal::derive(move || view_.get() == View::Models)
+                    on_click=Callback::new(move |_| set_view.set(View::Models)) />
                 <NavItem icon=Icon::Settings label=sig("nav-settings") current=Signal::derive(move || view_.get() == View::Settings)
                     on_click=Callback::new(move |_| set_view.set(View::Settings)) />
                 <div class="wm-sidebar__footer">
@@ -248,6 +252,7 @@ fn App() -> impl IntoView {
             </nav>
             <main class="wm-main">
                 {move || match view_.get() {
+                    View::Models => view! { <models::ModelsScreen t=t /> }.into_any(),
                     View::Settings => view! { <SettingsGeneral store=store t=t /> }.into_any(),
                     View::Home => match collections.get().into_iter().find(|c| Some(&c.id) == current.get().as_ref()) {
                         Some(c) => view! { <ask::AskScreen collection=c t=t /> }.into_any(),

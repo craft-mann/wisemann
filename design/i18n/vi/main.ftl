@@ -205,3 +205,16 @@ ask-error-generic = Đã có lỗi nên chưa có câu trả lời. Hãy thử l
 ask-sources-empty = Nguồn của câu trả lời sẽ hiện ở đây.
 source-file-changed = Tệp này đã thay đổi sau khi câu trả lời được viết.
 nav-new-question = Câu hỏi mới
+
+## Màn hình mô hình
+nav-models = Mô hình
+models-subtitle = Mọi thứ chạy ngay trên máy Mac này. Mô hình chỉ cần tải một lần, sau đó dùng được khi không có mạng.
+models-recommended = Nên dùng
+models-installed = Đã cài
+fit-slow = Chạy chậm trên máy này
+fit-wont = Cần thêm bộ nhớ
+model-paused = Đã tạm dừng
+model-failed = Tải xuống thất bại
+model-pause = Tạm dừng
+models-memory = Cần khoảng { $gb } GB bộ nhớ
+models-rerank = Mô hình xếp hạng lại

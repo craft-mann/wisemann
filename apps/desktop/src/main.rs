@@ -194,6 +194,7 @@ async fn pick_paths(app: tauri::AppHandle, folder: bool) -> Result<Vec<String>, 
 }
 
 fn main() {
+    let started = std::time::Instant::now();
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -201,7 +202,7 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
-        .setup(|app| {
+        .setup(move |app| {
             let data = wm_ipc::data_dir();
             std::fs::create_dir_all(&data)?;
             let daemon =
@@ -218,6 +219,8 @@ fn main() {
             let settings =
                 wm_core::Backend::settings_now(&**tauri::Manager::state::<Arc<Daemon>>(app));
             system::apply(app.handle(), &settings);
+            // NFR-PERF-01: models load lazily, so this is the time to an interactive app.
+            eprintln!("wisemann: ready in {} ms", started.elapsed().as_millis());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

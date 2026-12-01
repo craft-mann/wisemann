@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use tokio::sync::Mutex;
@@ -27,6 +27,8 @@ pub struct Engines {
     /// One backfill at a time.
     backfill: Mutex<()>,
     running: AtomicUsize,
+    /// Set when the app is quitting: no new model loads, and the backfill stops at its next batch.
+    stopping: AtomicBool,
 }
 
 impl Engines {
@@ -40,16 +42,35 @@ impl Engines {
             generator: Mutex::new(None),
             backfill: Mutex::new(()),
             running: AtomicUsize::new(0),
+            stopping: AtomicBool::new(false),
         }
     }
 
-    /// Drop every loaded model. Call before the process exits: the Metal backend aborts at exit if models
-    /// are still alive (it frees the GPU device while their resources are in use), which showed up as
-    /// "WiseMann quit unexpectedly" when quitting after a question had been asked.
+    /// Drop every loaded model. Call before the process exits: the Metal backend aborts at exit if a model is
+    /// still alive (it frees the GPU device while its resources are in use), which showed up as "WiseMann quit
+    /// unexpectedly" when quitting. So this first stops background work (the embedding backfill keeps a model
+    /// in hand), waits for it, drops the models, and waits for anyone still holding one (an answer being
+    /// written) to let go. Each wait is bounded, so quitting is never held up for long.
     pub async fn unload_all(&self) {
-        *self.embedder.lock().await = None;
-        *self.reranker.lock().await = None;
-        *self.generator.lock().await = None;
+        self.stopping.store(true, Ordering::SeqCst);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while self.running.load(Ordering::SeqCst) > 0 && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        let embedder = self.embedder.lock().await.take();
+        let reranker = self.reranker.lock().await.take();
+        let generator = self.generator.lock().await.take().map(|(_, g)| g);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let held =
+            |e: &Option<Arc<Embedder>>, r: &Option<Arc<Reranker>>, g: &Option<Arc<Generator>>| {
+                e.as_ref().is_some_and(|x| Arc::strong_count(x) > 1)
+                    || r.as_ref().is_some_and(|x| Arc::strong_count(x) > 1)
+                    || g.as_ref().is_some_and(|x| Arc::strong_count(x) > 1)
+            };
+        while held(&embedder, &reranker, &generator) && std::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        drop((embedder, reranker, generator));
     }
 
     /// The vector index (LanceDB), shared with search.
@@ -74,6 +95,9 @@ impl Engines {
 
     /// The search model, if it is downloaded. Loads it the first time.
     pub async fn embedder(&self) -> Option<Arc<Embedder>> {
+        if self.stopping.load(Ordering::SeqCst) {
+            return None;
+        }
         let mut slot = self.embedder.lock().await;
         if let Some(e) = slot.as_ref() {
             return Some(e.clone());
@@ -90,6 +114,9 @@ impl Engines {
 
     /// The reranker, if it is downloaded. Loads it the first time.
     pub async fn reranker(&self) -> Option<Arc<Reranker>> {
+        if self.stopping.load(Ordering::SeqCst) {
+            return None;
+        }
         let mut slot = self.reranker.lock().await;
         if let Some(r) = slot.as_ref() {
             return Some(r.clone());
@@ -110,6 +137,9 @@ impl Engines {
         wanted: Option<&str>,
         ctx: impl Fn(&str) -> u32,
     ) -> AppResult<(String, Arc<Generator>)> {
+        if self.stopping.load(Ordering::SeqCst) {
+            return Err(AppError::new(ErrorCode::Internal, "WiseMann is quitting"));
+        }
         let mut slot = self.generator.lock().await;
         let models = self.store.list_models().await?;
         let ready = models.iter().filter(|m| {
@@ -169,6 +199,9 @@ impl Engines {
             return Ok(()); // no search model yet: keyword search still works
         };
         loop {
+            if self.stopping.load(Ordering::SeqCst) {
+                return Ok(()); // quitting: stop between batches
+            }
             let batch = self.store.passages_to_embed(EMBED_MODEL, 32).await?;
             if batch.is_empty() {
                 // Nothing left to embed: also drop vectors of passages that no longer exist.

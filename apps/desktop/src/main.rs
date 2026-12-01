@@ -141,9 +141,18 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("error while building WiseMann");
     app.run(|app, event| {
-        // Quitting while a model is loaded made the Metal backend abort during process exit ("WiseMann quit
-        // unexpectedly"). Unload them first, while the process is still in an orderly state.
-        if let tauri::RunEvent::Exit = event {
+        // Quitting while a model is loaded makes the Metal backend abort during process exit ("WiseMann quit
+        // unexpectedly"). So as the app begins to quit: stop any answer being written, then unload the models
+        // once background work has let go of them. Both quit events call this; it is safe to repeat.
+        if matches!(
+            event,
+            tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+        ) {
+            if let Some(asking) = tauri::Manager::try_state::<Asking>(app) {
+                for flag in asking.0.lock().unwrap_or_else(|e| e.into_inner()).values() {
+                    flag.store(true, Ordering::SeqCst);
+                }
+            }
             if let Some(daemon) = tauri::Manager::try_state::<Arc<Daemon>>(app) {
                 tauri::async_runtime::block_on(daemon.unload_models());
             }

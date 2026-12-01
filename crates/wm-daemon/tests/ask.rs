@@ -23,12 +23,8 @@ async fn setup() -> Option<(tempfile::TempDir, std::sync::Arc<Daemon>, String)> 
     Some((data, d, c))
 }
 
-async fn setup_with_docs() -> Option<(
-    tempfile::TempDir,
-    std::sync::Arc<Daemon>,
-    String,
-    tempfile::TempDir,
-)> {
+/// A daemon with the real models registered, before any documents are added.
+async fn start_with_models() -> Option<(tempfile::TempDir, std::sync::Arc<Daemon>)> {
     let Some(models) = dev_models() else {
         eprintln!("SKIPPED: real models not found in ~/.wisemann-dev/models");
         return None;
@@ -59,6 +55,16 @@ async fn setup_with_docs() -> Option<(
             .await
             .unwrap();
     }
+    Some((data, d))
+}
+
+async fn setup_with_docs() -> Option<(
+    tempfile::TempDir,
+    std::sync::Arc<Daemon>,
+    String,
+    tempfile::TempDir,
+)> {
+    let (data, d) = start_with_models().await?;
     // A copy of the corpus, so a test can edit files without touching the repository.
     let docs = tempfile::tempdir().unwrap();
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/docs");
@@ -493,4 +499,42 @@ async fn compare_puts_cited_passages_side_by_side_and_marks_deleted_clauses() {
         d.compare("no-such-message").await.unwrap_err().code,
         wm_types::ErrorCode::NotFound
     );
+}
+
+/// Quitting while the background embedding is still running used to abort the process ("WiseMann quit
+/// unexpectedly"): the Metal backend refuses to shut down with a model in use. Unloading must stop the
+/// background work, wait for it, and leave nothing holding a model.
+#[tokio::test]
+async fn unloading_stops_background_embedding_and_refuses_new_model_loads() {
+    let Some((_data, d)) = start_with_models().await else {
+        return;
+    };
+    let docs = tempfile::tempdir().unwrap();
+    for i in 0..60 {
+        std::fs::write(
+            docs.path().join(format!("note-{i}.txt")),
+            format!("Note {i}. The quarterly report covers revenue, hiring plans and the product roadmap for team {i}. ").repeat(12),
+        )
+        .unwrap();
+    }
+    d.collection_create("Notes").await.unwrap();
+    d.source_add("notes", docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    // Let indexing start and the embedding backfill begin, but do not wait for it to finish.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+
+    let started = Instant::now();
+    d.unload_models().await;
+    assert!(
+        started.elapsed() < Duration::from_secs(12),
+        "quitting is never held up for long"
+    );
+    assert!(d.is_idle(), "background work stopped");
+
+    // Nothing may load a model again while quitting.
+    let e = d
+        .ask("notes", "What does the report cover?", None, None)
+        .await;
+    assert!(e.is_err() || e.unwrap().status == "not_found");
 }

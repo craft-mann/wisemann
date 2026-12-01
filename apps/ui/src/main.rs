@@ -7,10 +7,11 @@ mod collection;
 mod core;
 mod history;
 mod models;
+mod settings;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use serde_json::{json, Value};
+use serde_json::Value;
 use wm_i18n::{locale_from_env, Strings};
 use wm_types::{Collection, Locale, Settings, Theme};
 
@@ -19,7 +20,7 @@ use wm_types::{Collection, Locale, Settings, Theme};
 mod icons;
 use icons::{icon_svg, Icon};
 
-const OWL: &str = include_str!("../../../design/logo/wisemann-mark.svg");
+pub(crate) const OWL: &str = include_str!("../../../design/logo/wisemann-mark.svg");
 
 /// Development outside the app: `?theme=dark&lang=vi`.
 pub(crate) fn query(key: &str) -> Option<String> {
@@ -52,12 +53,12 @@ fn apply_to_page(s: &Settings) {
 
 /// Global state (spec 02, "UI routes and state"): settings live here; screen state stays local.
 #[derive(Clone, Copy)]
-struct Store {
-    settings: RwSignal<Settings>,
+pub(crate) struct Store {
+    pub(crate) settings: RwSignal<Settings>,
 }
 
 impl Store {
-    fn change(self, patch: Value) {
+    pub(crate) fn change(self, patch: Value) {
         // Optimistic: apply now, then let the core's answer (the saved truth) replace it.
         let mut next = serde_json::to_value(self.settings.get_untracked()).unwrap_or_default();
         if let (Some(n), Some(p)) = (next.as_object_mut(), patch.as_object()) {
@@ -126,7 +127,7 @@ fn NavItem(
 }
 
 #[component]
-fn Segmented<T: Copy + PartialEq + Send + Sync + 'static>(
+pub(crate) fn Segmented<T: Copy + PartialEq + Send + Sync + 'static>(
     label: Signal<String>,
     options: Vec<(T, Signal<String>)>,
     value: Signal<T>,
@@ -139,34 +140,6 @@ fn Segmented<T: Copy + PartialEq + Send + Sync + 'static>(
                     on:click=move |_| on_pick.run(v)>{move || text.get()}</button>
             }).collect_view()}
         </div>
-    }
-}
-
-#[component]
-fn SettingsGeneral(store: Store, t: Memo<Strings>) -> impl IntoView {
-    let s = move |k: &'static str| Signal::derive(move || t.with(|t| t.get(k)));
-    let theme = Signal::derive(move || store.settings.get().theme);
-    let locale = Signal::derive(move || store.settings.get().locale);
-    view! {
-        <section class="wm-main__body" style="display: flex; flex-direction: column; gap: var(--wm-space-6)">
-            <h1 class="wm-text-title">{move || t.with(|t| t.get("settings-general"))}</h1>
-            <div class="wm-card" style="display: flex; flex-direction: column; gap: var(--wm-space-4)">
-                <h2 class="wm-text-heading">{move || t.with(|t| t.get("settings-appearance"))}</h2>
-                <Segmented
-                    label=s("settings-appearance")
-                    options=vec![(Theme::Light, s("theme-light")), (Theme::Dark, s("theme-dark")), (Theme::System, s("theme-system"))]
-                    value=theme
-                    on_pick=Callback::new(move |v: Theme| store.change(json!({ "theme": v })))
-                />
-                <h2 class="wm-text-heading">{move || t.with(|t| t.get("language"))}</h2>
-                <Segmented
-                    label=s("language")
-                    options=vec![(Locale::En, s("lang-name-en")), (Locale::Vi, s("lang-name-vi"))]
-                    value=locale
-                    on_pick=Callback::new(move |v: Locale| store.change(json!({ "locale": v })))
-                />
-            </div>
-        </section>
     }
 }
 
@@ -347,7 +320,7 @@ fn App() -> impl IntoView {
                         }.into_any(),
                         None => ().into_any(),
                     },
-                    View::Settings => view! { <SettingsGeneral store=store t=t /> }.into_any(),
+                    View::Settings => view! { <settings::SettingsScreen store=store t=t /> }.into_any(),
                     View::Home => match selected_collection() {
                         Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) /> }.into_any(),
                         None => view! {

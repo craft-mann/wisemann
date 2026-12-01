@@ -114,6 +114,12 @@ pub enum CollectionCmd {
     Create { name: String },
     /// Rename a collection (by id or name).
     Rename { collection: String, name: String },
+    /// Answer only with citations (`on`) or let uncited sentences stay, marked (`off`).
+    Strict {
+        collection: String,
+        #[arg(value_parser = ["on", "off"])]
+        mode: String,
+    },
     /// Delete a collection and its index. Your files are never touched.
     Delete { collection: String },
     /// Read the folders again now.
@@ -216,6 +222,10 @@ impl Command {
                 CollectionCmd::Rename { collection, name } => (
                     "collection_rename",
                     json!({ "collection": collection, "name": name }),
+                ),
+                CollectionCmd::Strict { collection, mode } => (
+                    "collection_strict",
+                    json!({ "collection": collection, "strict": mode == "on" }),
                 ),
                 CollectionCmd::Delete { collection } => {
                     ("collection_delete", json!({ "collection": collection }))
@@ -440,7 +450,7 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
         },
         "source_add" => s.get("cli-indexing-started"),
         "collection_create" => text(&v["id"]),
-        "collection_rename" | "collection_delete" | "collection_reindex" | "source_remove" => {
+        "collection_rename" | "collection_strict" | "collection_delete" | "collection_reindex" | "source_remove" => {
             s.get("cli-done")
         }
         "ask" => render_answer(v, s),

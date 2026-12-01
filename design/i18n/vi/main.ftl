@@ -513,3 +513,22 @@ ask-date-month = 30 ngày qua
 ask-date-year = Năm qua
 ask-filter-menu = Lọc theo loại tệp
 ask-filter-date-menu = Lọc theo thời gian
+
+## Hành động khi lỗi (FR-ASK-10)
+error-retry = Thử lại
+error-smaller = Dùng mô hình nhỏ hơn
+error-go-models = Đến Mô hình AI
+
+## Kéo và thả (FR-COL-02)
+drop-hint = Thả để thêm vào { $collection }
+drop-hint-sub = Thư mục được thêm cùng mọi thứ bên trong. Tệp của bạn vẫn ở nguyên chỗ cũ.
+drop-no-collection = Hãy tạo một bộ sưu tập trước, rồi thả thư mục vào đây.
+
+action-collection_strict-desc = Bật hoặc tắt "chỉ trả lời khi có trích dẫn" cho một bộ sưu tập. Bật: câu nào không đoạn nào hỗ trợ sẽ bị bỏ, và câu trả lời không còn gì là "không tìm thấy". Tắt: câu không có trích dẫn vẫn giữ nhưng được đánh dấu.
+ask-strict-off = Trích dẫn nghiêm ngặt: tắt
+col-strict = Chỉ trả lời khi có trích dẫn
+col-strict-d = Báo không tìm thấy thay vì đoán.
+col-rename = Đổi tên…
+col-rename-title = Đổi tên bộ sưu tập
+col-rename-btn = Đổi tên
+col-rename-error = Không đổi được tên. Hãy kiểm tra tên không trống và chưa được dùng.

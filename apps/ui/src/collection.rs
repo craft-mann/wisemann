@@ -11,6 +11,7 @@ use wm_types::{Collection, FileInfo, Source};
 use crate::ask::tr;
 use crate::core;
 use crate::icons::{icon_svg, Icon};
+use crate::settings::{Setting, Switch};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Tab {
@@ -53,6 +54,9 @@ pub fn CollectionScreen(
     let menu_open = RwSignal::new(false);
     let add_open = RwSignal::new(false);
     let confirm_delete = RwSignal::new(false);
+    let renaming = RwSignal::new(false);
+    let new_name = RwSignal::new(String::new());
+    let rename_failed = RwSignal::new(false);
     let error = RwSignal::new(None::<&'static str>);
 
     let refresh = {
@@ -222,6 +226,16 @@ pub fn CollectionScreen(
         let id = id.clone();
         move || collections.with(|c| c.iter().find(|c| c.id == id).cloned())
     };
+    // Copyable handles for the new controls (closures that are moved into several views cannot be reused).
+    let live_m = Memo::new({
+        let live = live.clone();
+        move |_| live()
+    });
+    let id_sv = StoredValue::new(id.clone());
+    let refresh_cb = Callback::new({
+        let r = refresh.clone();
+        move |_: ()| r()
+    });
     let stats = {
         let live = live.clone();
         move || live().map(|c| c.stats).unwrap_or_default()
@@ -290,7 +304,10 @@ pub fn CollectionScreen(
                     <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::ArrowLeft, 16)></span>
                     {move || t.with(|t| t.get("col-back"))}
                 </a>
-                <h1 class="wm-text-title" style="margin: var(--wm-space-1) 0 0">{name.clone()}</h1>
+                <h1 class="wm-text-title" style="margin: var(--wm-space-1) 0 0">{
+                    let name = name.clone();
+                    move || live_m.get().map(|c| c.name).unwrap_or_else(|| name.clone())
+                }</h1>
                 <p style="margin: 2px 0 0; color: var(--wm-text-secondary)">
                     {let stats = stats.clone(); move || { let s = stats(); t.with(|t| tr(t, "col-meta", &[("files", &s.files.to_string()), ("passages", &s.passages.to_string())])) }}
                 </p>
@@ -312,6 +329,18 @@ pub fn CollectionScreen(
                 </button>
                 <Show when=move || menu_open.get()>
                     <div class="wm-menu" role="menu" style="position: absolute; right: 0; top: 100%; z-index: 20">
+                        <button type="button" role="menuitem" class="wm-menu__item"
+                            on:click={
+                                move |_| {
+                                    new_name.set(live_m.get_untracked().map(|c| c.name).unwrap_or_default());
+                                    rename_failed.set(false);
+                                    menu_open.set(false);
+                                    renaming.set(true);
+                                }
+                            }>
+                            <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Edit, 18)></span>
+                            {move || t.with(|t| t.get("col-rename"))}
+                        </button>
                         <button type="button" role="menuitem" class="wm-menu__item wm-menu__item--danger"
                             on:click=move |_| { menu_open.set(false); confirm_delete.set(true); }>
                             <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Trash, 18)></span>
@@ -356,7 +385,11 @@ pub fn CollectionScreen(
                         <div class="wm-card wm-card--compact" style="display: flex; flex-direction: column; gap: var(--wm-space-2)">
                             <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--wm-space-2)">
                                 <span style="font-weight: 600">{t.with(|t| tr(t, "col-indexing", &[("n", &s.pending.to_string())]))}</span>
-                                <span class="wm-text-small" style="color: var(--wm-text-secondary)">{t.with(|t| tr(t, "col-progress", &[("done", &done.to_string()), ("total", &s.files.to_string())]))}</span>
+                                <span class="wm-text-small" style="color: var(--wm-text-secondary); overflow-wrap: anywhere">{
+                                    let now = files.with(|f| f.iter().find(|f| f.status == "indexing").map(|f| file_name(&f.path).to_owned()));
+                                    let progress = t.with(|t| tr(t, "col-progress", &[("done", &done.to_string()), ("total", &s.files.to_string())]));
+                                    match now { Some(n) => format!("{n} · {progress}"), None => progress }
+                                }</span>
                             </div>
                             <div class="wm-progress" role="progressbar" aria-valuenow=pct.to_string() aria-valuemin="0" aria-valuemax="100">
                                 <div class="wm-progress__bar" style=format!("width: {pct}%")></div>
@@ -430,7 +463,49 @@ pub fn CollectionScreen(
                     </table></div>
                 }.into_any(),
             }}
+            <div class="wm-card wm-card--compact">
+                <Setting title=Signal::derive(move || t.with(|t| t.get("col-strict"))) desc=Signal::derive(move || t.with(|t| t.get("col-strict-d")))>
+                    <Switch label=Signal::derive(move || t.with(|t| t.get("col-strict")))
+                        on=Signal::derive(move || live_m.get().is_none_or(|c| c.strict_citations))
+                        on_toggle=Callback::new(move |v: bool| {
+                            let id = id_sv.get_value();
+                            spawn_local(async move {
+                                let _ = core::action("collection_strict", json!({ "collection": id, "strict": v })).await;
+                                refresh_cb.run(());
+                            });
+                        }) />
+                </Setting>
+            </div>
         </div>
+        <Show when=move || renaming.get()>
+            <div class="wm-scrim" style="z-index: 50">
+                <div class="wm-dialog" role="dialog" aria-modal="true" aria-labelledby="rename-title">
+                    <h2 id="rename-title" class="wm-dialog__title">{move || t.with(|t| t.get("col-rename-title"))}</h2>
+                    <div class="wm-field">
+                        <label class="wm-field__label wm-sr-only" for="rename-input">{move || t.with(|t| t.get("col-new-name"))}</label>
+                        <input id="rename-input" class="wm-input" aria-invalid=move || rename_failed.get().to_string()
+                            prop:value=move || new_name.get()
+                            on:input=move |ev| { new_name.set(event_target_value(&ev)); rename_failed.set(false); } />
+                        {move || rename_failed.get().then(|| view! { <span class="wm-field__error">{t.with(|t| t.get("col-rename-error"))}</span> })}
+                    </div>
+                    <div class="wm-dialog__actions">
+                        <button type="button" class="wm-btn" on:click=move |_| renaming.set(false)>{move || t.with(|t| t.get("action-cancel"))}</button>
+                        <button type="button" class="wm-btn wm-btn--primary" disabled=move || new_name.with(|n| n.trim().is_empty()) on:click=move |_| {
+                            let id = id_sv.get_value();
+                            let name = new_name.get_untracked();
+                            spawn_local(async move {
+                                if core::action("collection_rename", json!({ "collection": id, "name": name })).await.is_ok() {
+                                    renaming.set(false);
+                                    refresh_cb.run(());
+                                } else {
+                                    rename_failed.set(true);
+                                }
+                            });
+                        }>{move || t.with(|t| t.get("col-rename-btn"))}</button>
+                    </div>
+                </div>
+            </div>
+        </Show>
         <Show when=move || confirm_delete.get()>
             <div class="wm-scrim" style="z-index: 50">
                 <div class="wm-dialog" role="dialog" aria-modal="true" aria-labelledby="del-title">

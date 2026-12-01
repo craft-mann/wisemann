@@ -347,6 +347,38 @@ fn App() -> impl IntoView {
             _ => {}
         }
     });
+    // Dropping folders or files on the window adds them to the current collection (FR-COL-02).
+    let dragging = RwSignal::new(false);
+    core::listen_event("tauri://drag-enter", move |_| dragging.set(true));
+    core::listen_event("tauri://drag-leave", move |_| dragging.set(false));
+    core::listen_event("tauri://drag-drop", move |p| {
+        dragging.set(false);
+        let Some(collection) = current.get_untracked() else {
+            return;
+        };
+        let paths: Vec<String> = p["paths"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        spawn_local(async move {
+            for path in paths {
+                let _ = core::action(
+                    "source_add",
+                    serde_json::json!({ "collection": collection, "path": path, "recursive": true }),
+                )
+                .await;
+            }
+            if let Ok(v) = core::action("collection_list", Value::Null).await {
+                if let Ok(l) = serde_json::from_value::<Vec<Collection>>(v) {
+                    collections.set(l);
+                }
+            }
+        });
+    });
     // The answer being compared: (thread id, message id). Back returns to that conversation.
     let comparing = RwSignal::new(None::<(String, String)>);
     let label = move |k: &'static str| t.with(|t| t.get(k));
@@ -438,7 +470,7 @@ fn App() -> impl IntoView {
                     },
                     View::Settings => view! { <settings::SettingsScreen store=store t=t on_wiped=Callback::new(move |_| { collections.set(vec![]); current.set(None); open_thread.set(None); set_view.set(View::Home); }) /> }.into_any(),
                     View::Home => match selected_collection_fresh() {
-                        Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) on_history=Callback::new(move |_| set_view.set(View::History)) on_compare=Callback::new(move |ids: (String, String)| { comparing.set(Some(ids)); set_view.set(View::Compare); }) /> }.into_any(),
+                        Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) on_history=Callback::new(move |_| set_view.set(View::History)) on_models=Callback::new(move |_| set_view.set(View::Models)) on_compare=Callback::new(move |ids: (String, String)| { comparing.set(Some(ids)); set_view.set(View::Compare); }) /> }.into_any(),
                         None => view! {
                             <div class="wm-main__body">
                                 <div class="wm-empty">
@@ -451,6 +483,20 @@ fn App() -> impl IntoView {
                     },
                 }}
             </main>
+            <Show when=move || dragging.get()>
+                <div style="position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; background: var(--wm-accent-soft); border: 3px dashed var(--wm-accent); pointer-events: none">
+                    <div style="display: flex; flex-direction: column; align-items: center; gap: var(--wm-space-2); text-align: center; padding: var(--wm-space-6)">
+                        <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::FolderPlus, 40)></span>
+                        <div class="wm-text-heading">
+                            {move || match selected_collection() {
+                                Some(c) => t.with(|t| ask::tr(t, "drop-hint", &[("collection", &c.name)])),
+                                None => t.with(|t| t.get("drop-no-collection")),
+                            }}
+                        </div>
+                        <div class="wm-text-small" style="color: var(--wm-text-secondary)">{move || t.with(|t| t.get("drop-hint-sub"))}</div>
+                    </div>
+                </div>
+            </Show>
             <confirm::ConfirmHost store=store t=t />
             <Show when=move || first_run.get()>
                 <div style="position: fixed; inset: 0; z-index: 40; background: var(--wm-bg-canvas); display: flex">

@@ -420,3 +420,32 @@ async fn deleting_everything_clears_the_index_and_history_but_never_the_users_fi
     b.sort();
     assert_eq!(a, b, "the user's files are untouched");
 }
+
+/// Strict citations are a per-collection switch (FR-ASK-04): turning it off sticks, and only that collection changes.
+#[tokio::test]
+async fn strict_citations_are_per_collection() {
+    let data = tempfile::tempdir().unwrap();
+    let d = daemon(data.path(), 2000).await;
+    d.collection_create("A").await.unwrap();
+    d.collection_create("B").await.unwrap();
+    d.collection_strict("a", false).await.unwrap();
+    let list = d.collection_list().await.unwrap();
+    let strict = |name: &str| {
+        list.iter()
+            .find(|c| c.name == name)
+            .unwrap()
+            .strict_citations
+    };
+    assert!(!strict("A") && strict("B"));
+    d.collection_strict("A", true).await.unwrap();
+    assert!(d
+        .collection_list()
+        .await
+        .unwrap()
+        .iter()
+        .all(|c| c.strict_citations));
+    assert_eq!(
+        d.collection_strict("nope", true).await.unwrap_err().code,
+        wm_types::ErrorCode::NotFound
+    );
+}

@@ -287,6 +287,11 @@ impl Backend for Daemon {
         self.store.create_collection(name, "bge-m3-q8_0").await
     }
 
+    async fn collection_strict(&self, collection: &str, strict: bool) -> AppResult<()> {
+        let id = self.store.resolve_collection(collection).await?;
+        self.store.set_strict_citations(&id, strict).await
+    }
+
     async fn collection_rename(&self, collection: &str, name: &str) -> AppResult<()> {
         let id = self.store.resolve_collection(collection).await?;
         self.store.rename_collection(&id, name).await

@@ -554,3 +554,22 @@ ask-date-month = Past 30 days
 ask-date-year = Past year
 ask-filter-menu = Filter by file type
 ask-filter-date-menu = Filter by date
+
+## Error actions (FR-ASK-10)
+error-retry = Try again
+error-smaller = Use smaller model
+error-go-models = Go to AI models
+
+## Drag and drop (FR-COL-02)
+drop-hint = Drop to add to { $collection }
+drop-hint-sub = Folders are added with everything inside. Your files stay where they are.
+drop-no-collection = Create a collection first, then drop folders here.
+
+action-collection_strict-desc = Turn "answer only with citations" on or off for one collection. On: a sentence no passage supports is removed, and an answer with nothing left is "not found". Off: uncited sentences stay but are marked.
+ask-strict-off = Strict citations: off
+col-strict = Answer only with citations
+col-strict-d = Say not found instead of guessing.
+col-rename = Rename…
+col-rename-title = Rename collection
+col-rename-btn = Rename
+col-rename-error = Couldn't rename. Check that the name isn't empty or already used.

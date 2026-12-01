@@ -32,7 +32,11 @@ const MCP_SNIPPET: &str = r#"{
 const CLI_SNIPPET: &str = r#"/Applications/WiseMann.app/Contents/MacOS/wisemann ask "Which contracts renew in 2027?" --collection "Contracts 2026""#;
 
 #[component]
-fn Switch(label: Signal<String>, on: Signal<bool>, on_toggle: Callback<bool>) -> impl IntoView {
+pub(crate) fn Switch(
+    label: Signal<String>,
+    on: Signal<bool>,
+    on_toggle: Callback<bool>,
+) -> impl IntoView {
     view! {
         <button type="button" class="wm-switch" role="switch" aria-checked=move || on.get().to_string()
             aria-label=move || label.get() on:click=move |_| on_toggle.run(!on.get_untracked())></button>
@@ -40,7 +44,7 @@ fn Switch(label: Signal<String>, on: Signal<bool>, on_toggle: Callback<bool>) ->
 }
 
 #[component]
-fn Setting(
+pub(crate) fn Setting(
     title: Signal<String>,
     desc: Signal<String>,
     #[prop(optional)] mono: bool,

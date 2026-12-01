@@ -280,6 +280,8 @@ pub fn AskScreen(
     on_history: Callback<()>,
     /// "Compare side by side" on an answer: (thread id, message id).
     on_compare: Callback<(String, String)>,
+    /// Go to the AI models screen (error actions).
+    on_models: Callback<()>,
     /// Resume this conversation (from History) instead of starting a new one.
     open_thread: Option<String>,
 ) -> impl IntoView {
@@ -323,6 +325,7 @@ pub fn AskScreen(
     });
     let name = collection.name.clone();
     let searched = collection.stats.files;
+    let strict = collection.strict_citations;
     let id = collection.id.clone();
 
     // Load a saved conversation into this screen (from History, or from the panel's History tab).
@@ -483,6 +486,17 @@ pub fn AskScreen(
         }
     };
     let submit2 = submit.clone();
+    // "Try again" on an error: drop the failed turn and ask the same question again.
+    let retry = {
+        let again = submit.clone();
+        Callback::new(move |q: String| {
+            set_turns.update(|v| {
+                v.pop();
+            });
+            set_text.set(q);
+            again();
+        })
+    };
 
     // The sources panel follows the newest answer that has any.
     let latest_sources = move || {
@@ -530,7 +544,7 @@ pub fn AskScreen(
                 <header class="wm-main__header">
                     <h1 class="wm-text-title">{name.clone()}</h1>
                     <div class="wm-btn-group" style="margin-left: auto; position: relative; align-items: center">
-                        <span class="wm-badge wm-badge--accent">{move || t.with(|t| t.get("ask-strict-on"))}</span>
+                        <span class=if strict { "wm-badge wm-badge--accent" } else { "wm-badge wm-badge--warning" }>{move || t.with(|t| t.get(if strict { "ask-strict-on" } else { "ask-strict-off" }))}</span>
                         <button type="button" class="wm-btn wm-btn--sm" aria-haspopup="menu" aria-expanded=move || (menu.get() == 1).to_string()
                             aria-label=move || t.with(|t| t.get("ask-filter-menu"))
                             on:click=move |_| menu.update(|m| *m = if *m == 1 { 0 } else { 1 })>
@@ -609,6 +623,7 @@ pub fn AskScreen(
                                                 <AnswerView answer=a collection=name searched=searched set_selected=set_selected t=t on_compare=on_compare question=turn.question.clone() />
                                             }.into_any(),
                                             Outcome::Failed(e) => {
+                                                let (missing, oom) = (e.code == ErrorCode::ModelMissing, e.code == ErrorCode::ModelOom);
                                                 let (title, body) = match e.code {
                                                     ErrorCode::ModelMissing => ("error-model-missing-title", "error-model-missing-body"),
                                                     ErrorCode::ModelOom => ("ask-error-generic", "error-out-of-memory"),
@@ -620,6 +635,17 @@ pub fn AskScreen(
                                                         <div class="wm-banner__body">
                                                             <div class="wm-banner__title">{move || t.with(|t| t.get(title))}</div>
                                                             {(title != body).then(|| view! { <div>{move || t.with(|t| t.get(body))}</div> })}
+                                                            <div class="wm-btn-group" style="margin-top: var(--wm-space-3)">
+                                                                {if missing {
+                                                                    view! { <button type="button" class="wm-btn wm-btn--primary" on:click=move |_| on_models.run(())>{t.with(|t| t.get("error-go-models"))}</button> }.into_any()
+                                                                } else {
+                                                                    let q = turn.question.clone();
+                                                                    view! {
+                                                                        <button type="button" class="wm-btn wm-btn--primary" on:click=move |_| retry.run(q.clone())>{t.with(|t| t.get("error-retry"))}</button>
+                                                                        {oom.then(|| view! { <button type="button" class="wm-btn" on:click=move |_| on_models.run(())>{t.with(|t| t.get("error-smaller"))}</button> })}
+                                                                    }.into_any()
+                                                                }}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 }.into_any()

@@ -106,6 +106,23 @@ impl Store {
         .ok_or_else(|| not_found("collection"))
     }
 
+    /// Switch "answer only with citations" for one collection (FR-ASK-04).
+    pub async fn set_strict_citations(&self, id: &str, strict: bool) -> AppResult<()> {
+        let id = id.to_owned();
+        let n = self
+            .run(move |c| {
+                c.execute(
+                    "UPDATE collection SET strict_citations = ?, updated_at = ? WHERE id = ?",
+                    params![strict as i64, now(), id],
+                )
+            })
+            .await?;
+        if n == 0 {
+            return Err(not_found("collection"));
+        }
+        Ok(())
+    }
+
     pub async fn rename_collection(&self, id: &str, name: &str) -> AppResult<()> {
         let name = name.trim().to_owned();
         if name.is_empty() {

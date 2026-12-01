@@ -58,6 +58,9 @@ fn collection_ref() -> Value {
 fn collection_create_param() -> Value {
     json!({ "type": "object", "properties": { "name": { "type": "string", "minLength": 1 } }, "required": ["name"], "additionalProperties": false })
 }
+fn collection_strict_param() -> Value {
+    json!({ "type": "object", "properties": { "collection": { "type": "string", "description": "Collection id or name" }, "strict": { "type": "boolean", "description": "true: answer only with citations; false: uncited sentences may stay (marked)" } }, "required": ["collection", "strict"], "additionalProperties": false })
+}
 fn collection_rename_param() -> Value {
     json!({ "type": "object", "properties": { "collection": { "type": "string" }, "name": { "type": "string", "minLength": 1 } }, "required": ["collection", "name"], "additionalProperties": false })
 }
@@ -180,6 +183,13 @@ pub const ACTIONS: &[ActionDef] = &[
         "action-collection_rename-desc",
         &["collection", "rename"],
         collection_rename_param,
+    ),
+    def(
+        "collection_strict",
+        Tier::Confirm,
+        "action-collection_strict-desc",
+        &["collection", "strict"],
+        collection_strict_param,
     ),
     def(
         "collection_delete",
@@ -363,6 +373,8 @@ pub trait Backend: Send + Sync {
     async fn collection_list(&self) -> AppResult<Vec<Collection>>;
     async fn collection_create(&self, name: &str) -> AppResult<Collection>;
     async fn collection_rename(&self, collection: &str, name: &str) -> AppResult<()>;
+    /// Turn "answer only with citations" on or off for one collection.
+    async fn collection_strict(&self, collection: &str, strict: bool) -> AppResult<()>;
     async fn collection_delete(&self, collection: &str) -> AppResult<()>;
     async fn collection_reindex(&self, collection: &str) -> AppResult<()>;
     async fn collection_files(
@@ -540,6 +552,11 @@ struct CreateParams {
     name: String,
 }
 #[derive(Deserialize)]
+struct StrictParams {
+    collection: String,
+    strict: bool,
+}
+#[derive(Deserialize)]
 struct RenameParams {
     collection: String,
     name: String,
@@ -649,6 +666,10 @@ pub async fn dispatch<B: Backend + ?Sized>(
         "collection_rename" => {
             let p: RenameParams = parse(params)?;
             to_value(b.collection_rename(&p.collection, &p.name).await?)
+        }
+        "collection_strict" => {
+            let p: StrictParams = parse(params)?;
+            to_value(b.collection_strict(&p.collection, p.strict).await?)
         }
         "collection_delete" => {
             let p: CollectionParams = parse(params)?;

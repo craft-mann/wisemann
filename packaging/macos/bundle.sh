@@ -10,15 +10,15 @@ TS=(); [ "$ID" = "-" ] || TS=(--timestamp)
 [ -z "${WM_KEYCHAIN:-}" ] || TS+=(--keychain "$WM_KEYCHAIN")
 PROFILE="${WM_PROFILE:-release}"
 FLAGS=(); [ "$PROFILE" = release ] || FLAGS=(--debug)
-(cd apps/desktop && cargo tauri build "${FLAGS[@]}" --bundles app)
+(cd apps/desktop && cargo tauri build ${FLAGS[@]+"${FLAGS[@]}"} --bundles app)
 cargo build $([ "$PROFILE" = release ] && echo --release) -p wm-cli -p wm-mcp -p wm-daemon
 SRC="target/$([ "$PROFILE" = release ] && echo release || echo debug)"
 APP="$SRC/bundle/macos/WiseMann.app"
 for b in wisemann wm-mcp wm-daemon; do
   cp "$SRC/$b" "$APP/Contents/MacOS/$b"
-  codesign --force --options runtime "${TS[@]}" --sign "$ID" "$APP/Contents/MacOS/$b"
+  codesign --force --options runtime ${TS[@]+"${TS[@]}"} --sign "$ID" "$APP/Contents/MacOS/$b"
 done
-codesign --force --options runtime "${TS[@]}" --sign "$ID" --entitlements packaging/macos/entitlements.plist "$APP"
+codesign --force --options runtime ${TS[@]+"${TS[@]}"} --sign "$ID" --entitlements packaging/macos/entitlements.plist "$APP"
 codesign --verify --strict --verbose=2 "$APP"
 mkdir -p target/bundle && rm -rf target/bundle/WiseMann.app && cp -R "$APP" target/bundle/WiseMann.app
 du -sh target/bundle/WiseMann.app

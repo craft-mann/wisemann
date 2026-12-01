@@ -8,6 +8,11 @@ async () => {
     const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) { const t = w.currentNode.textContent.trim(); if (t && keyRe.test(t)) raw.add(t); }
     document.querySelectorAll('[aria-label],[placeholder],[title]').forEach(e => ['aria-label', 'placeholder', 'title'].forEach(a => { const v = e.getAttribute(a); if (v && keyRe.test(v)) raw.add(a + ':' + v); }));
+    // NFR-A11Y-01: every control needs a name a screen reader can say.
+    const name = (e) => (e.getAttribute('aria-label') || e.getAttribute('aria-labelledby') && document.getElementById(e.getAttribute('aria-labelledby'))?.textContent || e.textContent || e.getAttribute('title') || (e.id && document.querySelector(`label[for="${e.id}"]`)?.textContent) || e.getAttribute('placeholder') || '').trim();
+    const unnamed = [...document.querySelectorAll('button, a[href], a[role], input, textarea, select, [role=button], [role=tab], [role=switch], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox]')]
+      .filter(e => e.offsetParent !== null && !name(e))
+      .map(e => e.outerHTML.slice(0, 90));
     const el = document.scrollingElement;
     const body = document.querySelector('.wm-main__body');
     out.push({
@@ -15,6 +20,7 @@ async () => {
       theme: document.documentElement.getAttribute('data-theme'),
       lang: document.documentElement.getAttribute('lang'),
       rawKeys: [...raw],
+      unnamed,
       pageHOverflow: el.scrollWidth > innerWidth + 1,
       bodyHOverflow: body ? body.scrollWidth > body.clientWidth + 1 : false,
       heading: (document.querySelector('h1,h2')?.textContent || '').trim().slice(0, 36),

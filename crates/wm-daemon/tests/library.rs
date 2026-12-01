@@ -449,3 +449,65 @@ async fn strict_citations_are_per_collection() {
         wm_types::ErrorCode::NotFound
     );
 }
+
+/// NFR-REL-02: a crash while indexing never damages what was already committed, and the restart finishes the job.
+/// A crash leaves a file marked `indexing` (the commit of its passages is one transaction, so it either
+/// happened or it did not). We recreate that state on disk and restart.
+#[tokio::test]
+async fn a_crash_mid_indexing_keeps_the_index_intact_and_the_restart_finishes() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(docs.path().join("done.txt"), "committed before the crash\n").unwrap();
+    std::fs::write(
+        docs.path().join("half.txt"),
+        "was being indexed during the crash\n",
+    )
+    .unwrap();
+    let d = daemon(data.path(), 2000).await;
+    let c = d.collection_create("Crash").await.unwrap();
+    d.source_add(&c.id, docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    idle(&d).await;
+    drop(d);
+
+    // The crash: one file is left half way, with nothing of it committed.
+    {
+        let db = rusqlite::Connection::open(data.path().join("wisemann.db")).unwrap();
+        db.execute(
+            "DELETE FROM passage WHERE file_id IN (SELECT id FROM file WHERE path LIKE '%half.txt')",
+            [],
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE file SET status = 'indexing' WHERE path LIKE '%half.txt'",
+            [],
+        )
+        .unwrap();
+        let ok: String = db
+            .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(ok, "ok");
+    }
+
+    let d = daemon(data.path(), 2000).await;
+    idle(&d).await;
+    let files = d.collection_files(&c.id, None).await.unwrap();
+    assert_eq!(files.len(), 2);
+    assert!(
+        files.iter().all(|f| f.status == "ok"),
+        "restart finished the half-indexed file: {files:?}"
+    );
+    // Both files have their passages again, read straight from the database.
+    drop(d);
+    let db = rusqlite::Connection::open(data.path().join("wisemann.db")).unwrap();
+    for name in ["half.txt", "done.txt"] {
+        let n: i64 = db
+            .query_row(
+                "SELECT COUNT(*) FROM passage p JOIN file f ON f.id = p.file_id WHERE f.path LIKE ?",
+                [format!("%{name}")],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(n > 0, "{name} has passages after the restart");
+    }
+}

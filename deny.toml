@@ -11,12 +11,16 @@ allow = [
 confidence-threshold = 0.9
 
 [advisories]
-# Unmaintained notices only, all transitive via Tauri/wry/Leptos macros with no fix available.
+# Unmaintained notices only, all transitive (Tauri/wry/Leptos macros, LanceDB) with no fix available.
 # Revisit on every Tauri or Leptos upgrade.
 ignore = [
   { id = "RUSTSEC-2024-0436", reason = "paste: unmaintained, transitive via tauri/leptos macros, no fix available" },
   { id = "RUSTSEC-2024-0370", reason = "proc-macro-error: unmaintained, transitive via tauri/leptos macros, no fix available" },
   { id = "RUSTSEC-2026-0543", reason = "chrono: unmaintained, transitive via tauri tooling, no fix available" },
+  # Via LanceDB (wm-retrieve). Unmaintained notices only, no vulnerability; revisit on every LanceDB upgrade.
+  { id = "RUSTSEC-2026-0555", reason = "chrono-tz: unmaintained, transitive via lancedb/datafusion, no fix available" },
+  { id = "RUSTSEC-2026-0542", reason = "humantime: unmaintained, transitive via lancedb, no fix available" },
+  { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml: unmaintained, transitive via lancedb, no fix available" },
 ]
 
 [bans]

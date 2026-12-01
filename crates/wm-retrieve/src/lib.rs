@@ -4,7 +4,10 @@
 
 use std::collections::HashMap;
 
-use wm_store::{PassageRef, Store};
+mod vector;
+
+pub use vector::{VectorIndex, VectorItem};
+use wm_store::{PassageRef, Store, ToEmbed};
 use wm_types::AppResult;
 
 /// One search result with how it was found.
@@ -31,16 +34,36 @@ pub fn rrf(lists: &[Vec<String>], k: f64) -> Vec<(String, f64)> {
     out
 }
 
-/// The `n` most similar vectors by dot product (vectors are L2-normalised, so this is cosine similarity).
-pub fn top_cosine(query: &[f32], vecs: &[(String, Vec<f32>)], n: usize) -> Vec<(String, f32)> {
-    let mut scored: Vec<(String, f32)> = vecs
+/// Store computed vectors: into the index, then the ledger that says they are there.
+pub async fn store_vectors(
+    store: &Store,
+    index: &VectorIndex,
+    model_id: &str,
+    batch: Vec<(ToEmbed, Vec<f32>)>,
+) -> AppResult<()> {
+    let ledger: Vec<(String, usize)> = batch
         .iter()
-        .filter(|(_, v)| v.len() == query.len())
-        .map(|(id, v)| (id.clone(), query.iter().zip(v).map(|(a, b)| a * b).sum()))
+        .map(|(p, v)| (p.passage_id.clone(), v.len()))
         .collect();
-    scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    scored.truncate(n);
-    scored
+    let items: Vec<VectorItem> = batch
+        .into_iter()
+        .map(|(p, v)| VectorItem {
+            passage_id: p.passage_id,
+            collection_id: p.collection_id,
+            vector: v,
+        })
+        .collect();
+    // Index first: a crash in between leaves the passage queued, so it is embedded again, never missing.
+    index.add(model_id, &items).await?;
+    store.mark_embedded(model_id, &ledger).await
+}
+
+/// Drop index entries whose passage was removed (file re-indexed or deleted, collection deleted).
+pub async fn prune(store: &Store, index: &VectorIndex, model_id: &str) -> AppResult<usize> {
+    let have = index.ids(model_id).await?;
+    let live = store.embedded_ids(model_id).await?;
+    let stale: Vec<String> = have.difference(&live).cloned().collect();
+    index.remove(model_id, &stale).await
 }
 
 /// How many candidates each list contributes before fusion.
@@ -50,6 +73,7 @@ const CANDIDATES: u32 = 30;
 /// Returns up to `top` passages, best first.
 pub async fn search(
     store: &Store,
+    index: &VectorIndex,
     collection_id: &str,
     question: &str,
     question_vec: Option<&[f32]>,
@@ -64,10 +88,15 @@ pub async fn search(
         .collect();
     let vector: Vec<String> = match question_vec {
         Some(q) => {
-            let all = store.vectors_of(collection_id, model_id).await?;
-            top_cosine(q, &all, CANDIDATES as usize)
-                .into_iter()
-                .map(|(id, _)| id)
+            // Ask for extra: entries of passages that changed since are dropped below.
+            let near = index
+                .nearest(model_id, collection_id, q, CANDIDATES as usize * 2)
+                .await?;
+            let ids: Vec<String> = near.iter().map(|(id, _)| id.clone()).collect();
+            let live = store.live_passages(&ids).await?;
+            ids.into_iter()
+                .filter(|id| live.contains(id))
+                .take(CANDIDATES as usize)
                 .collect()
         }
         None => vec![],
@@ -117,23 +146,10 @@ mod tests {
         );
     }
 
-    #[test]
-    fn cosine_ranks_and_skips_wrong_sized_vectors() {
-        let vecs = vec![
-            ("near".to_string(), vec![0.9, 0.1]),
-            ("far".to_string(), vec![0.0, 1.0]),
-            ("odd".to_string(), vec![1.0, 0.0, 0.0]),
-        ];
-        let r = top_cosine(&[1.0, 0.0], &vecs, 5);
-        assert_eq!(
-            r.iter().map(|x| x.0.as_str()).collect::<Vec<_>>(),
-            ["near", "far"]
-        );
-    }
-
-    async fn corpus() -> (tempfile::TempDir, Store, String) {
+    async fn corpus() -> (tempfile::TempDir, Store, VectorIndex, String) {
         let d = tempfile::tempdir().unwrap();
         let s = Store::open(&d.path().join("w.db")).await.unwrap();
+        let ix = VectorIndex::open(&d.path().join("vectors")).await.unwrap();
         let c = s.create_collection("c", "m").await.unwrap();
         let src = s.add_source(&c.id, "/x", "folder", true).await.unwrap();
         for (i, (name, text, v)) in [
@@ -196,42 +212,90 @@ mod tests {
                 })
                 .await
                 .unwrap();
-            s.put_vectors("m", &[(id, v)]).await.unwrap();
+            let item = ToEmbed {
+                passage_id: id,
+                collection_id: c.id.clone(),
+                text: String::new(),
+            };
+            store_vectors(&s, &ix, "m", vec![(item, v)]).await.unwrap();
         }
-        (d, s, c.id)
+        (d, s, ix, c.id)
     }
 
     #[tokio::test]
     async fn keywords_find_exact_terms_and_ignore_diacritics() {
-        let (_d, s, c) = corpus().await;
-        let h = search(&s, &c, "annual leave", None, "m", 5).await.unwrap();
+        let (_d, s, ix, c) = corpus().await;
+        let h = search(&s, &ix, &c, "annual leave", None, "m", 5)
+            .await
+            .unwrap();
         assert_eq!(h[0].passage.path, "/x/leave.txt");
         assert!(h[0].by_keyword && !h[0].by_vector);
         assert_eq!(h[0].passage.page, Some(1));
         // "nghi phep" without accents finds "nghỉ phép".
-        let h = search(&s, &c, "nghi phep", None, "m", 5).await.unwrap();
+        let h = search(&s, &ix, &c, "nghi phep", None, "m", 5)
+            .await
+            .unwrap();
         assert_eq!(h[0].passage.path, "/x/viet.txt");
     }
 
     #[tokio::test]
     async fn vectors_find_meaning_without_shared_words_and_fusion_combines_both() {
-        let (_d, s, c) = corpus().await;
+        let (_d, s, ix, c) = corpus().await;
         // The question shares no word with the passages; only its vector points at the leave passages.
-        let h = search(&s, &c, "vacation entitlement", Some(&[1.0, 0.0]), "m", 3)
-            .await
-            .unwrap();
+        let h = search(
+            &s,
+            &ix,
+            &c,
+            "vacation entitlement",
+            Some(&[1.0, 0.0]),
+            "m",
+            3,
+        )
+        .await
+        .unwrap();
         assert_eq!(h[0].passage.path, "/x/leave.txt");
         assert!(h[0].by_vector && !h[0].by_keyword);
         assert_eq!(h[1].passage.path, "/x/viet.txt");
         // Both signals agree on the leave passage: it leads and carries both flags.
-        let h = search(&s, &c, "annual leave", Some(&[1.0, 0.0]), "m", 3)
+        let h = search(&s, &ix, &c, "annual leave", Some(&[1.0, 0.0]), "m", 3)
             .await
             .unwrap();
         assert!(h[0].by_keyword && h[0].by_vector);
         // Another collection's question finds nothing here.
-        assert!(search(&s, "nope", "annual", None, "m", 3)
+        assert!(search(&s, &ix, "nope", "annual", None, "m", 3)
             .await
             .unwrap()
             .is_empty());
+    }
+
+    #[tokio::test]
+    async fn stale_vectors_are_ignored_then_pruned() {
+        let (_d, s, ix, c) = corpus().await;
+        assert_eq!(ix.count("m").await.unwrap(), 3);
+        // The leave file is re-indexed: its old passage (and ledger row) is gone, the old vector lingers.
+        let f = s
+            .list_files(&c, None)
+            .await
+            .unwrap()
+            .into_iter()
+            .find(|f| f.path.ends_with("leave.txt"))
+            .unwrap();
+        s.commit_file(&f.id, "new", "ok", None, None, &[])
+            .await
+            .unwrap();
+        let h = search(
+            &s,
+            &ix,
+            &c,
+            "vacation entitlement",
+            Some(&[1.0, 0.0]),
+            "m",
+            3,
+        )
+        .await
+        .unwrap();
+        assert!(h.iter().all(|x| !x.passage.path.ends_with("leave.txt")));
+        assert_eq!(prune(&s, &ix, "m").await.unwrap(), 1);
+        assert_eq!(ix.count("m").await.unwrap(), 2);
     }
 }

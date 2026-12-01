@@ -8,14 +8,18 @@ use std::sync::Arc;
 
 use tokio::sync::Mutex;
 use wm_engine_llama::{Embedder, Generator, Reranker};
+use wm_retrieve::VectorIndex;
 use wm_store::Store;
 use wm_types::{AppError, AppResult, ErrorCode, ModelRole};
 
 pub const EMBED_MODEL: &str = "bge-m3-q8_0";
+/// The answer model used when none is chosen (owner decision: 8B default, bigger ones are options).
+pub const DEFAULT_ANSWER: &str = "qwen3-8b-q4_k_m";
 pub const RERANK_MODEL: &str = "bge-reranker-v2-m3-q8_0";
 
 pub struct Engines {
     store: Store,
+    index: VectorIndex,
     models_dir: PathBuf,
     embedder: Mutex<Option<Arc<Embedder>>>,
     reranker: Mutex<Option<Arc<Reranker>>>,
@@ -26,9 +30,10 @@ pub struct Engines {
 }
 
 impl Engines {
-    pub fn new(store: Store, models_dir: PathBuf) -> Engines {
+    pub fn new(store: Store, index: VectorIndex, models_dir: PathBuf) -> Engines {
         Engines {
             store,
+            index,
             models_dir,
             embedder: Mutex::new(None),
             reranker: Mutex::new(None),
@@ -36,6 +41,11 @@ impl Engines {
             backfill: Mutex::new(()),
             running: AtomicUsize::new(0),
         }
+    }
+
+    /// The vector index (LanceDB), shared with search.
+    pub fn index(&self) -> &VectorIndex {
+        &self.index
     }
 
     pub fn is_idle(&self) -> bool {
@@ -85,7 +95,7 @@ impl Engines {
         Some(r)
     }
 
-    /// An answer model: the one asked for, else the largest installed one.
+    /// An answer model: the one asked for, else the default (8B) when installed.
     pub async fn generator(
         &self,
         wanted: Option<&str>,
@@ -100,9 +110,19 @@ impl Engines {
             Some(id) => ready.clone().find(|m| m.id == id).ok_or_else(|| {
                 AppError::new(ErrorCode::ModelMissing, format!("{id} is not downloaded"))
             })?,
-            None => ready.max_by_key(|m| m.size_bytes).ok_or_else(|| {
-                AppError::new(ErrorCode::ModelMissing, "no answer model is downloaded")
-            })?,
+            // No choice made: the default model (8B) if it is installed, else the largest of the smaller
+            // ones, else whatever is there. Bigger models are used only when asked for.
+            None => ready
+                .max_by_key(|m| {
+                    let rank = [DEFAULT_ANSWER, "qwen3-4b-q4_k_m"]
+                        .iter()
+                        .position(|id| *id == m.id)
+                        .map_or(0, |p| 10 - p);
+                    (rank, std::cmp::Reverse(m.size_bytes))
+                })
+                .ok_or_else(|| {
+                    AppError::new(ErrorCode::ModelMissing, "no answer model is downloaded")
+                })?,
         };
         if let Some((id, g)) = slot.as_ref() {
             if *id == pick.id {
@@ -142,16 +162,22 @@ impl Engines {
         loop {
             let batch = self.store.passages_to_embed(EMBED_MODEL, 32).await?;
             if batch.is_empty() {
+                // Nothing left to embed: also drop vectors of passages that no longer exist.
+                wm_retrieve::prune(&self.store, &self.index, EMBED_MODEL).await?;
                 return Ok(());
             }
-            let texts: Vec<String> = batch.iter().map(|(_, t)| t.clone()).collect();
+            let texts: Vec<String> = batch.iter().map(|p| p.text.clone()).collect();
             let e = embedder.clone();
             let vecs = tokio::task::spawn_blocking(move || e.embed(&texts))
                 .await
                 .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;
-            let items: Vec<(String, Vec<f32>)> =
-                batch.into_iter().map(|(id, _)| id).zip(vecs).collect();
-            self.store.put_vectors(EMBED_MODEL, &items).await?;
+            wm_retrieve::store_vectors(
+                &self.store,
+                &self.index,
+                EMBED_MODEL,
+                batch.into_iter().zip(vecs).collect(),
+            )
+            .await?;
         }
     }
 }

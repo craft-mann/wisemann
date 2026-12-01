@@ -12,7 +12,7 @@ mod threads;
 pub use agents::ClientKey;
 pub use library::{FileRow, NewPassage};
 pub use models::ModelRow;
-pub use search::{fts_query, PassageRef};
+pub use search::{fts_query, PassageRef, ToEmbed};
 pub use settings::SettingsFile;
 pub use threads::{CitationRow, MessageRow};
 
@@ -54,6 +54,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ),
     ("0004_models", include_str!("../migrations/0004_models.sql")),
     ("0005_search", include_str!("../migrations/0005_search.sql")),
+    (
+        "0006_vector_ledger",
+        include_str!("../migrations/0006_vector_ledger.sql"),
+    ),
 ];
 
 fn migrate(conn: &mut Connection) -> Result<(), AppError> {

@@ -90,6 +90,9 @@ pub fn fit_for(estimate: u64, extra: u64, budget: u64) -> Fit {
     }
 }
 
+/// The largest answer model that is ever recommended by default.
+pub const DEFAULT_ANSWER_CEILING: &str = "qwen3-8b-q4_k_m";
+
 /// The catalog with fit and the recommendation for a machine: the largest answer model that `Fits`
 /// (FR-ONB-04). The search model and reranker always load with an answer model, so their weights and
 /// KV cache count on top of it; the fixed overhead is counted once because it is one engine process.
@@ -148,9 +151,16 @@ pub fn list_entries(
         .filter(|&i| out[i].role == ModelRole::Answer)
         .collect();
     answers.sort_by_key(|&i| out[i].size_bytes);
+    // Bigger models stay available as options but are never the default: 8B is the sweet spot of
+    // quality and speed on the machines this app targets (owner decision, see docs/development/m4-notes.md).
+    let ceiling = out
+        .iter()
+        .find(|m| m.id == DEFAULT_ANSWER_CEILING)
+        .map_or(u64::MAX, |m| m.size_bytes);
     let pick = answers
         .iter()
         .rev()
+        .filter(|&&i| out[i].size_bytes <= ceiling)
         .find(|&&i| out[i].fit == Fit::Fits)
         .or(answers.first())
         .copied();
@@ -208,8 +218,14 @@ mod tests {
         // The floor machine (MacBook Air M1, 8 GB) still gets a model, marked "runs slowly", on a short context.
         assert_eq!(pick(8), ("qwen3-4b-q4_k_m".into(), Fit::Slow, 4_096));
         assert_eq!(pick(16).0, "qwen3-8b-q4_k_m");
-        assert_eq!(pick(24).0, "qwen3-14b-q4_k_m");
-        assert_eq!(pick(64).0, "qwen3-32b-q4_k_m");
+        // Bigger machines still get 8B by default; 14B and 32B are options (they fit, they are not pushed).
+        assert_eq!(pick(24).0, "qwen3-8b-q4_k_m");
+        assert_eq!(pick(64).0, "qwen3-8b-q4_k_m");
+        let l = list_for(64 * GB, &[]);
+        assert_eq!(
+            l.iter().find(|m| m.id == "qwen3-32b-q4_k_m").unwrap().fit,
+            Fit::Fits
+        );
     }
 
     /// Spec finding (see docs/development/m3-notes.md): the spec names Qwen3 14B for the 18 GB reference

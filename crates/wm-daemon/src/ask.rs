@@ -134,6 +134,7 @@ pub async fn ask(
     let take = if reranker.is_some() { CANDIDATES } else { TOP };
     let hits = wm_retrieve::search(
         store,
+        engines.index(),
         &coll,
         &search_text,
         qvec.as_deref(),

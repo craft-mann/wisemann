@@ -78,8 +78,10 @@ impl Daemon {
         if opts.dev_auto_approve {
             eprintln!("wm-daemon: DEV AUTO-APPROVE is on (debug build): every client and confirmation is allowed");
         }
+        let vectors = wm_retrieve::VectorIndex::open(&data_dir.join("vectors")).await?;
         let engines = Arc::new(engines::Engines::new(
             store.clone(),
+            vectors,
             data_dir.join("models"),
         ));
         let hook: Arc<dyn Fn() + Send + Sync> = {

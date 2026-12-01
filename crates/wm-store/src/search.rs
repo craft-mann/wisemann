@@ -19,12 +19,12 @@ pub struct PassageRef {
     pub text: String,
 }
 
-fn to_blob(v: &[f32]) -> Vec<u8> {
-    v.iter().flat_map(|x| x.to_le_bytes()).collect()
-}
-fn from_blob(b: &[u8]) -> Vec<f32> {
-    let (chunks, _) = b.as_chunks::<4>();
-    chunks.iter().map(|c| f32::from_le_bytes(*c)).collect()
+/// A passage waiting for its vector.
+#[derive(Debug, Clone)]
+pub struct ToEmbed {
+    pub passage_id: String,
+    pub collection_id: String,
+    pub text: String,
 }
 
 /// A safe FTS5 query from free text: every word quoted, joined with OR (a question is not a query language).
@@ -39,32 +39,36 @@ pub fn fts_query(text: &str) -> Option<String> {
 
 impl Store {
     /// Passages with no vector for `model_id`, oldest first: the backfill queue.
-    pub async fn passages_to_embed(
-        &self,
-        model_id: &str,
-        limit: u32,
-    ) -> AppResult<Vec<(String, String)>> {
+    pub async fn passages_to_embed(&self, model_id: &str, limit: u32) -> AppResult<Vec<ToEmbed>> {
         let m = model_id.to_owned();
         self.run(move |c| {
             c.prepare(
-                "SELECT p.id, p.text FROM passage p
+                "SELECT p.id, s.collection_id, p.text FROM passage p
+                 JOIN file f ON f.id = p.file_id JOIN source s ON s.id = f.source_id
                  WHERE NOT EXISTS (SELECT 1 FROM passage_vec v WHERE v.passage_id = p.id AND v.model_id = ?1)
                  ORDER BY p.rowid LIMIT ?2",
             )?
-            .query_map(params![m, limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .query_map(params![m, limit as i64], |r| {
+                Ok(ToEmbed {
+                    passage_id: r.get(0)?,
+                    collection_id: r.get(1)?,
+                    text: r.get(2)?,
+                })
+            })?
             .collect()
         })
         .await
     }
 
-    pub async fn put_vectors(&self, model_id: &str, items: &[(String, Vec<f32>)]) -> AppResult<()> {
+    /// Record that these passages now have a vector in the index (`(passage id, vector size)`).
+    pub async fn mark_embedded(&self, model_id: &str, items: &[(String, usize)]) -> AppResult<()> {
         let (m, items) = (model_id.to_owned(), items.to_vec());
         self.run(move |c| {
             let tx = c.transaction()?;
-            for (id, v) in &items {
+            for (id, dim) in &items {
                 tx.execute(
-                    "INSERT OR REPLACE INTO passage_vec (passage_id, model_id, dim, vec) VALUES (?, ?, ?, ?)",
-                    params![id, m, v.len() as i64, to_blob(v)],
+                    "INSERT OR REPLACE INTO passage_vec (passage_id, model_id, dim) VALUES (?, ?, ?)",
+                    params![id, m, *dim as i64],
                 )?;
             }
             tx.commit()
@@ -72,23 +76,37 @@ impl Store {
         .await
     }
 
-    /// All vectors of a collection for one model (passage id, vector).
-    pub async fn vectors_of(
+    /// Passage ids recorded as embedded with `model_id` (to find index entries whose passage is gone).
+    pub async fn embedded_ids(
         &self,
-        collection_id: &str,
         model_id: &str,
-    ) -> AppResult<Vec<(String, Vec<f32>)>> {
-        let (c_id, m) = (collection_id.to_owned(), model_id.to_owned());
+    ) -> AppResult<std::collections::HashSet<String>> {
+        let m = model_id.to_owned();
         self.run(move |c| {
-            c.prepare(
-                "SELECT v.passage_id, v.vec FROM passage_vec v
-                 JOIN passage p ON p.id = v.passage_id JOIN file f ON f.id = p.file_id JOIN source s ON s.id = f.source_id
-                 WHERE s.collection_id = ?1 AND v.model_id = ?2 AND f.status = 'ok'",
-            )?
-            .query_map(params![c_id, m], |r| {
-                Ok((r.get::<_, String>(0)?, from_blob(&r.get::<_, Vec<u8>>(1)?)))
-            })?
-            .collect()
+            c.prepare("SELECT passage_id FROM passage_vec WHERE model_id = ?")?
+                .query_map(params![m], |r| r.get(0))?
+                .collect()
+        })
+        .await
+    }
+
+    /// Of these passage ids, those that exist and belong to a file that indexed fine.
+    pub async fn live_passages(
+        &self,
+        ids: &[String],
+    ) -> AppResult<std::collections::HashSet<String>> {
+        let ids = ids.to_vec();
+        self.run(move |c| {
+            let mut stmt = c.prepare(
+                "SELECT 1 FROM passage p JOIN file f ON f.id = p.file_id WHERE p.id = ? AND f.status = 'ok'",
+            )?;
+            let mut out = std::collections::HashSet::new();
+            for id in &ids {
+                if stmt.exists(params![id])? {
+                    out.insert(id.clone());
+                }
+            }
+            Ok(out)
         })
         .await
     }
@@ -172,11 +190,5 @@ mod tests {
             Some("\"What\" OR \"the\" OR \"notice\" OR \"period\" OR \"OR\" OR \"NOT\"")
         );
         assert_eq!(fts_query("? ! a"), None);
-    }
-
-    #[test]
-    fn vectors_round_trip() {
-        let v = vec![0.5f32, -1.25, 3.0];
-        assert_eq!(from_blob(&to_blob(&v)), v);
     }
 }

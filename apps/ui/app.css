@@ -6,6 +6,9 @@ html, body { overflow: hidden; }
 .wm-main { height: 100vh; min-height: 0; overflow: hidden; }
 .wm-main__header { flex: none; }
 .wm-main__body { min-height: 0; }
+/* Children of the scrolling column keep their own height: table wrappers (overflow: auto) would otherwise be
+   squeezed to nothing when a long list sits beside them. The body scrolls instead. */
+.wm-main__body > * { flex-shrink: 0; }
 
 /* CraftMann endorsement mark: the brass bar is the CraftMann brand colour (not a WiseMann token). */
 .cm-brass { fill: #C98A12; }

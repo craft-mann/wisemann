@@ -121,6 +121,24 @@ pub fn CollectionScreen(
             file(4, "s2", "Amendment_2025.pdf", "indexing", None),
             file(5, "s3", "Playbook_Liability_v3.docx", "needs_ocr", None),
         ]);
+        if crate::query("many").is_some() {
+            // Dev aid: a long file list, to check that nothing above it gets squeezed.
+            files.update(|f| {
+                for i in 0..80 {
+                    f.push(file(100 + i, "s1", &format!("Candidate_{i}.docx"), "ok", None));
+                }
+            });
+        }
+        if crate::query("tick").is_some() {
+            // Dev aid: touch the lists every second, like the real refresh poll does.
+            set_interval(
+                move || {
+                    files.update(|_| ());
+                    sources.update(|_| ());
+                },
+                std::time::Duration::from_secs(1),
+            );
+        }
     }
     // Indexing progress and the file watcher change things behind our back: poll.
     let handle =

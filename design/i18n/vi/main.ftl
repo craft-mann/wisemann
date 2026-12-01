@@ -197,3 +197,11 @@ cli-removed-sentences = { $count ->
     [one] 1 câu đã bị lược bỏ vì không có nguồn nào chứng minh.
    *[other] { $count } câu đã bị lược bỏ vì không có nguồn nào chứng minh.
 }
+
+## Ask screen (M5)
+ask-empty-title = Đặt câu hỏi đầu tiên
+ask-empty-body = Nhập câu hỏi bên dưới. Mỗi câu trả lời đều cho biết nó đến từ đâu.
+ask-error-generic = Đã có lỗi nên chưa có câu trả lời. Hãy thử lại.
+ask-sources-empty = Nguồn của câu trả lời sẽ hiện ở đây.
+source-file-changed = Tệp này đã thay đổi sau khi câu trả lời được viết.
+nav-new-question = Câu hỏi mới

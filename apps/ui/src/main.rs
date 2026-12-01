@@ -1,13 +1,15 @@
 //! WiseMann UI. M1: the app shell with theme and language switching (FR-SET-01, FR-SET-02).
 //! Colours, type and spacing come only from `design/` classes and tokens; strings only from Fluent.
 
+mod answer;
+mod ask;
 mod core;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::{json, Value};
 use wm_i18n::{locale_from_env, Strings};
-use wm_types::{Locale, Settings, Theme};
+use wm_types::{Collection, Locale, Settings, Theme};
 
 #[allow(dead_code)]
 #[path = "../../../design/rust/icons.rs"]
@@ -77,6 +79,28 @@ impl Store {
 enum View {
     Home,
     Settings,
+}
+
+/// Sample data for `?demo=1` in a plain browser (screenshots, design review): no core is needed.
+fn demo_collections() -> Vec<Collection> {
+    let stats = wm_types::CollectionStats {
+        sources: 1,
+        files: 12,
+        passages: 340,
+        ..Default::default()
+    };
+    ["Company handbook", "Contracts"]
+        .iter()
+        .enumerate()
+        .map(|(i, n)| Collection {
+            id: format!("demo{i}"),
+            name: (*n).into(),
+            created_at: 0,
+            updated_at: 0,
+            strict_citations: true,
+            stats: stats.clone(),
+        })
+        .collect()
 }
 
 #[component]
@@ -168,6 +192,23 @@ fn App() -> impl IntoView {
         });
     }
 
+    let collections = RwSignal::new(Vec::<Collection>::new());
+    let current = RwSignal::new(None::<String>);
+    if core::available() {
+        spawn_local(async move {
+            if let Ok(v) = core::action("collection_list", Value::Null).await {
+                if let Ok(list) = serde_json::from_value::<Vec<Collection>>(v) {
+                    current.set(list.first().map(|c| c.id.clone()));
+                    collections.set(list);
+                }
+            }
+        });
+    } else if query("demo").is_some() {
+        let list = demo_collections();
+        current.set(list.first().map(|c| c.id.clone()));
+        collections.set(list);
+    }
+
     Effect::new(move |_| apply_to_page(&store.settings.get()));
     let t = Memo::new(move |_| Strings::new(store.settings.with(|s| s.locale)));
     let (view_, set_view) = signal(View::Home);
@@ -181,8 +222,20 @@ fn App() -> impl IntoView {
                     <span class="wm-sidebar__mark" aria-hidden="true" inner_html=OWL></span>
                     <span class="wm-sidebar__brand-name">"Wise"<b>"Mann"</b></span>
                 </div>
-                <NavItem icon=Icon::Collection label=sig("nav-collections") current=Signal::derive(move || view_.get() == View::Home)
-                    on_click=Callback::new(move |_| set_view.set(View::Home)) />
+                <div class="wm-sidebar__label">{move || label("nav-collections")}</div>
+                {move || collections.get().into_iter().map(|c| {
+                    let id = c.id.clone();
+                    let id2 = id.clone();
+                    view! {
+                        <a class="wm-nav-item" href="#"
+                            aria-current=move || (view_.get() == View::Home && current.get().as_deref() == Some(id.as_str())).then_some("page")
+                            on:click=move |ev| { ev.prevent_default(); current.set(Some(id2.clone())); set_view.set(View::Home); }>
+                            <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Folder, 20)></span>
+                            <span>{c.name.clone()}</span>
+                            <span class="wm-nav-item__count">{c.stats.files}</span>
+                        </a>
+                    }
+                }).collect_view()}
                 <NavItem icon=Icon::History label=sig("nav-history") current=Signal::derive(|| false) on_click=Callback::new(|_| ()) />
                 <NavItem icon=Icon::Settings label=sig("nav-settings") current=Signal::derive(move || view_.get() == View::Settings)
                     on_click=Callback::new(move |_| set_view.set(View::Settings)) />
@@ -196,14 +249,18 @@ fn App() -> impl IntoView {
             <main class="wm-main">
                 {move || match view_.get() {
                     View::Settings => view! { <SettingsGeneral store=store t=t /> }.into_any(),
-                    View::Home => view! {
-                        <div class="wm-main__body">
-                            <div class="wm-empty">
-                                <h1 class="wm-text-title">{move || label("app-name")}</h1>
-                                <p class="wm-text-body">{move || label("app-tagline")}</p>
+                    View::Home => match collections.get().into_iter().find(|c| Some(&c.id) == current.get().as_ref()) {
+                        Some(c) => view! { <ask::AskScreen collection=c t=t /> }.into_any(),
+                        None => view! {
+                            <div class="wm-main__body">
+                                <div class="wm-empty">
+                                    <span class="wm-empty__icon" aria-hidden="true" inner_html=icon_svg(Icon::FolderPlus, 32)></span>
+                                    <h1 class="wm-empty__title">{move || label("empty-collections-title")}</h1>
+                                    <p class="wm-empty__text">{move || label("empty-collections-body")}</p>
+                                </div>
                             </div>
-                        </div>
-                    }.into_any(),
+                        }.into_any(),
+                    },
                 }}
             </main>
         </div>

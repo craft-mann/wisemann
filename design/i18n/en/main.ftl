@@ -208,3 +208,11 @@ cli-removed-sentences = { $count ->
     [one] 1 sentence was left out because no source supported it.
    *[other] { $count } sentences were left out because no source supported them.
 }
+
+## Ask screen (M5)
+ask-empty-title = Ask your first question
+ask-empty-body = Type a question below. Every answer shows exactly where it came from.
+ask-error-generic = Something went wrong, so there is no answer. Try again.
+ask-sources-empty = Sources for an answer appear here.
+source-file-changed = This file changed after the answer was written.
+nav-new-question = New question

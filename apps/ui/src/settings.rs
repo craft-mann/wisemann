@@ -287,6 +287,14 @@ pub fn SettingsScreen(store: Store, t: Memo<Strings>) -> impl IntoView {
                         {move || status.get().map(|st| view! {
                             <div class="wm-card">
                                 <h2 class="wm-card__title">{t.with(|t| t.get("settings-general"))}</h2>
+                                <Setting title=s("set-login") desc=s("set-login-d")>
+                                    <Switch label=s("set-login") on=Signal::derive(move || store.settings.get().open_at_login)
+                                        on_toggle=Callback::new(move |v| store.change(json!({ "open_at_login": v }))) />
+                                </Setting>
+                                <Setting title=s("set-tray") desc=s("set-tray-d")>
+                                    <Switch label=s("set-tray") on=Signal::derive(move || store.settings.get().menu_bar)
+                                        on_toggle=Callback::new(move |v| store.change(json!({ "menu_bar": v }))) />
+                                </Setting>
                                 <Setting title=s("set-data") desc=Signal::derive(move || st.data_dir.clone()) mono=true><span></span></Setting>
                             </div>
                         })}

@@ -494,3 +494,30 @@ cmp-dropped = { $n ->
     [one] 1 statement couldn't be checked against its passage and was left out.
    *[other] { $n } statements couldn't be checked against their passages and were left out.
 }
+
+## Quick ask: the small window opened with the global shortcut (FR-SET-03)
+qk-window = WiseMann quick ask
+qk-switch = Collection: { $name }. Change collection
+qk-close = Close (Esc)
+qk-hint-open = to open,
+qk-hint-close = to close
+qk-answer = Answer
+qk-sources = Sources
+qk-show-all = Show all { $n }
+qk-empty-title = Ask anything about { $collection }
+qk-tip = Ask in your own words, like you would ask a colleague. Every answer shows where it came from.
+qk-try = Try asking
+qk-retry = Try again
+qk-reword = Try different words
+qk-smaller = Use smaller model
+qk-no-collection = Add a collection in WiseMann first.
+qk-open-main = Open WiseMann
+tray-ask = Ask a question
+tray-open = Open WiseMann
+tray-quit = Quit WiseMann
+
+## Settings: system
+set-login = Open at login
+set-login-d = Keeps folders watched in the background.
+set-tray = Show in menu bar
+set-tray-d = Ask from anywhere with ⌥ Space.

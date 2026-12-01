@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+mod system;
+
 use serde_json::Value;
 use tauri::{Emitter, State};
 use wm_daemon::Daemon;
@@ -91,6 +93,29 @@ fn ask_cancel(asking: State<'_, Asking>, request: String) {
     }
 }
 
+/// Hide the quick-ask window (Esc, or its close button).
+#[tauri::command]
+fn hide_quick(app: tauri::AppHandle) {
+    system::hide_quick(&app);
+}
+
+/// Bring the main window forward, optionally to a conversation or to the models screen.
+#[tauri::command]
+fn open_main(
+    app: tauri::AppHandle,
+    view: Option<String>,
+    collection: Option<String>,
+    thread: Option<String>,
+) {
+    system::open_main(&app, view, collection, thread);
+}
+
+/// Re-apply the settings that live outside the window: the shortcut, the menu-bar icon, open at login.
+#[tauri::command]
+fn apply_system_settings(app: tauri::AppHandle, daemon: State<'_, Arc<Daemon>>) {
+    system::apply(&app, &wm_core::Backend::settings_now(&**daemon));
+}
+
 /// The system file picker (a UI-only helper: it returns paths, the actual work is `source_add`).
 /// `folder` picks one folder; otherwise one or more files. Empty when the user cancels.
 #[tauri::command]
@@ -119,6 +144,11 @@ async fn pick_paths(app: tauri::AppHandle, folder: bool) -> Result<Vec<String>, 
 fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .setup(|app| {
             let data = wm_ipc::data_dir();
             std::fs::create_dir_all(&data)?;
@@ -133,21 +163,47 @@ fn main() {
             });
             tauri::Manager::manage(app, daemon);
             tauri::Manager::manage(app, Asking::default());
+            let settings =
+                wm_core::Backend::settings_now(&**tauri::Manager::state::<Arc<Daemon>>(app));
+            system::apply(app.handle(), &settings);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            action, pick_paths, ask_stream, ask_cancel
+            action,
+            pick_paths,
+            ask_stream,
+            ask_cancel,
+            hide_quick,
+            open_main,
+            apply_system_settings
         ])
         .build(tauri::generate_context!())
         .expect("error while building WiseMann");
-    app.run(|app, event| {
+    app.run(|app, event| match event {
+        // Closing the main window: with the menu-bar icon on, WiseMann keeps running there (the quick-ask
+        // shortcut stays available); with it off, closing the window quits.
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == "main" => {
+            let keep = tauri::Manager::try_state::<Arc<Daemon>>(app)
+                .is_some_and(|d| wm_core::Backend::settings_now(&**d).menu_bar);
+            if keep {
+                api.prevent_close();
+                if let Some(w) = tauri::Manager::get_webview_window(app, "main") {
+                    let _ = w.hide();
+                }
+            } else {
+                app.exit(0);
+            }
+        }
+        // A click on the Dock icon brings the window back.
+        tauri::RunEvent::Reopen { .. } => system::open_main(app, None, None, None),
         // Quitting while a model is loaded makes the Metal backend abort during process exit ("WiseMann quit
         // unexpectedly"). So as the app begins to quit: stop any answer being written, then unload the models
         // once background work has let go of them. Both quit events call this; it is safe to repeat.
-        if matches!(
-            event,
-            tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
-        ) {
+        tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
             if let Some(asking) = tauri::Manager::try_state::<Asking>(app) {
                 for flag in asking.0.lock().unwrap_or_else(|e| e.into_inner()).values() {
                     flag.store(true, Ordering::SeqCst);
@@ -157,5 +213,6 @@ fn main() {
                 tauri::async_runtime::block_on(daemon.unload_models());
             }
         }
+        _ => {}
     });
 }

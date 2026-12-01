@@ -123,3 +123,35 @@ pub async fn ask_cancel(request: &str) {
     }
     let _ = tauri_invoke("ask_cancel", to_js(&json!({ "request": request }))).await;
 }
+
+/// Run one of the desktop shell's own commands (window and system helpers, not core actions).
+pub async fn command(name: &str, args: Value) -> AppResult<Value> {
+    if !available() {
+        return Err(AppError::new(
+            ErrorCode::Internal,
+            "no shell in this browser",
+        ));
+    }
+    match tauri_invoke(name, to_js(&args)).await {
+        Ok(v) => Ok(from_js(v)),
+        Err(e) => Err(serde_json::from_value(from_js(e))
+            .unwrap_or_else(|_| AppError::new(ErrorCode::Internal, "shell call failed"))),
+    }
+}
+
+/// Listen to an event the shell emits (`navigate`, ...). The handler gets the event's payload. It stays
+/// registered for the life of the page.
+pub fn listen_event(name: &'static str, mut handler: impl FnMut(Value) + 'static) {
+    if !available() {
+        return;
+    }
+    let cb = Closure::<dyn FnMut(JsValue)>::new(move |event: JsValue| {
+        let payload =
+            js_sys::Reflect::get(&event, &JsValue::from_str("payload")).unwrap_or(JsValue::NULL);
+        handler(from_js(payload));
+    });
+    wasm_bindgen_futures::spawn_local(async move {
+        let _ = tauri_listen(name, &cb).await;
+        cb.forget();
+    });
+}

@@ -17,7 +17,10 @@ tauri-build = { version = "2", features = [] }
 wm-types.workspace = true
 wm-core.workspace = true
 wm-ipc.workspace = true
+wm-i18n.workspace = true
 wm-daemon.workspace = true
 serde_json.workspace = true
-tauri = { version = "~2.12", features = [] }
+tauri = { version = "~2.12", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-autostart = "2"

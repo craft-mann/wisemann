@@ -226,7 +226,7 @@ pub fn Onboarding(
                         </div>
                         <div style="margin: auto; max-width: 38rem; display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--wm-space-5); padding: var(--wm-space-6) 0">
                             <div style="width: 8rem; height: 8rem; border-radius: var(--wm-radius-full); background: var(--wm-sun-soft); display: grid; place-items: center">
-                                <span style="width: 5rem; height: 5rem; display: block" aria-hidden="true" inner_html=crate::OWL></span>
+                                <span class="wm-owl-fit" style="width: 5rem; height: 5rem; display: block" aria-hidden="true" inner_html=crate::OWL></span>
                             </div>
                             <div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
                                 <span class="wm-sidebar__brand-name" style="font-size: 26px; line-height: 34px">"Wise"<b>"Mann"</b></span>

@@ -46,3 +46,9 @@ html, body { overflow: hidden; }
 
 /* A list answer keeps one match per line. */
 .wm-answer__body p { white-space: pre-line; }
+
+/* The quick-ask window: the page itself is transparent, so only its rounded card shows. */
+html.wm-quick, html.wm-quick body { background: transparent; overflow: hidden; }
+
+/* An inline owl sized by its container (the logo SVG carries fixed width and height attributes). */
+.wm-owl-fit svg { width: 100%; height: 100%; display: block; }

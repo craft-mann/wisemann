@@ -12,6 +12,7 @@ mod history;
 mod md;
 mod models;
 mod onboarding;
+mod quick;
 mod settings;
 
 use leptos::prelude::*;
@@ -38,7 +39,7 @@ pub(crate) fn query(key: &str) -> Option<String> {
 
 /// Theme and language go on `<html>`: `data-theme` (removed for System, so macOS decides and a live
 /// appearance change follows with no code) and `lang` (Vietnamese gets its taller line height).
-fn apply_to_page(s: &Settings) {
+pub(crate) fn apply_to_page(s: &Settings) {
     let Some(root) = web_sys::window()
         .and_then(|w| w.document())
         .and_then(|d| d.document_element())
@@ -73,10 +74,18 @@ impl Store {
             self.settings.set(s);
         }
         if core::available() {
+            // Settings that live outside the window (shortcut, menu-bar icon, login item, the tray menu's
+            // language) are re-applied once they are saved.
+            let system = ["open_at_login", "menu_bar", "global_shortcut", "locale"]
+                .iter()
+                .any(|k| patch.get(k).is_some());
             spawn_local(async move {
                 if let Ok(saved) = core::action("settings_set", patch).await {
                     if let Ok(s) = serde_json::from_value::<Settings>(saved) {
                         self.settings.set(s);
+                    }
+                    if system {
+                        let _ = core::command("apply_system_settings", Value::Null).await;
                     }
                 }
             });
@@ -270,6 +279,22 @@ fn App() -> impl IntoView {
     let creating = RwSignal::new(false);
     // A conversation chosen in History, opened by the Ask screen when it is built.
     let open_thread = RwSignal::new(None::<String>);
+    // The quick-ask window asks this one to open something: a conversation, or the models screen.
+    core::listen_event("navigate", move |p| {
+        if let Some(c) = p["collection"].as_str() {
+            if collections.with_untracked(|l| l.iter().any(|x| x.id == c)) {
+                current.set(Some(c.to_owned()));
+            }
+        }
+        match (p["view"].as_str(), p["thread"].as_str()) {
+            (Some("models"), _) => set_view.set(View::Models),
+            (_, Some(thread)) => {
+                open_thread.set(Some(thread.to_owned()));
+                set_view.set(View::Home);
+            }
+            _ => {}
+        }
+    });
     // The answer being compared: (thread id, message id). Back returns to that conversation.
     let comparing = RwSignal::new(None::<(String, String)>);
     let label = move |k: &'static str| t.with(|t| t.get(k));
@@ -402,5 +427,10 @@ fn App() -> impl IntoView {
 
 fn main() {
     console_error_panic_hook::set_once();
-    leptos::mount::mount_to_body(App);
+    // The quick-ask window is the same app opened with `?window=quick`.
+    if query("window").as_deref() == Some("quick") {
+        leptos::mount::mount_to_body(quick::QuickRoot);
+    } else {
+        leptos::mount::mount_to_body(App);
+    }
 }

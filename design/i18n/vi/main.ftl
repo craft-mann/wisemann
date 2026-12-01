@@ -453,3 +453,30 @@ cmp-aspect = Khía cạnh
 cmp-none = Không đề cập
 cmp-superseded = Bị loại bỏ hoặc thay thế bởi [{ $n }]
 cmp-dropped = { $n } nhận định không đối chiếu được với đoạn gốc nên đã bị bỏ.
+
+## Hỏi nhanh: cửa sổ nhỏ mở bằng phím tắt toàn cục (FR-SET-03)
+qk-window = Hỏi nhanh WiseMann
+qk-switch = Bộ sưu tập: { $name }. Đổi bộ sưu tập
+qk-close = Đóng (Esc)
+qk-hint-open = để mở,
+qk-hint-close = để đóng
+qk-answer = Câu trả lời
+qk-sources = Nguồn
+qk-show-all = Xem cả { $n }
+qk-empty-title = Hỏi bất cứ điều gì về { $collection }
+qk-tip = Hãy hỏi bằng lời của bạn, như khi hỏi đồng nghiệp. Mỗi câu trả lời đều chỉ rõ nguồn.
+qk-try = Thử hỏi
+qk-retry = Thử lại
+qk-reword = Thử từ khác
+qk-smaller = Dùng mô hình nhỏ hơn
+qk-no-collection = Hãy thêm một bộ sưu tập trong WiseMann trước.
+qk-open-main = Mở WiseMann
+tray-ask = Đặt câu hỏi
+tray-open = Mở WiseMann
+tray-quit = Thoát WiseMann
+
+## Cài đặt: hệ thống
+set-login = Mở khi đăng nhập
+set-login-d = Tiếp tục theo dõi thư mục ở chế độ nền.
+set-tray = Hiện trên thanh menu
+set-tray-d = Hỏi từ bất kỳ đâu bằng ⌥ Space.

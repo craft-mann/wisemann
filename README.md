@@ -158,10 +158,10 @@ crates/wm-store, wm-ingest, wm-models, wm-engine-llama, wm-engine-http,
        wm-retrieve, wm-answer, wm-eval        placeholders until M1 to M4
 design/             tokens, CSS, icons, fonts, Fluent strings, logos
 specs/              product vision, MVP spec, agent interface, screens
-packaging/macos/    bundle, sandbox entitlements, local release script
+packaging/macos/    bundle, entitlements (none), local release script
 ```
 
-The app runs in the macOS App Sandbox. Documents are only read, never written or moved. The webview loads bundled assets only; there are no CDN fonts or remote images.
+The app is a regular Developer ID app (Hardened Runtime, notarized), not sandboxed, so it can read the folders you add wherever they are. Documents are only read, never written or moved. The webview loads bundled assets only; there are no CDN fonts or remote images.
 
 ## Build and run
 
@@ -177,7 +177,7 @@ cargo install --locked tauri-cli --version "^2.12"
 make check                       # fmt, clippy -D warnings, nextest
 make deny                        # licences, advisories, no analytics crates
 
-WM_PROFILE=debug packaging/macos/bundle.sh   # target/bundle/WiseMann.app, ad-hoc signed, sandboxed
+WM_PROFILE=debug packaging/macos/bundle.sh   # target/bundle/WiseMann.app, ad-hoc signed, Hardened Runtime
 ```
 
 Try the CLI against a throwaway profile. Agent access is off and new apps wait for your approval; a debug build started with `WISEMANN_DEV_AUTO_APPROVE=1` skips both prompts so you can try it without the UI:
@@ -199,7 +199,7 @@ wisemann ask Demo "How many days of annual leave do employees get?"
 
 Measure quality with the evaluation harness (public SQuAD 2.0 data, real models): `eval/fetch.sh && cargo run --release -p wm-eval -- --articles 5`. See `docs/development/m4-notes.md`.
 
-`WISEMANN_SOCKET` overrides the socket path. The sandboxed app binds `~/Library/Containers/app.craftmann.wisemann/Data/tmp/wm.sock`, and the CLI and MCP find it there.
+`WISEMANN_SOCKET` overrides the socket path. The app binds its socket under its data folder (`~/Library/Application Support/app.craftmann.wisemann/run/wm.sock`), and the CLI and MCP find it there.
 
 Releases are signed and notarized locally by the maintainer with `packaging/macos/release.sh` (arrives with M7). CI never holds Apple secrets.
 

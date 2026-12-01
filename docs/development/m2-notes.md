@@ -16,11 +16,11 @@ Written 30 Nov 2026 while building M2 (ingestion). Each item is a deliberate dev
 | `pdfium-render` for PDFs | `lopdf` (pure Rust) | Works with no native library, so the whole pipeline is testable today. Text quality on complex layouts is lower than pdfium. | Spike S2, before M5. Keep `lopdf` as the fallback. |
 | Passage text lives in LanceDB | Passage text is stored in SQLite (`passage.text`, migration 0003) | Embeddings and LanceDB arrive in M3 and M4; M2 needs somewhere to keep the text so locations can be tested. | M4 decides whether SQLite FTS5 stays as the keyword index. |
 | Durable job queue (`job` table) | The `file.status` column is the queue: `queued` and `indexing` rows are picked up again at start | A separate table would duplicate state that already lives on each file. Same guarantee: restart resumes. | Add `job` rows in M3 for model downloads, which have no file to hang state on. |
-| Security-scoped bookmarks | **Not built** | Needs Objective-C calls (`NSURL` bookmark data), so a dedicated crate that opts out of `unsafe_code = "forbid"`, and a real sandboxed run with the folder picker to prove it. | Next task, before M5. |
+| Security-scoped bookmarks | **Dropped** (1 Dec 2026: the app is no longer sandboxed, so there is nothing to bookmark) | Would have needed Objective-C calls (`NSURL` bookmark data), so a dedicated crate that opts out of `unsafe_code = "forbid"`, and a real sandboxed run with the folder picker to prove it. | Next task, before M5. |
 
-## Known gap that matters
+## Sandbox
 
-In the sandboxed app, the daemon can only read folders the user picked in the system dialog, and only for the current run until bookmarks exist. So `wisemann source add <path>` works against a headless `wm-daemon` (and in tests), but against the sandboxed app it will report `PERMISSION_DENIED` for folders the user did not pick. Plan: the UI picker creates the source and its bookmark; the CLI and MCP can add a path that is already covered by a bookmark, or ask the app to show the picker.
+The app is not sandboxed (owner decision, 1 Dec 2026), so it and `wisemann source add <path>` can read any folder macOS allows, and folders stay readable across launches. Older notes about the sandbox and security-scoped bookmarks no longer apply.
 
 ## Behaviour worth knowing
 

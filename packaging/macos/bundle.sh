@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assemble target/bundle/WiseMann.app: the Tauri app plus the `wisemann` CLI, `wm-mcp` and `wm-daemon`
-# in Contents/MacOS, signed ad-hoc (or with $WM_SIGN_IDENTITY) with the sandbox entitlements.
-# The CLI and MCP helpers are not sandboxed: they are clients started from a terminal or an agent.
+# in Contents/MacOS, signed ad-hoc (or with $WM_SIGN_IDENTITY) with the Hardened Runtime and no entitlements (the app is not
+# sandboxed). The CLI and MCP helpers are clients started from a terminal or an agent.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ID="${WM_SIGN_IDENTITY:--}"

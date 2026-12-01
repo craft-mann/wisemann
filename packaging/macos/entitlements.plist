@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
+<!-- Developer ID build, Hardened Runtime on, NOT sandboxed (owner decision, 1 Dec 2026): the app reads folders
+     the user adds anywhere on disk, and the CLI can add paths itself. No exceptions to the Hardened Runtime
+     are needed: Metal inference works without JIT or unsigned-memory entitlements. Keep this list empty. -->
 <dict>
-  <key>com.apple.security.app-sandbox</key><true/>
-  <key>com.apple.security.files.user-selected.read-only</key><true/>
-  <key>com.apple.security.files.bookmarks.app-scope</key><true/>
-  <key>com.apple.security.network.client</key><true/>
 </dict>
 </plist>

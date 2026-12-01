@@ -25,7 +25,10 @@ if [ "$allow_unsigned" = 0 ]; then
   echo "$info" | grep -q "flags=.*runtime" || die "hardened runtime is off"
   echo "$info" | grep -q "Authority=Developer ID Application" || die "not signed with a Developer ID Application identity"
   echo "$info" | grep -q "^Timestamp=" || die "no secure timestamp"
-  codesign -d --entitlements - "$app" 2>/dev/null | grep -q "com.apple.security.app-sandbox" || die "sandbox entitlement missing"
+  ents="$(codesign -d --entitlements - "$app" 2>/dev/null || true)"
+  # Not sandboxed (owner decision): and never a debuggable build.
+  echo "$ents" | grep -q "com.apple.security.get-task-allow" && die "get-task-allow is set: this is a debug signature"
+  echo "$ents" | grep -q "com.apple.security.app-sandbox" && die "the app is sandboxed; the release is meant to be a regular Developer ID app"
   xcrun stapler validate "$dmg" >/dev/null || die "no notarization ticket stapled to the DMG"
   spctl --assess --type open --context context:primary-signature "$dmg" || die "Gatekeeper rejects the DMG"
   spctl --assess --type execute "$app" || die "Gatekeeper rejects the app"

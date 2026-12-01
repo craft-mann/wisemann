@@ -121,7 +121,7 @@ Targets are measured on the reference machine, a MacBook Pro M3 Pro with 18 GB, 
 | NFR-REL-01 | Crash-free sessions | ≥ 99.5% in beta (local crash log the user can export; nothing sent) |
 | NFR-REL-02 | Index integrity | A crash during indexing never corrupts the committed index; restart resumes the job |
 | NFR-PRIV-01 | Network | No outbound connection except model downloads from the catalog hosts and user-configured localhost engines. Verified by an integration test that records sockets. |
-| NFR-PRIV-02 | Data location | All data in the app's sandbox container under Application Support (path in the Security section); user documents are never copied, only read |
+| NFR-PRIV-02 | Data location | All data under the app's Application Support folder (path in the Security section); user documents are never copied, only read |
 | NFR-PRIV-03 | Telemetry | None in MVP. No analytics SDK in the dependency tree (CI check). |
 | NFR-A11Y-01 | Accessibility | Every action reachable by keyboard; VoiceOver labels on all controls; WCAG AA contrast (already met by the design tokens) |
 | NFR-I18N-01 | Localisation | English and Vietnamese complete; every string from Fluent; layouts tolerate +30% text length |
@@ -138,7 +138,7 @@ flowchart TB
     DS["Design system<br/>wm-* CSS, fonts, icons"]
     FL["Fluent strings<br/>English, Tiếng Việt"]
   end
-  subgraph CORE["Rust core (native, sandboxed)"]
+  subgraph CORE["Rust core (native)"]
     APP["wm-app<br/>commands, events, menu bar, shortcuts"]
     ING["wm-ingest<br/>parse, chunk, embed, watch folders"]
     MOD["wm-models<br/>catalog, download, hardware, memory estimate"]
@@ -470,20 +470,11 @@ Global state in a Leptos `Store`: settings, current collection, collection list,
 
 ## Security, privacy and macOS packaging
 
-The app ships outside the Mac App Store as a notarized DMG on GitHub Releases, but runs inside the App Sandbox from day one so a later App Store build needs no redesign.
+The app ships outside the Mac App Store as a notarized DMG on GitHub Releases. **Amended 1 Dec 2026 (owner decision): it is not sandboxed.** It is a regular Developer ID app with the Hardened Runtime, so it can read any folder or file the user adds (macOS still asks for Documents, Desktop and Downloads), the CLI can add paths itself, and there are no security-scoped bookmarks to maintain. A Mac App Store build is out of scope for v1; if it returns, the sandbox and bookmarks come back with it.
 
-**Bundle.** Identifier `app.craftmann.wisemann`; target `aarch64-apple-darwin` only; `minimumSystemVersion` 14.0; Hardened Runtime on. In the sandbox, `$DATA` resolves to `~/Library/Containers/app.craftmann.wisemann/Data/Library/Application Support/app.craftmann.wisemann`.
+**Bundle.** Identifier `app.craftmann.wisemann`; target `aarch64-apple-darwin` only; `minimumSystemVersion` 14.0; Hardened Runtime on. `$DATA` is `~/Library/Application Support/app.craftmann.wisemann`.
 
-**Entitlements** (`src-tauri/entitlements.plist`)
-
-| Entitlement | Why |
-| --- | --- |
-| `com.apple.security.app-sandbox` | Sandbox on |
-| `com.apple.security.files.user-selected.read-only` | Read folders and files the user picks or drops |
-| `com.apple.security.files.bookmarks.app-scope` | Keep access to those folders across launches (security-scoped bookmarks stored in `source.bookmark`) |
-| `com.apple.security.network.client` | Model downloads and localhost engines; gated in code by the network setting |
-
-No other entitlements. Not requested: camera, microphone, contacts, full disk access, JIT, `allow-unsigned-executable-memory`.
+**Entitlements** (`packaging/macos/entitlements.plist`): none. The Hardened Runtime needs no exception: Metal inference works without JIT or unsigned-memory entitlements. Not requested: camera, microphone, contacts, full disk access, and no App Sandbox. The network allow-list is enforced in code by the `net` module, not by an entitlement.
 
 **Privacy rules in code**
 
@@ -557,7 +548,7 @@ Every task adds its action, CLI command, MCP tool and UI together (FR-AGT-01). W
 | Answer models | Qwen3 family in GGUF Q4\_K\_M | Strong instruction following and Vietnamese, sizes from 4B to 32B | Gemma 3 as a second family in the catalog |
 | Inference | llama.cpp through `llama-cpp-2` with Metal | Mature Metal backend, embeddings and reranking in one engine | MLX later, behind the same `Engine` trait |
 | Agent interface | One action layer (`wm-core`); CLI and MCP are clients of the daemon over a local socket; agent access off by default | AI-native from M0; no UI-only features (`04-agent-interface.md`) | OpenAI-compatible HTTP API in v1 |
-| Distribution | Notarized DMG on GitHub Releases, sandboxed | Free, no App Store review cycle, sandbox keeps the App Store open | Mac App Store in v1 |
+| Distribution | Notarized DMG on GitHub Releases, not sandboxed | Free, no App Store review cycle; unsandboxed so folders stay readable across launches without bookmarks (owner decision, 1 Dec 2026) | Mac App Store after v1 |
 
 **Open questions for you**
 

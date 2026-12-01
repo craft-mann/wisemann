@@ -157,6 +157,7 @@ pub fn CollectionScreen(
 
     let add = {
         let id = id.clone();
+        let refresh = refresh.clone();
         move |folder: bool| {
             add_open.set(false);
             let id = id.clone();

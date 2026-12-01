@@ -187,12 +187,16 @@ mod tests {
             .unwrap();
             let p = s.passages_of(&f).await.unwrap();
             assert_eq!(p.len(), 1);
-            let id: (String,) = sqlx::query_as("SELECT id FROM passage WHERE file_id = ?")
-                .bind(&f)
-                .fetch_one(s.pool())
+            let f2 = f.clone();
+            let id: String = s
+                .run(move |c| {
+                    c.query_row("SELECT id FROM passage WHERE file_id = ?", [f2], |r| {
+                        r.get(0)
+                    })
+                })
                 .await
                 .unwrap();
-            s.put_vectors("m", &[(id.0, v)]).await.unwrap();
+            s.put_vectors("m", &[(id, v)]).await.unwrap();
         }
         (d, s, c.id)
     }

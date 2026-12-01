@@ -13,7 +13,7 @@ workspace = true
 [dependencies]
 wm-types.workspace = true
 serde_json.workspace = true
-sqlx.workspace = true
+rusqlite.workspace = true
 tokio.workspace = true
 ulid.workspace = true
 

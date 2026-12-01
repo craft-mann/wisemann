@@ -1,9 +1,9 @@
 //! Threads, messages and citations (FR-HIS-*, FR-ASK-08).
 
-use sqlx::Row;
+use rusqlite::{params, OptionalExtension};
 use wm_types::{AppError, AppResult, ErrorCode, ThreadSummary};
 
-use crate::{internal, new_id, now, Store};
+use crate::{new_id, now, Store};
 
 /// A stored citation row.
 #[derive(Debug, Clone)]
@@ -25,30 +25,43 @@ pub struct MessageRow {
     pub created_at: i64,
 }
 
+fn s(v: &str) -> String {
+    v.to_owned()
+}
+
+const SUMMARY: &str = "SELECT t.id, t.collection_id, t.title, t.created_at,
+                    (SELECT COUNT(*) FROM message m WHERE m.thread_id = t.id) AS n FROM thread t";
+
 impl Store {
     pub async fn create_thread(&self, collection_id: &str, title: &str) -> AppResult<String> {
         let id = new_id();
-        sqlx::query(
-            "INSERT INTO thread (id, collection_id, title, created_at) VALUES (?, ?, ?, ?)",
-        )
-        .bind(&id)
-        .bind(collection_id)
-        .bind(title.chars().take(120).collect::<String>())
-        .bind(now())
-        .execute(&self.pool)
-        .await
-        .map_err(internal)?;
+        let (cid, title, id2) = (
+            s(collection_id),
+            title.chars().take(120).collect::<String>(),
+            id.clone(),
+        );
+        self.run(move |c| {
+            c.execute(
+                "INSERT INTO thread (id, collection_id, title, created_at) VALUES (?, ?, ?, ?)",
+                params![id2, cid, title, now()],
+            )
+        })
+        .await?;
         Ok(id)
     }
 
     pub async fn thread_collection(&self, thread_id: &str) -> AppResult<String> {
-        let r: Option<(String,)> = sqlx::query_as("SELECT collection_id FROM thread WHERE id = ?")
-            .bind(thread_id)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(internal)?;
-        r.map(|r| r.0)
-            .ok_or_else(|| AppError::new(ErrorCode::NotFound, "thread"))
+        let t = s(thread_id);
+        self.run(move |c| {
+            c.query_row(
+                "SELECT collection_id FROM thread WHERE id = ?",
+                params![t],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+        .await?
+        .ok_or_else(|| AppError::new(ErrorCode::NotFound, "thread"))
     }
 
     pub async fn add_message(
@@ -61,36 +74,32 @@ impl Store {
         latency_ms: Option<u64>,
     ) -> AppResult<String> {
         let id = new_id();
-        sqlx::query("INSERT INTO message (id, thread_id, role, content, status, model_id, latency_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-            .bind(&id)
-            .bind(thread_id)
-            .bind(role)
-            .bind(content)
-            .bind(status)
-            .bind(model_id)
-            .bind(latency_ms.map(|l| l as i64))
-            .bind(now())
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?;
+        let (id2, t, role, content, status) =
+            (id.clone(), s(thread_id), s(role), s(content), s(status));
+        let model_id = model_id.map(str::to_owned);
+        self.run(move |c| {
+            c.execute(
+                "INSERT INTO message (id, thread_id, role, content, status, model_id, latency_ms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                params![id2, t, role, content, status, model_id, latency_ms.map(|l| l as i64), now()],
+            )
+        })
+        .await?;
         Ok(id)
     }
 
     pub async fn add_citations(&self, message_id: &str, rows: &[CitationRow]) -> AppResult<()> {
-        for c in rows {
-            sqlx::query("INSERT INTO citation (message_id, n, passage_id, file_sha256, span_start, span_end, verified) VALUES (?, ?, ?, ?, ?, ?, ?)")
-                .bind(message_id)
-                .bind(c.n as i64)
-                .bind(&c.passage_id)
-                .bind(&c.file_sha256)
-                .bind(c.span_start as i64)
-                .bind(c.span_end as i64)
-                .bind(c.verified as i64)
-                .execute(&self.pool)
-                .await
-                .map_err(internal)?;
-        }
-        Ok(())
+        let (m, rows) = (s(message_id), rows.to_vec());
+        self.run(move |c| {
+            let tx = c.transaction()?;
+            for r in &rows {
+                tx.execute(
+                    "INSERT INTO citation (message_id, n, passage_id, file_sha256, span_start, span_end, verified) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    params![m, r.n as i64, r.passage_id, r.file_sha256, r.span_start as i64, r.span_end as i64, r.verified as i64],
+                )?;
+            }
+            tx.commit()
+        })
+        .await
     }
 
     pub async fn list_threads(
@@ -98,68 +107,60 @@ impl Store {
         collection_id: Option<&str>,
         limit: u32,
     ) -> AppResult<Vec<ThreadSummary>> {
-        let rows = sqlx::query(
-            "SELECT t.id, t.collection_id, t.title, t.created_at,
-                    (SELECT COUNT(*) FROM message m WHERE m.thread_id = t.id) AS n
-             FROM thread t WHERE ?1 IS NULL OR t.collection_id = ?1 ORDER BY t.created_at DESC, t.id DESC LIMIT ?2",
-        )
-        .bind(collection_id)
-        .bind(limit as i64)
-        .fetch_all(&self.pool)
+        let cid = collection_id.map(str::to_owned);
+        self.run(move |c| {
+            c.prepare(&format!("{SUMMARY} WHERE ?1 IS NULL OR t.collection_id = ?1 ORDER BY t.created_at DESC, t.id DESC LIMIT ?2"))?
+                .query_map(params![cid, limit as i64], summary)?
+                .collect()
+        })
         .await
-        .map_err(internal)?;
-        Ok(rows.iter().map(summary).collect())
     }
 
     pub async fn thread_summary(&self, id: &str) -> AppResult<ThreadSummary> {
-        let r = sqlx::query(
-            "SELECT t.id, t.collection_id, t.title, t.created_at,
-                    (SELECT COUNT(*) FROM message m WHERE m.thread_id = t.id) AS n
-             FROM thread t WHERE t.id = ?",
-        )
-        .bind(id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(internal)?
-        .ok_or_else(|| AppError::new(ErrorCode::NotFound, "thread"))?;
-        Ok(summary(&r))
+        let id = s(id);
+        self.run(move |c| {
+            c.query_row(&format!("{SUMMARY} WHERE t.id = ?"), params![id], summary)
+                .optional()
+        })
+        .await?
+        .ok_or_else(|| AppError::new(ErrorCode::NotFound, "thread"))
     }
 
     pub async fn thread_messages(&self, thread_id: &str) -> AppResult<Vec<MessageRow>> {
-        let rows = sqlx::query("SELECT id, role, content, status, created_at FROM message WHERE thread_id = ? ORDER BY created_at, rowid")
-            .bind(thread_id)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(internal)?;
-        Ok(rows
-            .iter()
-            .map(|r| MessageRow {
-                id: r.get("id"),
-                role: r.get("role"),
-                content: r.get("content"),
-                status: r.get("status"),
-                created_at: r.get("created_at"),
-            })
-            .collect())
+        let t = s(thread_id);
+        self.run(move |c| {
+            c.prepare("SELECT id, role, content, status, created_at FROM message WHERE thread_id = ? ORDER BY created_at, rowid")?
+                .query_map(params![t], |r| {
+                    Ok(MessageRow {
+                        id: r.get("id")?,
+                        role: r.get("role")?,
+                        content: r.get("content")?,
+                        status: r.get("status")?,
+                        created_at: r.get("created_at")?,
+                    })
+                })?
+                .collect()
+        })
+        .await
     }
 
     pub async fn message_citations(&self, message_id: &str) -> AppResult<Vec<CitationRow>> {
-        let rows = sqlx::query("SELECT n, passage_id, file_sha256, span_start, span_end, verified FROM citation WHERE message_id = ? ORDER BY n")
-            .bind(message_id)
-            .fetch_all(&self.pool)
-            .await
-            .map_err(internal)?;
-        Ok(rows
-            .iter()
-            .map(|r| CitationRow {
-                n: r.get::<i64, _>("n") as u32,
-                passage_id: r.get("passage_id"),
-                file_sha256: r.get("file_sha256"),
-                span_start: r.get::<i64, _>("span_start") as u32,
-                span_end: r.get::<i64, _>("span_end") as u32,
-                verified: r.get::<i64, _>("verified") != 0,
-            })
-            .collect())
+        let m = s(message_id);
+        self.run(move |c| {
+            c.prepare("SELECT n, passage_id, file_sha256, span_start, span_end, verified FROM citation WHERE message_id = ? ORDER BY n")?
+                .query_map(params![m], |r| {
+                    Ok(CitationRow {
+                        n: r.get::<_, i64>("n")? as u32,
+                        passage_id: r.get("passage_id")?,
+                        file_sha256: r.get("file_sha256")?,
+                        span_start: r.get::<_, i64>("span_start")? as u32,
+                        span_end: r.get::<_, i64>("span_end")? as u32,
+                        verified: r.get::<_, i64>("verified")? != 0,
+                    })
+                })?
+                .collect()
+        })
+        .await
     }
 
     /// Full-text search over history (FR-HIS-02): threads with a matching message, newest first.
@@ -167,28 +168,21 @@ impl Store {
         let Some(q) = crate::fts_query(query) else {
             return Ok(vec![]);
         };
-        let rows = sqlx::query(
-            "SELECT t.id, t.collection_id, t.title, t.created_at,
-                    (SELECT COUNT(*) FROM message m2 WHERE m2.thread_id = t.id) AS n
-             FROM thread t WHERE t.id IN (
+        self.run(move |c| {
+            c.prepare(&format!("{SUMMARY} WHERE t.id IN (
                SELECT m.thread_id FROM message_fts f JOIN message m ON m.rowid = f.rowid WHERE message_fts MATCH ?1)
-             ORDER BY t.created_at DESC LIMIT ?2",
-        )
-        .bind(q)
-        .bind(limit as i64)
-        .fetch_all(&self.pool)
+             ORDER BY t.created_at DESC LIMIT ?2"))?
+                .query_map(params![q, limit as i64], summary)?
+                .collect()
+        })
         .await
-        .map_err(internal)?;
-        Ok(rows.iter().map(summary).collect())
     }
 
     pub async fn delete_thread(&self, id: &str) -> AppResult<()> {
-        let n = sqlx::query("DELETE FROM thread WHERE id = ?")
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?
-            .rows_affected();
+        let id = s(id);
+        let n = self
+            .run(move |c| c.execute("DELETE FROM thread WHERE id = ?", params![id]))
+            .await?;
         if n == 0 {
             return Err(AppError::new(ErrorCode::NotFound, "thread"));
         }
@@ -196,12 +190,12 @@ impl Store {
     }
 }
 
-fn summary(r: &sqlx::sqlite::SqliteRow) -> ThreadSummary {
-    ThreadSummary {
-        id: r.get("id"),
-        collection_id: r.get("collection_id"),
-        title: r.get("title"),
-        created_at: r.get("created_at"),
-        messages: r.get::<i64, _>("n") as u32,
-    }
+fn summary(r: &rusqlite::Row) -> rusqlite::Result<ThreadSummary> {
+    Ok(ThreadSummary {
+        id: r.get("id")?,
+        collection_id: r.get("collection_id")?,
+        title: r.get("title")?,
+        created_at: r.get("created_at")?,
+        messages: r.get::<_, i64>("n")? as u32,
+    })
 }

@@ -1,9 +1,9 @@
 //! Installed and downloading models (FR-MOD-02, FR-MOD-03).
 
-use sqlx::Row;
+use rusqlite::params;
 use wm_types::{AppResult, ModelRole};
 
-use crate::{internal, Store};
+use crate::Store;
 
 #[derive(Debug, Clone)]
 pub struct ModelRow {
@@ -33,18 +33,15 @@ impl Store {
         sha256: &str,
         status: &str,
     ) -> AppResult<()> {
-        sqlx::query(
-            "INSERT INTO model (id, role, engine, size_bytes, sha256, status) VALUES (?, ?, 'builtin', ?, ?, ?)
-             ON CONFLICT(id) DO UPDATE SET status = excluded.status, error_code = NULL",
-        )
-        .bind(id)
-        .bind(role_str(role))
-        .bind(size_bytes as i64)
-        .bind(sha256)
-        .bind(status)
-        .execute(&self.pool)
-        .await
-        .map_err(internal)?;
+        let (id, sha256, status) = (id.to_owned(), sha256.to_owned(), status.to_owned());
+        self.run(move |c| {
+            c.execute(
+                "INSERT INTO model (id, role, engine, size_bytes, sha256, status) VALUES (?, ?, 'builtin', ?, ?, ?)
+                 ON CONFLICT(id) DO UPDATE SET status = excluded.status, error_code = NULL",
+                params![id, role_str(role), size_bytes as i64, sha256, status],
+            )
+        })
+        .await?;
         Ok(())
     }
 
@@ -55,59 +52,57 @@ impl Store {
         path: Option<&str>,
         error_code: Option<&str>,
     ) -> AppResult<()> {
-        sqlx::query(
-            "UPDATE model SET status = ?, path = COALESCE(?, path), error_code = ? WHERE id = ?",
-        )
-        .bind(status)
-        .bind(path)
-        .bind(error_code)
-        .bind(id)
-        .execute(&self.pool)
-        .await
-        .map_err(internal)?;
+        let (id, status) = (id.to_owned(), status.to_owned());
+        let (path, error_code) = (path.map(str::to_owned), error_code.map(str::to_owned));
+        self.run(move |c| {
+            c.execute(
+                "UPDATE model SET status = ?, path = COALESCE(?, path), error_code = ? WHERE id = ?",
+                params![status, path, error_code, id],
+            )
+        })
+        .await?;
         Ok(())
     }
 
     pub async fn remove_model(&self, id: &str) -> AppResult<()> {
-        sqlx::query("DELETE FROM model WHERE id = ?")
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?;
+        let id = id.to_owned();
+        self.run(move |c| c.execute("DELETE FROM model WHERE id = ?", params![id]))
+            .await?;
         Ok(())
     }
 
     /// A restart interrupts downloads; they become `paused` and continue from the `.part` file on request.
     pub async fn pause_stale_downloads(&self) -> AppResult<()> {
-        sqlx::query("UPDATE model SET status = 'paused' WHERE status = 'downloading'")
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?;
+        self.run(|c| {
+            c.execute(
+                "UPDATE model SET status = 'paused' WHERE status = 'downloading'",
+                [],
+            )
+        })
+        .await?;
         Ok(())
     }
 
     pub async fn list_models(&self) -> AppResult<Vec<ModelRow>> {
-        let rows = sqlx::query(
-            "SELECT id, role, engine, path, size_bytes, status, error_code FROM model ORDER BY id",
-        )
-        .fetch_all(&self.pool)
+        self.run(|c| {
+            c.prepare("SELECT id, role, engine, path, size_bytes, status, error_code FROM model ORDER BY id")?
+                .query_map([], |r| {
+                    Ok(ModelRow {
+                        id: r.get("id")?,
+                        role: match r.get::<_, String>("role")?.as_str() {
+                            "embed" => ModelRole::Embed,
+                            "rerank" => ModelRole::Rerank,
+                            _ => ModelRole::Answer,
+                        },
+                        engine: r.get("engine")?,
+                        path: r.get("path")?,
+                        size_bytes: r.get::<_, Option<i64>>("size_bytes")?.unwrap_or(0) as u64,
+                        status: r.get("status")?,
+                        error_code: r.get("error_code")?,
+                    })
+                })?
+                .collect()
+        })
         .await
-        .map_err(internal)?;
-        Ok(rows
-            .iter()
-            .map(|r| ModelRow {
-                id: r.get("id"),
-                role: match r.get::<String, _>("role").as_str() {
-                    "embed" => ModelRole::Embed,
-                    "rerank" => ModelRole::Rerank,
-                    _ => ModelRole::Answer,
-                },
-                engine: r.get("engine"),
-                path: r.get("path"),
-                size_bytes: r.get::<Option<i64>, _>("size_bytes").unwrap_or(0) as u64,
-                status: r.get("status"),
-                error_code: r.get("error_code"),
-            })
-            .collect())
     }
 }

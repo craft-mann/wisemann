@@ -16,5 +16,5 @@ wm-store = { workspace = true }
 
 [dev-dependencies]
 tokio.workspace = true
-sqlx.workspace = true
+rusqlite.workspace = true
 tempfile.workspace = true

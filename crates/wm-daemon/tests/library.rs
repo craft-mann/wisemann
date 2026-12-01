@@ -200,12 +200,18 @@ async fn deleting_a_collection_never_touches_the_users_files() {
     d.collection_delete("temp").await.unwrap();
     assert!(d.collection_list().await.unwrap().is_empty());
     assert!(d.source_list(None).await.unwrap().is_empty());
-    let n: (i64,) =
-        sqlx::query_as("SELECT (SELECT COUNT(*) FROM file) + (SELECT COUNT(*) FROM passage)")
-            .fetch_one(d.store().pool())
-            .await
-            .unwrap();
-    assert_eq!(n.0, 0, "index is gone");
+    let n: i64 = d
+        .store()
+        .run(|c| {
+            c.query_row(
+                "SELECT (SELECT COUNT(*) FROM file) + (SELECT COUNT(*) FROM passage)",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    assert_eq!(n, 0, "index is gone");
     let after: Vec<_> = std::fs::read_dir(docs.path())
         .unwrap()
         .map(|e| sha(&e.unwrap().path()))

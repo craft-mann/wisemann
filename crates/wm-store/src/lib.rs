@@ -16,12 +16,12 @@ pub use search::{fts_query, PassageRef};
 pub use settings::SettingsFile;
 pub use threads::{CitationRow, MessageRow};
 
-use std::path::Path;
-use std::str::FromStr;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
-use sqlx::SqlitePool;
+pub use rusqlite;
+use rusqlite::{Connection, OpenFlags};
 use wm_types::{AppError, ErrorCode};
 
 pub(crate) fn internal(e: impl std::fmt::Display) -> AppError {
@@ -56,68 +56,123 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("0005_search", include_str!("../migrations/0005_search.sql")),
 ];
 
-async fn migrate(pool: &SqlitePool) -> Result<(), AppError> {
-    let (current,): (i64,) = sqlx::query_as("PRAGMA user_version")
-        .fetch_one(pool)
-        .await
+fn migrate(conn: &mut Connection) -> Result<(), AppError> {
+    let current: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(internal)?;
     for (i, (name, sql)) in MIGRATIONS.iter().enumerate() {
         let version = i as i64 + 1;
         if version <= current {
             continue;
         }
-        let mut tx = pool.begin().await.map_err(internal)?;
-        sqlx::raw_sql(*sql)
-            .execute(&mut *tx)
-            .await
+        let tx = conn.transaction().map_err(internal)?;
+        tx.execute_batch(sql)
             .map_err(|e| internal(format!("migration {name}: {e}")))?;
         // PRAGMA can't take a bound parameter; `version` is our own integer.
-        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-            "PRAGMA user_version = {version}"
-        )))
-        .execute(&mut *tx)
-        .await
-        .map_err(internal)?;
-        tx.commit().await.map_err(internal)?;
+        tx.execute_batch(&format!("PRAGMA user_version = {version}"))
+            .map_err(internal)?;
+        tx.commit().map_err(internal)?;
     }
     Ok(())
 }
 
+/// How many idle connections are kept; more are opened under load and closed again afterwards.
+const IDLE_CONNECTIONS: usize = 4;
+
+struct Inner {
+    path: PathBuf,
+    idle: Mutex<Vec<Connection>>,
+}
+
+/// A handle to the database. SQLite calls are blocking, so every query runs on a blocking thread
+/// (`run`) with a connection from a tiny pool; the public methods stay `async`.
 #[derive(Clone)]
 pub struct Store {
-    pub(crate) pool: SqlitePool,
+    inner: Arc<Inner>,
+}
+
+fn open_connection(path: &Path) -> Result<Connection, AppError> {
+    let conn = Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+            | OpenFlags::SQLITE_OPEN_CREATE
+            | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )
+    .map_err(internal)?;
+    conn.busy_timeout(Duration::from_secs(10))
+        .map_err(internal)?;
+    conn.execute_batch(
+        "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;",
+    )
+    .map_err(internal)?;
+    Ok(conn)
 }
 
 impl Store {
     /// Open (creating if needed) `wisemann.db` and apply pending migrations. A crash never leaves a
-    /// half-applied migration: sqlx runs each one in a transaction.
+    /// half-applied migration: each one runs in a transaction.
     pub async fn open(path: &Path) -> Result<Store, AppError> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(internal)?;
         }
-        let opts = SqliteConnectOptions::from_str("sqlite://")
-            .map_err(internal)?
-            .filename(path)
-            .create_if_missing(true)
-            .journal_mode(SqliteJournalMode::Wal)
-            .synchronous(SqliteSynchronous::Normal)
-            .foreign_keys(true);
-        let pool = SqlitePoolOptions::new()
-            .max_connections(4)
-            .connect_with(opts)
+        let path = path.to_owned();
+        let mut conn = {
+            let path = path.clone();
+            tokio::task::spawn_blocking(move || open_connection(&path))
+                .await
+                .map_err(internal)??
+        };
+        let conn = tokio::task::spawn_blocking(move || migrate(&mut conn).map(|_| conn))
             .await
-            .map_err(internal)?;
-        migrate(&pool).await?;
-        Ok(Store { pool })
+            .map_err(internal)??;
+        Ok(Store {
+            inner: Arc::new(Inner {
+                path,
+                idle: Mutex::new(vec![conn]),
+            }),
+        })
     }
 
-    pub fn pool(&self) -> &SqlitePool {
-        &self.pool
+    /// Run `f` on a blocking thread with a connection.
+    pub async fn run<T, F>(&self, f: F) -> Result<T, AppError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
+    {
+        let inner = self.inner.clone();
+        tokio::task::spawn_blocking(move || {
+            let pooled = inner.idle.lock().unwrap_or_else(|e| e.into_inner()).pop();
+            let mut conn = match pooled {
+                Some(c) => c,
+                None => open_connection(&inner.path)?,
+            };
+            let out = f(&mut conn);
+            let mut idle = inner.idle.lock().unwrap_or_else(|e| e.into_inner());
+            if idle.len() < IDLE_CONNECTIONS {
+                idle.push(conn);
+            }
+            out.map_err(internal)
+        })
+        .await
+        .map_err(internal)?
     }
 
-    /// Close the pool (flushes the WAL). Used before deleting the database.
+    /// Run `f` and let it decide the error (for callers that map constraint violations).
+    pub(crate) async fn run_raw<T, F>(&self, f: F) -> Result<rusqlite::Result<T>, AppError>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
+    {
+        self.run(move |c| Ok(f(c))).await
+    }
+
+    /// Close the idle connections (flushes the WAL). Used before deleting the database.
     pub async fn close(&self) {
-        self.pool.close().await;
+        self.inner
+            .idle
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
     }
 }
 
@@ -134,12 +189,14 @@ mod tests {
     #[tokio::test]
     async fn migrations_create_the_spec_schema() {
         let (_d, s) = open_temp().await;
-        let names: Vec<(String,)> =
-            sqlx::query_as("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-                .fetch_all(s.pool())
-                .await
-                .unwrap();
-        let names: Vec<_> = names.into_iter().map(|r| r.0).collect();
+        let names: Vec<String> = s
+            .run(|c| {
+                c.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")?
+                    .query_map([], |r| r.get(0))?
+                    .collect()
+            })
+            .await
+            .unwrap();
         for t in [
             "collection",
             "source",
@@ -163,8 +220,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("wisemann.db");
         let s = Store::open(&path).await.unwrap();
-        let (v,): (i64,) = sqlx::query_as("PRAGMA user_version")
-            .fetch_one(s.pool())
+        let v: i64 = s
+            .run(|c| c.query_row("PRAGMA user_version", [], |r| r.get(0)))
             .await
             .unwrap();
         assert_eq!(v, MIGRATIONS.len() as i64);
@@ -179,8 +236,8 @@ mod tests {
         let path = dir.path().join("wisemann.db");
         Store::open(&path).await.unwrap().close().await;
         let s = Store::open(&path).await.unwrap();
-        let (mode,): (String,) = sqlx::query_as("PRAGMA journal_mode")
-            .fetch_one(s.pool())
+        let mode: String = s
+            .run(|c| c.query_row("PRAGMA journal_mode", [], |r| r.get(0)))
             .await
             .unwrap();
         assert_eq!(mode, "wal");
@@ -189,38 +246,28 @@ mod tests {
     #[tokio::test]
     async fn deleting_a_collection_cascades_but_nothing_else() {
         let (_d, s) = open_temp().await;
-        let p = s.pool();
-        sqlx::query("INSERT INTO collection VALUES ('c1','A',1,1,1,'bge-m3-q8_0')")
-            .execute(p)
+        let counts = s
+            .run(|c| {
+                c.execute_batch(
+                    "INSERT INTO collection VALUES ('c1','A',1,1,1,'bge-m3-q8_0');
+                     INSERT INTO source VALUES ('s1','c1','/x',NULL,'folder',1,1);
+                     INSERT INTO file VALUES ('f1','s1','/x/a.pdf','application/pdf',1,1,'h','ok',NULL,1,1);
+                     INSERT INTO passage (id,file_id,ordinal,page,section,char_start,char_end,token_count) VALUES ('p1','f1',0,1,NULL,0,10,3);
+                     INSERT INTO thread VALUES ('t1','c1','q',1);
+                     INSERT INTO message VALUES ('m1','t1','user','hi','complete',NULL,NULL,1);
+                     DELETE FROM collection WHERE id='c1';",
+                )?;
+                let mut out = vec![];
+                for t in ["source", "file", "passage", "thread", "message"] {
+                    let n: i64 =
+                        c.query_row(&format!("SELECT COUNT(*) FROM {t}"), [], |r| r.get(0))?;
+                    out.push((t, n));
+                }
+                Ok(out)
+            })
             .await
             .unwrap();
-        sqlx::query("INSERT INTO source VALUES ('s1','c1','/x',NULL,'folder',1,1)")
-            .execute(p)
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO file VALUES ('f1','s1','/x/a.pdf','application/pdf',1,1,'h','ok',NULL,1,1)").execute(p).await.unwrap();
-        sqlx::query("INSERT INTO passage (id,file_id,ordinal,page,section,char_start,char_end,token_count) VALUES ('p1','f1',0,1,NULL,0,10,3)")
-            .execute(p)
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO thread VALUES ('t1','c1','q',1)")
-            .execute(p)
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO message VALUES ('m1','t1','user','hi','complete',NULL,NULL,1)")
-            .execute(p)
-            .await
-            .unwrap();
-        sqlx::query("DELETE FROM collection WHERE id='c1'")
-            .execute(p)
-            .await
-            .unwrap();
-        for t in ["source", "file", "passage", "thread", "message"] {
-            let (n,): (i64,) =
-                sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {t}")))
-                    .fetch_one(p)
-                    .await
-                    .unwrap();
+        for (t, n) in counts {
             assert_eq!(n, 0, "{t} should cascade (FR-COL-01)");
         }
     }
@@ -228,32 +275,37 @@ mod tests {
     #[tokio::test]
     async fn history_search_follows_messages() {
         let (_d, s) = open_temp().await;
-        let p = s.pool();
-        sqlx::query("INSERT INTO collection VALUES ('c1','A',1,1,1,'m')")
-            .execute(p)
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO thread VALUES ('t1','c1','q',1)")
-            .execute(p)
-            .await
-            .unwrap();
-        sqlx::query("INSERT INTO message VALUES ('m1','t1','user','uncapped liability clause','complete',NULL,NULL,1)").execute(p).await.unwrap();
-        let hit = || async {
-            sqlx::query_as::<_, (String,)>(
-                "SELECT m.id FROM message_fts f JOIN message m ON m.rowid = f.rowid WHERE message_fts MATCH 'liability'",
+        s.run(|c| {
+            c.execute_batch(
+                "INSERT INTO collection VALUES ('c1','A',1,1,1,'m');
+                 INSERT INTO thread VALUES ('t1','c1','q',1);
+                 INSERT INTO message VALUES ('m1','t1','user','uncapped liability clause','complete',NULL,NULL,1);",
             )
-            .fetch_all(p)
+        })
+        .await
+        .unwrap();
+        let hit = || async {
+            s.run(|c| {
+                c.query_row(
+                    "SELECT COUNT(*) FROM message_fts f JOIN message m ON m.rowid = f.rowid WHERE message_fts MATCH 'liability'",
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )
+            })
             .await
             .unwrap()
         };
-        assert_eq!(hit().await.len(), 1);
-        sqlx::query("UPDATE message SET content='something else' WHERE id='m1'")
-            .execute(p)
-            .await
-            .unwrap();
-        assert_eq!(hit().await.len(), 0);
-        sqlx::query("DELETE FROM message WHERE id='m1'")
-            .execute(p)
+        assert_eq!(hit().await, 1);
+        s.run(|c| {
+            c.execute(
+                "UPDATE message SET content='something else' WHERE id='m1'",
+                [],
+            )
+        })
+        .await
+        .unwrap();
+        assert_eq!(hit().await, 0);
+        s.run(|c| c.execute("DELETE FROM message WHERE id='m1'", []))
             .await
             .unwrap();
     }

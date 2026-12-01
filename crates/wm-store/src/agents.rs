@@ -1,9 +1,9 @@
 //! Agent clients (who connected, who is approved) and the activity log (spec 04).
 
-use sqlx::Row;
+use rusqlite::params;
 use wm_types::{ActivityEntry, AgentClient, AppError, AppResult, ErrorCode};
 
-use crate::{internal, new_id, now, Store};
+use crate::{new_id, now, Store};
 
 /// How a client is recognised: the name it declares plus the executable the daemon sees.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,64 +15,51 @@ pub struct ClientKey {
 /// Activity older than this is dropped (the settings screen says "Kept for 30 days").
 const KEEP_SECS: i64 = 30 * 24 * 3600;
 
-fn row_to_client(r: &sqlx::sqlite::SqliteRow) -> AgentClient {
-    AgentClient {
-        id: r.get("id"),
-        name: r.get("name"),
-        path: r.get("path"),
-        approved: r.get::<i64, _>("approved") != 0,
-        allow_read: r.get::<i64, _>("allow_read") != 0,
-        first_seen: r.get("first_seen"),
-        last_used: r.get("last_used"),
-    }
+fn row_to_client(r: &rusqlite::Row) -> rusqlite::Result<AgentClient> {
+    Ok(AgentClient {
+        id: r.get("id")?,
+        name: r.get("name")?,
+        path: r.get("path")?,
+        approved: r.get::<_, i64>("approved")? != 0,
+        allow_read: r.get::<_, i64>("allow_read")? != 0,
+        first_seen: r.get("first_seen")?,
+        last_used: r.get("last_used")?,
+    })
 }
 
 impl Store {
     /// Find the client, or register it as unapproved the first time it connects. Also stamps `last_used`.
     pub async fn touch_client(&self, key: &ClientKey) -> AppResult<AgentClient> {
-        let t = now();
-        sqlx::query("INSERT OR IGNORE INTO agent_client (id, name, path, approved, allow_read, first_seen) VALUES (?, ?, ?, 0, 0, ?)")
-            .bind(new_id())
-            .bind(&key.name)
-            .bind(&key.path)
-            .bind(t)
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?;
-        sqlx::query("UPDATE agent_client SET last_used = ? WHERE name = ? AND path = ?")
-            .bind(t)
-            .bind(&key.name)
-            .bind(&key.path)
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?;
-        let r = sqlx::query("SELECT * FROM agent_client WHERE name = ? AND path = ?")
-            .bind(&key.name)
-            .bind(&key.path)
-            .fetch_one(&self.pool)
-            .await
-            .map_err(internal)?;
-        Ok(row_to_client(&r))
+        let (t, key) = (now(), key.clone());
+        self.run(move |c| {
+            c.execute("INSERT OR IGNORE INTO agent_client (id, name, path, approved, allow_read, first_seen) VALUES (?, ?, ?, 0, 0, ?)",
+                params![new_id(), key.name, key.path, t])?;
+            c.execute("UPDATE agent_client SET last_used = ? WHERE name = ? AND path = ?", params![t, key.name, key.path])?;
+            c.query_row("SELECT * FROM agent_client WHERE name = ? AND path = ?", params![key.name, key.path], row_to_client)
+        })
+        .await
     }
 
     pub async fn list_clients(&self) -> AppResult<Vec<AgentClient>> {
-        let rows =
-            sqlx::query("SELECT * FROM agent_client ORDER BY last_used DESC, first_seen DESC")
-                .fetch_all(&self.pool)
-                .await
-                .map_err(internal)?;
-        Ok(rows.iter().map(row_to_client).collect())
+        self.run(|c| {
+            c.prepare("SELECT * FROM agent_client ORDER BY last_used DESC, first_seen DESC")?
+                .query_map([], row_to_client)?
+                .collect()
+        })
+        .await
     }
 
     /// Approve (or re-approve) a client; `allow_read` lets it read passages without asking each time.
     pub async fn approve_client(&self, id: &str, allow_read: bool) -> AppResult<()> {
-        let n = sqlx::query("UPDATE agent_client SET approved = 1, allow_read = ? WHERE id = ?")
-            .bind(allow_read as i64)
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?
-            .rows_affected();
+        let id = id.to_owned();
+        let n = self
+            .run(move |c| {
+                c.execute(
+                    "UPDATE agent_client SET approved = 1, allow_read = ? WHERE id = ?",
+                    params![allow_read as i64, id],
+                )
+            })
+            .await?;
         if n == 0 {
             return Err(AppError::new(ErrorCode::NotFound, "client"));
         }
@@ -81,12 +68,10 @@ impl Store {
 
     /// Remove a client; it takes effect on the next call (FR-AGT-06). It must be approved again to return.
     pub async fn remove_client(&self, id: &str) -> AppResult<()> {
-        let n = sqlx::query("DELETE FROM agent_client WHERE id = ?")
-            .bind(id)
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?
-            .rows_affected();
+        let id = id.to_owned();
+        let n = self
+            .run(move |c| c.execute("DELETE FROM agent_client WHERE id = ?", params![id]))
+            .await?;
         if n == 0 {
             return Err(AppError::new(ErrorCode::NotFound, "client"));
         }
@@ -95,51 +80,50 @@ impl Store {
 
     /// Log one call: who, what, and the outcome code. Never parameters or results (FR-AGT-08).
     pub async fn log_activity(&self, client: &str, action: &str, result: &str) -> AppResult<()> {
-        sqlx::query("INSERT INTO agent_activity (at, client, action, result) VALUES (?, ?, ?, ?)")
-            .bind(now())
-            .bind(client)
-            .bind(action)
-            .bind(result)
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?;
+        let (client, action, result) = (client.to_owned(), action.to_owned(), result.to_owned());
+        self.run(move |c| {
+            c.execute(
+                "INSERT INTO agent_activity (at, client, action, result) VALUES (?, ?, ?, ?)",
+                params![now(), client, action, result],
+            )
+        })
+        .await?;
         Ok(())
     }
 
     pub async fn list_activity(&self, limit: u32) -> AppResult<Vec<ActivityEntry>> {
-        let rows = sqlx::query(
-            "SELECT at, client, action, result FROM agent_activity ORDER BY id DESC LIMIT ?",
-        )
-        .bind(limit as i64)
-        .fetch_all(&self.pool)
+        self.run(move |c| {
+            c.prepare(
+                "SELECT at, client, action, result FROM agent_activity ORDER BY id DESC LIMIT ?",
+            )?
+            .query_map(params![limit as i64], |r| {
+                Ok(ActivityEntry {
+                    at: r.get("at")?,
+                    client: r.get("client")?,
+                    action: r.get("action")?,
+                    result: r.get("result")?,
+                })
+            })?
+            .collect()
+        })
         .await
-        .map_err(internal)?;
-        Ok(rows
-            .iter()
-            .map(|r| ActivityEntry {
-                at: r.get("at"),
-                client: r.get("client"),
-                action: r.get("action"),
-                result: r.get("result"),
-            })
-            .collect())
     }
 
     pub async fn clear_activity(&self) -> AppResult<()> {
-        sqlx::query("DELETE FROM agent_activity")
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?;
+        self.run(|c| c.execute("DELETE FROM agent_activity", []))
+            .await?;
         Ok(())
     }
 
     /// Drop entries past the retention window. Called at start.
     pub async fn prune_activity(&self) -> AppResult<()> {
-        sqlx::query("DELETE FROM agent_activity WHERE at < ?")
-            .bind(now() - KEEP_SECS)
-            .execute(&self.pool)
-            .await
-            .map_err(internal)?;
+        self.run(|c| {
+            c.execute(
+                "DELETE FROM agent_activity WHERE at < ?",
+                params![now() - KEEP_SECS],
+            )
+        })
+        .await?;
         Ok(())
     }
 }
@@ -213,8 +197,7 @@ mod tests {
             .unwrap();
         let log = s.list_activity(10).await.unwrap();
         assert_eq!(log[0].result, "CONFIRMATION_DENIED", "newest first");
-        sqlx::query("UPDATE agent_activity SET at = 1")
-            .execute(s.pool())
+        s.run(|c| c.execute("UPDATE agent_activity SET at = 1", []))
             .await
             .unwrap();
         s.prune_activity().await.unwrap();

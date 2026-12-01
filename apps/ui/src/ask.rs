@@ -433,7 +433,7 @@ pub fn AskScreen(
                                             Outcome::Pending => view! {
                                                 <article class="wm-answer" aria-busy="true" aria-live="polite">
                                                     {move || {
-                                                        let draft = stream_text.get();
+                                                        let draft = crate::answer::visible_draft(&stream_text.get());
                                                         (!draft.is_empty()).then(|| view! { <div class="wm-answer__body"><p>{draft}</p></div> })
                                                     }}
                                                     <div class="wm-answer__meta" style="display: flex; align-items: center; gap: var(--wm-space-3)">

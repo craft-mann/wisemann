@@ -60,6 +60,33 @@ pub fn excerpt(text: &str, start: u32, end: u32) -> (String, String, String) {
     (take(0, s), take(s, e), take(e, chars.len()))
 }
 
+/// The part of the model's draft that is worth showing while it streams: `<think>...</think>` blocks removed
+/// (the model may emit an empty one, or reason inside one), an unfinished block hides everything after it,
+/// and a tag still being written ("<thi") never flashes on screen.
+pub fn visible_draft(raw: &str) -> String {
+    const OPEN: &str = "<think>";
+    const CLOSE: &str = "</think>";
+    let mut out = String::new();
+    let mut rest = raw;
+    while let Some(i) = rest.find(OPEN) {
+        out.push_str(&rest[..i]);
+        match rest[i..].find(CLOSE) {
+            Some(j) => rest = &rest[i + j + CLOSE.len()..],
+            None => {
+                rest = "";
+                break;
+            }
+        }
+    }
+    out.push_str(rest);
+    if let Some(i) = out.rfind('<') {
+        if OPEN.starts_with(&out[i..]) {
+            out.truncate(i);
+        }
+    }
+    out.trim().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,5 +120,29 @@ mod tests {
         );
         let (a, b, c) = excerpt("short", 3, 99);
         assert_eq!((a.as_str(), b.as_str(), c.as_str()), ("sho", "rt", ""));
+    }
+
+    #[test]
+    fn the_draft_hides_thinking_blocks_and_half_written_tags() {
+        assert_eq!(
+            visible_draft("<think>\n\n</think>\n\nEmployees receive 25 days [1]."),
+            "Employees receive 25 days [1]."
+        );
+        // Reasoning inside a block is never shown, finished or not.
+        assert_eq!(visible_draft("<think>let me check the passages"), "");
+        assert_eq!(
+            visible_draft("<think>hmm</think>Answer so far"),
+            "Answer so far"
+        );
+        // A tag arriving piece by piece does not flash.
+        for part in ["<", "<t", "<thi", "<think"] {
+            assert_eq!(visible_draft(part), "", "{part}");
+        }
+        assert_eq!(visible_draft("Ted Pham: 7 years <thi"), "Ted Pham: 7 years");
+        // Ordinary angle brackets in an answer stay.
+        assert_eq!(
+            visible_draft("Salary < 5000 and x<y"),
+            "Salary < 5000 and x<y"
+        );
     }
 }

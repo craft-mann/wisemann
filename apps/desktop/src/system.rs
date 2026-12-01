@@ -48,7 +48,14 @@ fn quick_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 
 /// Show the quick-ask window over whatever is in front, or hide it if it is already up.
 pub fn toggle_quick(app: &AppHandle) {
-    let Ok(w) = quick_window(app) else { return };
+    let w = match quick_window(app) {
+        Ok(w) => w,
+        Err(e) => {
+            // Ids and error text only; never document content.
+            eprintln!("quick window unavailable: {e}");
+            return;
+        }
+    };
     if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
         let _ = w.hide();
     } else {

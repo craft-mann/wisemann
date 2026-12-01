@@ -136,14 +136,6 @@ fn markdown(path: &Path) -> Result<Parsed, ReadError> {
     })
 }
 
-fn flush(blocks: &mut Vec<Block>, cur: &mut String, section: &Option<String>) {
-    let t = cur.trim();
-    if !t.is_empty() {
-        blocks.push(blk(t, None, section.clone()));
-    }
-    cur.clear();
-}
-
 fn html(path: &Path) -> Result<Parsed, ReadError> {
     use scraper::{Html, Selector};
     let s = read_text(path)?;

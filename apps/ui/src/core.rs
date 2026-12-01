@@ -45,3 +45,14 @@ pub async fn action(name: &str, params: Value) -> AppResult<Value> {
             .unwrap_or_else(|_| AppError::new(ErrorCode::Internal, "core call failed"))),
     }
 }
+
+/// Ask the system file picker for a folder or files. Empty when cancelled or outside the app.
+pub async fn pick_paths(folder: bool) -> Vec<String> {
+    if !available() {
+        return vec![];
+    }
+    match tauri_invoke("pick_paths", to_js(&json!({ "folder": folder }))).await {
+        Ok(v) => serde_json::from_value(from_js(v)).unwrap_or_default(),
+        Err(_) => vec![],
+    }
+}

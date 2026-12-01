@@ -75,7 +75,7 @@ onboarding-choose-folder = Chọn thư mục
 onboarding-done = Bắt đầu hỏi
 
 ## Mô hình
-models-title = Mô hình
+models-title = Mô hình AI
 models-answer = Mô hình trả lời
 models-search = Mô hình tìm kiếm
 models-backend = Công cụ chạy
@@ -207,8 +207,8 @@ source-file-changed = Tệp này đã thay đổi sau khi câu trả lời đư�
 nav-new-question = Câu hỏi mới
 
 ## Màn hình mô hình
-nav-models = Mô hình
-models-subtitle = Mọi thứ chạy ngay trên máy Mac này. Mô hình chỉ cần tải một lần, sau đó dùng được khi không có mạng.
+nav-models = Mô hình AI
+models-subtitle = Mọi thứ chạy trên máy tính này.
 models-recommended = Nên dùng
 models-installed = Đã cài
 fit-slow = Chạy chậm trên máy này
@@ -218,3 +218,21 @@ model-failed = Tải xuống thất bại
 model-pause = Tạm dừng
 models-memory = Cần khoảng { $gb } GB bộ nhớ
 models-rerank = Mô hình xếp hạng lại
+models-available = Phù hợp với máy này
+models-col-model = Mô hình
+models-col-role = Vai trò
+models-col-size = Dung lượng
+models-col-speed = Tốc độ trên máy này
+models-col-status = Trạng thái
+models-col-actions = Thao tác
+role-answer = Trả lời
+role-search = Trợ lý tìm kiếm
+role-rerank = Xếp hạng lại
+status-ready = Sẵn sàng
+models-stat-memory = Bộ nhớ
+models-stat-accel = Tăng tốc
+models-stat-context = Ngữ cảnh
+models-stat-disk = Dung lượng trống
+models-context-value = { $k }k token
+models-gb-total = { $gb } GB
+nav-app = Ứng dụng

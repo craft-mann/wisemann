@@ -86,7 +86,7 @@ onboarding-choose-folder = Choose a folder
 onboarding-done = Start asking
 
 ## Models
-models-title = Models
+models-title = AI models
 models-answer = Answer model
 models-search = Search model
 models-backend = Engine
@@ -218,8 +218,8 @@ source-file-changed = This file changed after the answer was written.
 nav-new-question = New question
 
 ## Models screen
-nav-models = Models
-models-subtitle = Everything runs on this Mac. Models are downloaded once, then work offline.
+nav-models = AI models
+models-subtitle = Everything runs on this computer.
 models-recommended = Recommended
 models-installed = Installed
 fit-slow = Slow on this Mac
@@ -229,3 +229,21 @@ model-failed = Download failed
 model-pause = Pause
 models-memory = Needs about { $gb } GB of memory
 models-rerank = Reranker
+models-available = Available for this computer
+models-col-model = Model
+models-col-role = Role
+models-col-size = Size
+models-col-speed = Speed here
+models-col-status = Status
+models-col-actions = Actions
+role-answer = Answer
+role-search = Search helper
+role-rerank = Reranker
+status-ready = Ready
+models-stat-memory = Memory
+models-stat-accel = Acceleration
+models-stat-context = Context
+models-stat-disk = Free disk space
+models-context-value = { $k }k tokens
+models-gb-total = { $gb } GB
+nav-app = App

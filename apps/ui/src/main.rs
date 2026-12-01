@@ -238,6 +238,7 @@ fn App() -> impl IntoView {
                         </a>
                     }
                 }).collect_view()}
+                <div class="wm-sidebar__label">{move || label("nav-app")}</div>
                 <NavItem icon=Icon::History label=sig("nav-history") current=Signal::derive(|| false) on_click=Callback::new(|_| ()) />
                 <NavItem icon=Icon::Chip label=sig("nav-models") current=Signal::derive(move || view_.get() == View::Models)
                     on_click=Callback::new(move |_| set_view.set(View::Models)) />

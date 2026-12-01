@@ -10,7 +10,7 @@ mod scan;
 
 pub use chunk::{chunk, Chunk, ChunkOptions};
 pub use parse::{parse, Block, Parsed};
-pub use scan::{hash_file, scan, Found};
+pub use scan::{hash_file, is_junk, scan, Found};
 
 /// What we can read. Anything else is listed as "not supported" (FR-COL-03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -313,6 +313,13 @@ pub const ACTIONS: &[ActionDef] = &[
         no_params,
     ),
     def(
+        "data_wipe",
+        Tier::Blocked,
+        "action-data_wipe-desc",
+        &[],
+        no_params,
+    ),
+    def(
         "confirmation_list",
         Tier::Blocked,
         "action-confirmation_list-desc",
@@ -388,6 +395,9 @@ pub trait Backend: Send + Sync {
     /// against its passage (FR-CMP-01/02).
     async fn compare(&self, message: &str) -> AppResult<Comparison>;
     async fn thread_delete(&self, id: &str) -> AppResult<()>;
+    /// App-only: delete every collection's index, every saved question and answer, and every vector. The
+    /// user's documents and the downloaded models are never touched (FR-SET-04).
+    async fn data_wipe(&self) -> AppResult<()>;
 
     // Permission support
     fn settings_now(&self) -> Settings;
@@ -669,6 +679,7 @@ pub async fn dispatch<B: Backend + ?Sized>(
             let p: IdParams = parse(params)?;
             to_value(b.thread_get(&p.id).await?)
         }
+        "data_wipe" => to_value(b.data_wipe().await?),
         "thread_delete" => {
             let p: IdParams = parse(params)?;
             to_value(b.thread_delete(&p.id).await?)

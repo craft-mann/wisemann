@@ -148,14 +148,11 @@ pub fn CompareScreen(message: String, t: Memo<Strings>, on_back: Callback<()>) -
             return;
         };
         let md = t.with_untracked(|t| markdown(&c, &t.get("cmp-title-default")));
-        if let Some(w) = web_sys::window() {
-            let promise = w.navigator().clipboard().write_text(&md);
-            spawn_local(async move {
-                if wasm_bindgen_futures::JsFuture::from(promise).await.is_ok() {
-                    copied.set(true);
-                }
-            });
-        }
+        spawn_local(async move {
+            if core::save_text("comparison.md", &md).await {
+                copied.set(true);
+            }
+        });
     };
 
     view! {
@@ -176,7 +173,7 @@ pub fn CompareScreen(message: String, t: Memo<Strings>, on_back: Callback<()>) -
             <div class="wm-btn-group">
                 <button type="button" class="wm-btn wm-btn--sm" disabled=move || !matches!(result.get(), Some(Ok(_))) on:click=export>
                     <span class="wm-icon" aria-hidden="true" inner_html=move || icon_svg(if copied.get() { Icon::Check } else { Icon::Copy }, 16)></span>
-                    {move || t.with(|t| t.get(if copied.get() { "cmp-copied" } else { "cmp-export" }))}
+                    {move || t.with(|t| t.get(if copied.get() { "ask-saved" } else { "cmp-export" }))}
                 </button>
             </div>
         </header>

@@ -155,3 +155,44 @@ pub fn listen_event(name: &'static str, mut handler: impl FnMut(Value) + 'static
         cb.forget();
     });
 }
+
+/// Move keyboard focus to the element with this id, if it exists.
+pub fn focus_element(id: &str) {
+    use wasm_bindgen::JsCast;
+    if let Some(el) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id(id))
+        .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok())
+    {
+        let _ = el.focus();
+    }
+}
+
+/// Scroll the element with this id into view, if it exists.
+pub fn scroll_into_view(id: &str) {
+    if let Some(el) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id(id))
+    {
+        el.scroll_into_view();
+    }
+}
+
+/// Save Markdown (or any text) to a file the user picks, or copy it to the clipboard when there is no shell
+/// (a plain browser). Returns whether something was saved or copied.
+pub async fn save_text(name: &str, content: &str) -> bool {
+    if available() {
+        return matches!(
+            command("save_text_file", json!({ "name": name, "content": content })).await,
+            Ok(v) if !v.is_null()
+        );
+    }
+    match web_sys::window() {
+        Some(w) => {
+            wasm_bindgen_futures::JsFuture::from(w.navigator().clipboard().write_text(content))
+                .await
+                .is_ok()
+        }
+        None => false,
+    }
+}

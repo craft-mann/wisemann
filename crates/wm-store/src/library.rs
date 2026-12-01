@@ -464,6 +464,20 @@ impl Store {
     }
 
     /// Passage texts of a file in order, with locations (used by tests now, by retrieval in M4).
+    /// Whether `path` is a file some collection has indexed (the app only opens files it knows about).
+    pub async fn file_known(&self, path: &str) -> AppResult<bool> {
+        let path = path.to_owned();
+        self.run(move |c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM file WHERE path = ?",
+                params![path],
+                |r| r.get::<_, i64>(0),
+            )
+        })
+        .await
+        .map(|n| n > 0)
+    }
+
     pub async fn passages_of(
         &self,
         file_id: &str,

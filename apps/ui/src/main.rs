@@ -277,8 +277,57 @@ fn App() -> impl IntoView {
             .and_then(|id| collections.with_untracked(|l| l.iter().find(|c| c.id == id).cloned()))
     };
     let creating = RwSignal::new(false);
+    // Bumped by Cmd+N so the Ask screen starts fresh even when it is already showing.
+    let ask_epoch = RwSignal::new(0u32);
+    let sidebar_hidden = RwSignal::new(false);
+    // Tracks Cmd+N too, so the Ask screen is rebuilt (cleared) even when it is already showing.
+    let selected_collection_fresh = move || {
+        ask_epoch.track();
+        selected_collection()
+    };
     // A conversation chosen in History, opened by the Ask screen when it is built.
     let open_thread = RwSignal::new(None::<String>);
+    // Keyboard shortcuts (FR-SET-05). Cmd+] and Cmd+Return belong to the Ask screen; ⌥ Space is global.
+    window_event_listener(leptos::ev::keydown, move |ev| {
+        if !ev.meta_key() || ev.alt_key() || ev.ctrl_key() {
+            return;
+        }
+        let key = ev.key();
+        match key.as_str() {
+            "n" => {
+                ev.prevent_default();
+                open_thread.set(None);
+                ask_epoch.update(|e| *e += 1);
+                set_view.set(View::Home);
+            }
+            "f" => {
+                ev.prevent_default();
+                set_view.set(View::History);
+                spawn_local(async move {
+                    core::sleep(60).await;
+                    core::focus_element("hs");
+                });
+            }
+            "," => {
+                ev.prevent_default();
+                set_view.set(View::Settings);
+            }
+            "\\" => {
+                ev.prevent_default();
+                sidebar_hidden.update(|h| *h = !*h);
+            }
+            k if k.len() == 1 && k.chars().all(|c| ('1'..='9').contains(&c)) => {
+                let i = k.parse::<usize>().unwrap_or(1) - 1;
+                if let Some(id) = collections.with_untracked(|l| l.get(i).map(|c| c.id.clone())) {
+                    ev.prevent_default();
+                    open_thread.set(None);
+                    current.set(Some(id));
+                    set_view.set(View::Home);
+                }
+            }
+            _ => {}
+        }
+    });
     // The quick-ask window asks this one to open something: a conversation, or the models screen.
     core::listen_event("navigate", move |p| {
         if let Some(c) = p["collection"].as_str() {
@@ -302,7 +351,7 @@ fn App() -> impl IntoView {
 
     view! {
         <div class="wm-app">
-            <nav class="wm-sidebar" aria-label=move || label("app-name")>
+            <nav class="wm-sidebar" aria-label=move || label("app-name") style=move || if sidebar_hidden.get() { "display: none" } else { "" }>
                 <div class="wm-sidebar__brand">
                     <span class="wm-sidebar__mark" aria-hidden="true" inner_html=OWL></span>
                     <span class="wm-sidebar__brand-name">"Wise"<b>"Mann"</b></span>
@@ -384,8 +433,8 @@ fn App() -> impl IntoView {
                         }.into_any(),
                         None => ().into_any(),
                     },
-                    View::Settings => view! { <settings::SettingsScreen store=store t=t /> }.into_any(),
-                    View::Home => match selected_collection() {
+                    View::Settings => view! { <settings::SettingsScreen store=store t=t on_wiped=Callback::new(move |_| { collections.set(vec![]); current.set(None); open_thread.set(None); set_view.set(View::Home); }) /> }.into_any(),
+                    View::Home => match selected_collection_fresh() {
                         Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) on_history=Callback::new(move |_| set_view.set(View::History)) on_compare=Callback::new(move |ids: (String, String)| { comparing.set(Some(ids)); set_view.set(View::Compare); }) /> }.into_any(),
                         None => view! {
                             <div class="wm-main__body">

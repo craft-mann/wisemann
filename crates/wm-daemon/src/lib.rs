@@ -298,6 +298,16 @@ impl Backend for Daemon {
         self.store.delete_collection(&id).await
     }
 
+    async fn data_wipe(&self) -> AppResult<()> {
+        for c in self.store.list_collections().await? {
+            self.collection_delete(&c.id).await?;
+        }
+        self.store.delete_all_threads().await?;
+        // Drop the vectors now instead of waiting for the next embedding pass to tidy them.
+        wm_retrieve::prune(&self.store, self.engines.index(), engines::EMBED_MODEL).await?;
+        Ok(())
+    }
+
     async fn collection_reindex(&self, collection: &str) -> AppResult<()> {
         let id = self.store.resolve_collection(collection).await?;
         for s in self.store.list_sources(Some(&id)).await? {

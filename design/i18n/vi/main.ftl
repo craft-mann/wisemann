@@ -480,3 +480,29 @@ set-login = Mở khi đăng nhập
 set-login-d = Tiếp tục theo dõi thư mục ở chế độ nền.
 set-tray = Hiện trên thanh menu
 set-tray-d = Hỏi từ bất kỳ đâu bằng ⌥ Space.
+
+action-data_wipe-desc = Xóa chỉ mục của mọi bộ sưu tập, mọi câu hỏi và câu trả lời đã lưu, cùng các vector tìm kiếm. Tài liệu và mô hình đã tải vẫn được giữ. Chỉ ứng dụng mới làm được việc này.
+set-wipe = Xóa toàn bộ chỉ mục và lịch sử
+set-wipe-d = Tài liệu và mô hình đã tải vẫn được giữ.
+set-wipe-btn = Xóa tất cả
+set-wipe-title = Xóa toàn bộ chỉ mục và lịch sử?
+set-wipe-body = Chỉ mục của mọi bộ sưu tập và mọi câu hỏi, câu trả lời đã lưu sẽ bị xóa. Tài liệu và mô hình đã tải vẫn được giữ. Không thể hoàn tác.
+
+## Phím tắt (FR-SET-05)
+set-sn-shortcuts = Phím tắt
+sc-action = Thao tác
+sc-keys = Phím tắt
+sc-new = Đặt câu hỏi mới
+sc-search = Tìm trong lịch sử
+sc-switch = Chuyển bộ sưu tập
+sc-next-cite = Trích dẫn tiếp theo
+sc-open-cite = Mở đoạn được trích dẫn
+sc-sidebar = Ẩn/hiện thanh bên
+sc-anywhere = Hỏi từ bất kỳ đâu
+sc-settings = Cài đặt
+
+## Mở tại đoạn này (FR-ASK-06)
+ask-open-at = Mở tại đoạn này
+
+## Xuất câu trả lời (FR-ASK-11)
+ask-saved = Đã lưu

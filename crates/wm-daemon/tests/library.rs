@@ -358,3 +358,65 @@ async fn reindex_rereads_every_file_even_when_nothing_changed() {
     let after = d.store().passages_of(&file.id).await.unwrap();
     assert_eq!(after, good, "passages were rebuilt from the file");
 }
+
+/// FR-SET-04: "delete all indexes and history" removes every collection, index, vector ledger entry and
+/// saved conversation, and never touches the user's own files.
+#[tokio::test]
+async fn deleting_everything_clears_the_index_and_history_but_never_the_users_files() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_corpus(docs.path());
+    let before: Vec<(String, String)> = std::fs::read_dir(docs.path())
+        .unwrap()
+        .map(|e| {
+            let p = e.unwrap().path();
+            (
+                p.file_name().unwrap().to_string_lossy().into_owned(),
+                sha(&p),
+            )
+        })
+        .collect();
+    let d = daemon(data.path(), 2000).await;
+    let c = d.collection_create("Work").await.unwrap();
+    d.source_add("work", docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    idle(&d).await;
+    let t = d
+        .store()
+        .create_thread(&c.id, "What is the leave policy?")
+        .await
+        .unwrap();
+    d.store()
+        .add_message(
+            &t,
+            "user",
+            "What is the leave policy?",
+            "complete",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(!d.collection_files(&c.id, None).await.unwrap().is_empty());
+    assert_eq!(d.thread_list(None, None, 10).await.unwrap().len(), 1);
+
+    d.data_wipe().await.unwrap();
+
+    assert!(d.collection_list().await.unwrap().is_empty());
+    assert!(d.thread_list(None, None, 10).await.unwrap().is_empty());
+    assert_eq!(d.store().vector_count("bge-m3-q8_0").await.unwrap(), 0);
+    let after: Vec<(String, String)> = std::fs::read_dir(docs.path())
+        .unwrap()
+        .map(|e| {
+            let p = e.unwrap().path();
+            (
+                p.file_name().unwrap().to_string_lossy().into_owned(),
+                sha(&p),
+            )
+        })
+        .collect();
+    let (mut a, mut b) = (before, after);
+    a.sort();
+    b.sort();
+    assert_eq!(a, b, "the user's files are untouched");
+}

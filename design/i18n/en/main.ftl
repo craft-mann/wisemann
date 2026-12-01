@@ -521,3 +521,29 @@ set-login = Open at login
 set-login-d = Keeps folders watched in the background.
 set-tray = Show in menu bar
 set-tray-d = Ask from anywhere with ⌥ Space.
+
+action-data_wipe-desc = Delete every collection's index, every saved question and answer, and the search vectors. Your documents and downloaded models stay. Only the app can do this.
+set-wipe = Delete all indexes and history
+set-wipe-d = Your documents and downloaded models stay.
+set-wipe-btn = Delete everything
+set-wipe-title = Delete all indexes and history?
+set-wipe-body = Every collection's index and every saved question and answer are removed. Your documents and downloaded models stay. This can't be undone.
+
+## Keyboard shortcuts (FR-SET-05)
+set-sn-shortcuts = Keyboard shortcuts
+sc-action = Action
+sc-keys = Shortcut
+sc-new = Ask a new question
+sc-search = Search history
+sc-switch = Switch collection
+sc-next-cite = Next citation
+sc-open-cite = Open cited passage
+sc-sidebar = Toggle sidebar
+sc-anywhere = Ask from anywhere
+sc-settings = Settings
+
+## Open at this passage (FR-ASK-06)
+ask-open-at = Open at this passage
+
+## Export an answer (FR-ASK-11)
+ask-saved = Saved

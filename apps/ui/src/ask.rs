@@ -94,6 +94,13 @@ pub fn tr(t: &Strings, key: &str, args: &[(&str, &str)]) -> String {
     t.get_args(key, Some(&a))
 }
 
+/// Open an indexed file in its default app.
+fn open_source(path: String) {
+    spawn_local(async move {
+        let _ = core::command("open_path", json!({ "path": path })).await;
+    });
+}
+
 #[component]
 fn Sources(
     cards: Vec<SourceCard>,
@@ -111,6 +118,7 @@ fn Sources(
                     (None, Some(s)) => s,
                     _ => String::new(),
                 };
+                let (path, changed) = (c.path.clone(), c.file_changed);
                 view! {
                     <li id=format!("source-{n}") class="wm-source"
                         aria-selected=move || (selected.get() == Some(n)).to_string()
@@ -128,6 +136,16 @@ fn Sources(
                         } else {
                             view! { <p class="wm-source__excerpt">{before}<mark>{cited}</mark>{after}</p> }.into_any()
                         }}
+                        // On the selected card: open the file in its default app (FR-ASK-06).
+                        {move || (selected.get() == Some(n) && !changed && !path.is_empty()).then(|| {
+                            let path = path.clone();
+                            view! {
+                                <a href="#" class="wm-text-small" style="font-weight: 500"
+                                    on:click=move |ev| { ev.prevent_default(); ev.stop_propagation(); open_source(path.clone()); }>
+                                    {t.with(|t| t.get("ask-open-at"))}
+                                </a>
+                            }
+                        })}
                     </li>
                 }
             }).collect_view()}
@@ -143,8 +161,29 @@ fn AnswerView(
     set_selected: WriteSignal<Option<u32>>,
     t: Memo<Strings>,
     on_compare: Callback<(String, String)>,
+    question: String,
 ) -> impl IntoView {
     let stopped = answer.status == "stopped";
+    let md = crate::answer::answer_markdown(&question, &answer.text, &answer.citations);
+    let file_name = {
+        let slug: String = question
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect::<String>()
+            .split('-')
+            .filter(|w| !w.is_empty())
+            .take(6)
+            .collect::<Vec<_>>()
+            .join("-");
+        format!("{}.md", if slug.is_empty() { "answer" } else { &slug })
+    };
+    let (copied, saved) = (RwSignal::new(false), RwSignal::new(false));
     let ids = (answer.thread_id.clone(), answer.message_id.clone());
     // Comparing needs two or more cited passages.
     let can_compare = answer.citations.len() >= 2;
@@ -188,6 +227,34 @@ fn AnswerView(
                     a.set("count", searched as i64);
                     t.get_args("ask-searched", Some(&a))
                 })}
+                <button type="button" class="wm-btn wm-btn--sm wm-btn--ghost" style="margin-left: var(--wm-space-3)" on:click={
+                    let md = md.clone();
+                    move |_| {
+                        let md = md.clone();
+                        spawn_local(async move {
+                            if let Some(w) = web_sys::window() {
+                                if wasm_bindgen_futures::JsFuture::from(w.navigator().clipboard().write_text(&md)).await.is_ok() {
+                                    copied.set(true);
+                                }
+                            }
+                        });
+                    }}>
+                    <span class="wm-icon" aria-hidden="true" inner_html=move || icon_svg(if copied.get() { Icon::Check } else { Icon::Copy }, 16)></span>
+                    {move || t.with(|t| t.get(if copied.get() { "ask-copied" } else { "ask-copy" }))}
+                </button>
+                <button type="button" class="wm-btn wm-btn--sm wm-btn--ghost" on:click={
+                    let (md, name) = (md.clone(), file_name.clone());
+                    move |_| {
+                        let (md, name) = (md.clone(), name.clone());
+                        spawn_local(async move {
+                            if core::save_text(&name, &md).await {
+                                saved.set(true);
+                            }
+                        });
+                    }}>
+                    <span class="wm-icon" aria-hidden="true" inner_html=move || icon_svg(if saved.get() { Icon::Check } else { Icon::Download }, 16)></span>
+                    {move || t.with(|t| t.get(if saved.get() { "ask-saved" } else { "ask-export" }))}
+                </button>
                 {can_compare.then(|| {
                     let ids = ids.clone();
                     view! {
@@ -414,6 +481,36 @@ pub fn AskScreen(
 
     let glance_stats = StoredValue::new(collection.stats.clone());
 
+    // Cmd+] moves to the next citation; Cmd+Return opens the selected one (FR-SET-05).
+    window_event_listener(leptos::ev::keydown, move |ev| {
+        if !ev.meta_key() || ev.alt_key() || ev.ctrl_key() {
+            return;
+        }
+        let Some(cards) = latest_sources() else {
+            return;
+        };
+        match ev.key().as_str() {
+            "]" => {
+                ev.prevent_default();
+                let at = cards
+                    .iter()
+                    .position(|c| Some(c.n) == selected.get_untracked());
+                let next = cards[at.map_or(0, |i| (i + 1) % cards.len())].n;
+                set_selected.set(Some(next));
+                core::scroll_into_view(&format!("source-{next}"));
+            }
+            "Enter" => {
+                if let Some(c) = cards.iter().find(|c| Some(c.n) == selected.get_untracked()) {
+                    if !c.file_changed && !c.path.is_empty() {
+                        ev.prevent_default();
+                        open_source(c.path.clone());
+                    }
+                }
+            }
+            _ => {}
+        }
+    });
+
     view! {
         <div style="display: flex; flex: 1; min-height: 0">
             <section style="flex: 1; min-width: 0; display: flex; flex-direction: column">
@@ -459,7 +556,7 @@ pub fn AskScreen(
                                                 </article>
                                             }.into_any(),
                                             Outcome::Answer(a) => view! {
-                                                <AnswerView answer=a collection=name searched=searched set_selected=set_selected t=t on_compare=on_compare />
+                                                <AnswerView answer=a collection=name searched=searched set_selected=set_selected t=t on_compare=on_compare question=turn.question.clone() />
                                             }.into_any(),
                                             Outcome::Failed(e) => {
                                                 let (title, body) = match e.code {

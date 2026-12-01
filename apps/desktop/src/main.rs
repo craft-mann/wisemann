@@ -116,6 +116,48 @@ fn apply_system_settings(app: tauri::AppHandle, daemon: State<'_, Arc<Daemon>>) 
     system::apply(&app, &wm_core::Backend::settings_now(&**daemon));
 }
 
+/// Open an indexed file in its default app ("Open at this passage"). Only files WiseMann has indexed can be
+/// opened this way, whatever the window asks for. macOS offers no way to open Preview at a page without the
+/// Accessibility permission, so the page stays on the source card.
+#[tauri::command]
+async fn open_path(daemon: State<'_, Arc<Daemon>>, path: String) -> Result<(), AppError> {
+    if !daemon.store().file_known(&path).await? {
+        return Err(AppError::new(wm_types::ErrorCode::NotFound, "file"));
+    }
+    std::process::Command::new("open")
+        .arg("--")
+        .arg(&path)
+        .spawn()
+        .map_err(|e| AppError::new(wm_types::ErrorCode::Internal, e.to_string()))?;
+    Ok(())
+}
+
+/// Ask where to save and write a text file (the Markdown export). Returns the chosen path, or nothing when
+/// the user cancels.
+#[tauri::command]
+async fn save_text_file(
+    app: tauri::AppHandle,
+    name: String,
+    content: String,
+) -> Result<Option<String>, AppError> {
+    use tauri_plugin_dialog::DialogExt;
+    let chosen = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Markdown", &["md"])
+            .set_file_name(name)
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| AppError::new(wm_types::ErrorCode::Internal, e.to_string()))?;
+    let Some(path) = chosen.and_then(|p| p.into_path().ok()) else {
+        return Ok(None);
+    };
+    std::fs::write(&path, content)
+        .map_err(|e| AppError::new(wm_types::ErrorCode::Internal, e.to_string()))?;
+    Ok(Some(path.to_string_lossy().into_owned()))
+}
+
 /// The system file picker (a UI-only helper: it returns paths, the actual work is `source_add`).
 /// `folder` picks one folder; otherwise one or more files. Empty when the user cancels.
 #[tauri::command]
@@ -174,6 +216,8 @@ fn main() {
             ask_stream,
             ask_cancel,
             hide_quick,
+            save_text_file,
+            open_path,
             open_main,
             apply_system_settings
         ])

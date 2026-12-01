@@ -202,6 +202,12 @@ impl Store {
         .await
     }
 
+    /// Every saved question and answer (messages and citations go with them).
+    pub async fn delete_all_threads(&self) -> AppResult<()> {
+        self.run(|c| c.execute("DELETE FROM thread", [])).await?;
+        Ok(())
+    }
+
     pub async fn delete_thread(&self, id: &str) -> AppResult<()> {
         let id = s(id);
         let n = self

@@ -60,6 +60,34 @@ pub fn excerpt(text: &str, start: u32, end: u32) -> (String, String, String) {
     (take(0, s), take(s, e), take(e, chars.len()))
 }
 
+/// An answer as Markdown with footnote citations (FR-ASK-11): the question as a heading, the text with `[^n]`
+/// markers, and one footnote per source giving its file name, full path and location.
+pub fn answer_markdown(question: &str, text: &str, sources: &[wm_types::SourceCard]) -> String {
+    let mut body = String::new();
+    for seg in segments(text) {
+        match seg {
+            Seg::Text(t) => body.push_str(&t),
+            Seg::Cite(n) => body.push_str(&format!("[^{n}]")),
+        }
+    }
+    let mut out = format!("# {}\n\n{}\n", question.trim(), body.trim());
+    if !sources.is_empty() {
+        out.push('\n');
+        for c in sources {
+            let loc = match (c.page, c.section.as_deref()) {
+                (Some(p), _) => format!(", page {p}"),
+                (None, Some(s)) => format!(", {s}"),
+                _ => String::new(),
+            };
+            out.push_str(&format!(
+                "[^{}]: {} (`{}`){}\n",
+                c.n, c.file_name, c.path, loc
+            ));
+        }
+    }
+    out
+}
+
 /// The part of the model's draft that is worth showing while it streams: `<think>...</think>` blocks removed
 /// (the model may emit an empty one, or reason inside one), an unfinished block hides everything after it,
 /// and a tag still being written ("<thi") never flashes on screen.
@@ -144,5 +172,46 @@ mod tests {
             visible_draft("Salary < 5000 and x<y"),
             "Salary < 5000 and x<y"
         );
+    }
+
+    #[test]
+    fn the_markdown_export_has_footnotes_with_paths_and_locations() {
+        let card =
+            |n: u32, name: &str, page: Option<u32>, section: Option<&str>| wm_types::SourceCard {
+                n,
+                passage_id: format!("p{n}"),
+                path: format!("/docs/{name}"),
+                file_name: name.into(),
+                page,
+                section: section.map(Into::into),
+                text: String::new(),
+                span_start: 0,
+                span_end: 0,
+                verified: true,
+                file_changed: false,
+            };
+        let md = answer_markdown(
+            "How many days of leave?",
+            "Employees get 25 days [1]. Unused days carry over [2][3].",
+            &[
+                card(1, "handbook.pdf", Some(12), None),
+                card(2, "policy.docx", None, Some("Leave")),
+                card(3, "notes.md", None, None),
+            ],
+        );
+        assert!(
+            md.starts_with("# How many days of leave?\n\nEmployees get 25 days[^1]."),
+            "{md}"
+        );
+        assert!(md.contains("[^2][^3]"), "{md}");
+        assert!(
+            md.contains("[^1]: handbook.pdf (`/docs/handbook.pdf`), page 12"),
+            "{md}"
+        );
+        assert!(
+            md.contains("[^2]: policy.docx (`/docs/policy.docx`), Leave"),
+            "{md}"
+        );
+        assert!(md.contains("[^3]: notes.md (`/docs/notes.md`)\n"), "{md}");
     }
 }

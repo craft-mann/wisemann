@@ -17,6 +17,7 @@ use crate::{Segmented, Store};
 pub enum Tab {
     General,
     Privacy,
+    Shortcuts,
     Agents,
     About,
 }
@@ -234,7 +235,8 @@ fn Agents(store: Store, t: Memo<Strings>) -> impl IntoView {
 }
 
 #[component]
-pub fn SettingsScreen(store: Store, t: Memo<Strings>) -> impl IntoView {
+pub fn SettingsScreen(store: Store, t: Memo<Strings>, on_wiped: Callback<()>) -> impl IntoView {
+    let confirm_wipe = RwSignal::new(false);
     let tab = RwSignal::new(Tab::General);
     let status = RwSignal::new(None::<AgentStatus>);
     if core::available() {
@@ -265,6 +267,7 @@ pub fn SettingsScreen(store: Store, t: Memo<Strings>) -> impl IntoView {
             <nav aria-label=move || t.with(|t| t.get("set-title")) style="flex: 1 1 12rem; max-width: 14rem; display: flex; flex-direction: column; gap: 2px">
                 {nav(Tab::General, Icon::Settings, "set-sn-general")}
                 {nav(Tab::Privacy, Icon::Lock, "set-sn-privacy")}
+                {nav(Tab::Shortcuts, Icon::Keyboard, "set-sn-shortcuts")}
                 {nav(Tab::Agents, Icon::Plug, "set-sn-agents")}
                 {nav(Tab::About, Icon::Info, "set-sn-about")}
             </nav>
@@ -316,6 +319,31 @@ pub fn SettingsScreen(store: Store, t: Memo<Strings>) -> impl IntoView {
                                 </button>
                             </Setting>
                         </div>
+                        <div class="wm-card" style="display: flex; flex-wrap: wrap; gap: var(--wm-space-3); align-items: center; justify-content: space-between">
+                            <div>
+                                <div style="font-weight: 500">{move || t.with(|t| t.get("set-wipe"))}</div>
+                                <div class="wm-text-small" style="color: var(--wm-text-muted)">{move || t.with(|t| t.get("set-wipe-d"))}</div>
+                            </div>
+                            <button type="button" class="wm-btn wm-btn--danger" on:click=move |_| confirm_wipe.set(true)>
+                                <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Trash, 18)></span>
+                                {move || t.with(|t| t.get("set-wipe-btn"))}
+                            </button>
+                        </div>
+                    }.into_any(),
+                    Tab::Shortcuts => view! {
+                        <div class="wm-card" style="padding: 0; overflow: hidden"><table class="wm-table">
+                            <thead><tr><th>{move || t.with(|t| t.get("sc-action"))}</th><th style="text-align: right">{move || t.with(|t| t.get("sc-keys"))}</th></tr></thead>
+                            <tbody>{[
+                                ("sc-new", &["⌘", "N"][..]), ("sc-search", &["⌘", "F"][..]), ("sc-switch", &["⌘", "1–9"][..]),
+                                ("sc-next-cite", &["⌘", "]"][..]), ("sc-open-cite", &["⌘", "↵"][..]), ("sc-sidebar", &["⌘", "\\"][..]),
+                                ("sc-anywhere", &["⌥", "Space"][..]), ("sc-settings", &["⌘", ","][..]),
+                            ].into_iter().map(|(label, keys)| view! {
+                                <tr>
+                                    <td>{move || t.with(|t| t.get(label))}</td>
+                                    <td style="text-align: right">{keys.iter().map(|k| view! { <span class="wm-kbd">{*k}</span>" " }).collect_view()}</td>
+                                </tr>
+                            }).collect_view()}</tbody>
+                        </table></div>
                     }.into_any(),
                     Tab::Agents => view! { <Agents store=store t=t /> }.into_any(),
                     Tab::About => view! {
@@ -333,5 +361,27 @@ pub fn SettingsScreen(store: Store, t: Memo<Strings>) -> impl IntoView {
                 }}
             </div>
         </div>
+        <Show when=move || confirm_wipe.get()>
+            <div class="wm-scrim" style="z-index: 50">
+                <div class="wm-dialog" role="dialog" aria-modal="true" aria-labelledby="wipe-title">
+                    <h2 id="wipe-title" class="wm-dialog__title">{move || t.with(|t| t.get("set-wipe-title"))}</h2>
+                    <p style="margin: 0; color: var(--wm-text-secondary)">{move || t.with(|t| t.get("set-wipe-body"))}</p>
+                    <div class="wm-dialog__actions">
+                        <button type="button" class="wm-btn" on:click=move |_| confirm_wipe.set(false)>{move || t.with(|t| t.get("action-cancel"))}</button>
+                        <button type="button" class="wm-btn wm-btn--danger" on:click=move |_| {
+                            confirm_wipe.set(false);
+                            spawn_local(async move {
+                                if core::action("data_wipe", Value::Null).await.is_ok() {
+                                    on_wiped.run(());
+                                }
+                            });
+                        }>
+                            <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Trash, 18)></span>
+                            {move || t.with(|t| t.get("set-wipe-btn"))}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </Show>
     }
 }

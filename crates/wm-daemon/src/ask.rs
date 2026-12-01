@@ -13,13 +13,19 @@ use crate::engines::{Engines, SupportScorer, EMBED_MODEL};
 
 /// Candidates taken from the fused search before the reranker picks the best few.
 const CANDIDATES: usize = 40;
-/// A passage must score at least this against the question to be shown to the model (spec 02).
-const RERANK_KEEP: f32 = 0.15;
+/// A passage must score at least this against the question to be shown to the model (spec 02). This is a
+/// cheap pre-check, not the safety net: the verifier below still removes anything unsupported. Calibrated on
+/// SQuAD 2.0 with `wm-eval --rerank` (Qwen3 8B): the lowest top score of an answerable question was 0.083
+/// (CV questions like "who knows Python and machine learning" score under 0.1), absent-topic questions
+/// scored a median of 0.002 and were still answered "not found" 30 of 30 with the filter off. The old
+/// value of 0.15 threw away good matches, so whole collections of CVs answered "not found".
+const RERANK_KEEP: f32 = 0.02;
 /// A sentence must score at least this against the passage it cites when the reranker verifies it.
 pub const RERANK_SUPPORT: f32 = 0.30;
 
-/// Passages shown to the model.
+/// Passages shown to the model; more for a question that asks for a list of matches ("which candidates...").
 const TOP: usize = 8;
+const TOP_LIST: usize = 12;
 /// A sentence needs at least this support from a passage it cites (tuned on the fixture questions;
 /// `docs/development/m4-notes.md`).
 pub const SUPPORT_THRESHOLD: f32 = 0.5;
@@ -157,7 +163,8 @@ pub async fn ask(
         None => None,
     };
     let reranker = engines.reranker().await;
-    let take = if reranker.is_some() { CANDIDATES } else { TOP };
+    let top = if wm_answer::wants_list(question) { TOP_LIST } else { TOP };
+    let take = if reranker.is_some() { CANDIDATES } else { top };
     let hits = wm_retrieve::search(
         store,
         engines.index(),
@@ -181,7 +188,7 @@ pub async fn ask(
         passages = ranked
             .into_iter()
             .filter(|(sc, _)| *sc >= RERANK_KEEP)
-            .take(TOP)
+            .take(top)
             .map(|(_, p)| p)
             .collect();
     }

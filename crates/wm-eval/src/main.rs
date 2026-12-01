@@ -164,10 +164,16 @@ async fn main() {
     )
     .await
     .expect("daemon");
-    for (id, role) in [
+    // `--rerank` really installs the reranker (it used to only be echoed into the results file), so the
+    // measured pipeline is the one the app runs.
+    let mut models = vec![
         ("bge-m3-q8_0", ModelRole::Embed),
         (a.answer_model.as_str(), ModelRole::Answer),
-    ] {
+    ];
+    if a.rerank {
+        models.push(("bge-reranker-v2-m3-q8_0", ModelRole::Rerank));
+    }
+    for (id, role) in models {
         let src = a.models.join(format!("{id}.gguf"));
         assert!(
             src.exists(),

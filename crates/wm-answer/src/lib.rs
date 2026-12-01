@@ -22,6 +22,28 @@ pub fn question_language(q: &str) -> &'static str {
     }
 }
 
+/// Whether a question asks for several matches ("which candidates...", "who...", "list every..."), so the
+/// answer should be one match per line with its supporting detail. Other questions get the plain prompt: the
+/// extra instruction changes how the model phrases single facts (it spelled out "25" as words).
+pub fn wants_list(question: &str) -> bool {
+    let lower = question.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let en = ["which", "who", "list", "every", "everyone"];
+    let vi_phrases = [
+        "liệt kê",
+        "danh sách",
+        "những ai",
+        "người nào",
+        "ứng viên nào",
+    ];
+    words.iter().any(|w| en.contains(w))
+        || (question_language(question) == "Vietnamese"
+            && (words.first() == Some(&"ai") || vi_phrases.iter().any(|p| lower.contains(p))))
+}
+
 /// How a passage is named in the prompt and on its card: file name plus page or section.
 pub fn label(p: &PassageRef) -> String {
     let name = std::path::Path::new(&p.path)
@@ -48,6 +70,11 @@ add the number of the passage that supports it, like [2]. If the passages don't 
 question, reply exactly {NOT_FOUND}. Answer in {}. Be concise. /no_think\n\n",
         question_language(question)
     );
+    if wants_list(question) {
+        system.push_str(
+            "Give each match its own line, with the detail from the passage that supports it.\n\n",
+        );
+    }
     for (i, p) in passages.iter().enumerate() {
         system.push_str(&format!("[{}] {}\n{}\n\n", i + 1, label(p), p.text));
     }
@@ -232,6 +259,18 @@ fn words(s: &str) -> Vec<String> {
         .collect()
 }
 
+/// A short sentence (up to six content words) whose words all appear in the passage text: it is a quotation of
+/// the passage, not a claim that needs interpreting. This is what a list item looks like ("Ted Pham",
+/// "Python, SQL"), where a relevance model has nothing to judge but a bare name.
+pub fn is_quotation(sentence: &str, passage: &str) -> bool {
+    let s = words(&without_markers(sentence));
+    if s.is_empty() || s.len() > 6 {
+        return false;
+    }
+    let p = words(passage);
+    s.iter().all(|w| p.contains(w))
+}
+
 impl Scorer for Lexical {
     fn support(&self, sentence: &str, passage: &str) -> f32 {
         let s = words(&without_markers(sentence));
@@ -314,6 +353,8 @@ pub fn verify(
     if reply.trim().is_empty() || reply.trim().trim_matches(['.', '"', '`', ' ']) == NOT_FOUND {
         return not_found(0);
     }
+    // A reply written as lines (a list of matches) stays one item per line; prose is joined with spaces.
+    let multiline = reply.trim().contains('\n');
     let sentences = split_sentences(&reply, passages.len());
     let (mut kept, mut citations, mut removed) = (vec![], vec![], 0usize);
     for s in sentences {
@@ -322,10 +363,26 @@ pub fn verify(
             continue;
         }
         let plain = without_markers(&s.text);
+        // Judge the sentence against the passage text first, as before. Only when that fails, try it against
+        // what the model was actually shown: the file name as well as the text. A CV's passages don't repeat
+        // the candidate's name, but the label ("Ted Pham - Senior Developer.docx") does, and the model rightly
+        // answers with it. The second look can only rescue a sentence, never reject one.
         let best = s
             .cites
             .iter()
-            .map(|&n| (n, scorer.support(&plain, &passages[n - 1].text)))
+            .map(|&n| {
+                let p = &passages[n - 1];
+                let shown = format!("{}\n{}", label(p), p.text);
+                let mut score = scorer.support(&plain, &p.text);
+                if score < threshold {
+                    score = if is_quotation(&plain, &shown) {
+                        1.0
+                    } else {
+                        score.max(scorer.support(&plain, &shown))
+                    };
+                }
+                (n, score)
+            })
             .max_by(|a, b| a.1.total_cmp(&b.1));
         let supported = best.is_some_and(|(_, sc)| sc >= threshold);
         if supported {
@@ -356,7 +413,7 @@ pub fn verify(
     }
     Verified {
         status: Status::Complete,
-        text: kept.join(" "),
+        text: kept.join(if multiline { "\n" } else { " " }),
         citations,
         removed_sentences: removed,
     }
@@ -418,6 +475,87 @@ mod tests {
             ["system", "user", "assistant", "user", "assistant", "user"]
         );
         assert_eq!(m[1].1, "q1", "only the last two turns");
+    }
+
+    #[test]
+    fn a_name_listed_in_the_file_label_is_supported_by_that_passage() {
+        // A CV passage never repeats the candidate's name; the file name carries it.
+        let passage = PassageRef {
+            id: "p1".into(),
+            file_id: "f".into(),
+            path: "/cvs/Ted Pham - Senior Developer.docx".into(),
+            file_sha256: "x".into(),
+            page: None,
+            section: None,
+            char_start: 0,
+            char_end: 53,
+            text: "10+ years of experience with .NET Core, C# and Azure.".into(),
+        };
+        let v = verify(
+            "Ted Pham [1]",
+            std::slice::from_ref(&passage),
+            &Lexical,
+            0.5,
+            true,
+        );
+        assert_eq!(v.status, Status::Complete, "{v:?}");
+        // ...but a name that is nowhere in the label or text is still not supported.
+        let v = verify("Someone Else [1]", &[passage], &Lexical, 0.5, true);
+        assert_eq!(v.status, Status::NotFound);
+    }
+
+    #[test]
+    fn only_list_questions_get_the_one_match_per_line_instruction() {
+        for q in [
+            "Which candidates have experience with .NET Core?",
+            "Who knows Python and machine learning?",
+            "List every contract that renews in 2027",
+            "Ai có kinh nghiệm về React?",
+            "Liệt kê các ứng viên biết AWS",
+        ] {
+            assert!(wants_list(q), "{q}");
+        }
+        for q in [
+            "How many days of annual leave do employees get?",
+            "What is the notice period for the Globex NDA?",
+            "Bao nhiêu ngày nghỉ phép hàng năm?",
+            "Is the AI engineer role remote?",
+        ] {
+            assert!(!wants_list(q), "{q}");
+        }
+        let msgs = build_messages("Which candidates know AWS?", &[], &[]);
+        assert!(msgs[0].1.contains("its own line"));
+        let msgs = build_messages("How many days of leave?", &[], &[]);
+        assert!(!msgs[0].1.contains("its own line"));
+    }
+
+    #[test]
+    fn a_list_reply_keeps_one_item_per_line() {
+        let cv = |n: &str, text: &str| PassageRef {
+            id: n.into(),
+            file_id: n.into(),
+            path: format!("/cvs/{n} - Developer.docx"),
+            file_sha256: "x".into(),
+            page: None,
+            section: None,
+            char_start: 0,
+            char_end: text.len(),
+            text: text.into(),
+        };
+        let passages = [
+            cv(
+                "Ted Pham",
+                "Seven years of experience with .NET Core and Azure.",
+            ),
+            cv("Vu Pham", "Four years of experience with .NET and SQL."),
+        ];
+        let reply = "Ted Pham: seven years of experience with .NET Core [1]\nVu Pham: four years of experience with .NET [2]";
+        let v = verify(reply, &passages, &Lexical, 0.5, true);
+        assert_eq!(v.status, Status::Complete, "{v:?}");
+        assert_eq!(v.text.lines().count(), 2, "{:?}", v.text);
+        // Prose stays on one line.
+        let prose = verify("Ted Pham has seven years of experience with .NET Core [1]. Vu Pham has four years [2].", &passages, &Lexical, 0.5, true);
+        assert_eq!(prose.text.lines().count(), 1, "{:?}", prose.text);
     }
 
     #[test]

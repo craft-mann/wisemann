@@ -43,3 +43,6 @@ html, body { overflow: hidden; }
 
 /* Search fields: room for the icon so it never touches the text. */
 .wm-search .wm-input { padding-left: 2.5rem; }
+
+/* A list answer keeps one match per line. */
+.wm-answer__body p { white-space: pre-line; }

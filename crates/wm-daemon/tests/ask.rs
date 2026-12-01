@@ -318,7 +318,11 @@ async fn the_draft_streams_and_stop_keeps_only_checked_text() {
         .await
         .unwrap();
     assert_eq!(full.status, "complete");
-    assert!(draft.lock().unwrap().contains("25"), "the draft streamed");
+    assert!(
+        draft.lock().unwrap().contains("25"),
+        "the draft streamed: {:?}",
+        draft.lock().unwrap()
+    );
     assert_eq!(*phases.lock().unwrap(), vec!["verifying"]);
 
     // Stop after a few pieces: generation ends at the next piece, well inside 300 ms.
@@ -361,4 +365,76 @@ async fn the_draft_streams_and_stop_keeps_only_checked_text() {
         stopped.citations.is_empty(),
         "whatever is left after Stop is cited; otherwise nothing is shown"
     );
+}
+
+/// CVs: the candidate's name is only in the file name, and "who has skill X" is a question about many
+/// documents. This used to answer "not found" for everything: the reranker filter threw the matches away
+/// and the verifier checked a bare name against text that never contained it.
+#[tokio::test]
+async fn cv_collections_answer_who_has_a_skill_and_name_the_candidate() {
+    let Some((_data, d, _c, _docs)) = setup_with_docs().await else {
+        return;
+    };
+    let cvs = tempfile::tempdir().unwrap();
+    for (name, text) in [
+        ("Ted Pham - Senior Developer.txt", "Senior developer with 7+ years of experience in .NET Core, C# and REST APIs. Built microservices on Azure. BSc in Software Engineering, University of Science."),
+        ("Vu Pham - Azure Developer.txt", "Developer with 4 years of experience in .NET, Azure, SQL Server and Docker. Led a migration of a payment service to Azure."),
+        ("Eric Truong - Senior AI Engineer.txt", "AI engineer. Strong Python developer with FastAPI, PyTorch and machine learning pipelines, from data processing to model serving."),
+        ("Dat Tran - Data Engineer.txt", "Data engineer working with Python, Spark, SQL, Airflow and AWS for large batch pipelines."),
+        ("Hanh Le - Accountant.txt", "Accountant with experience in tax, bookkeeping and IFRS reporting for retail companies."),
+    ] {
+        std::fs::write(cvs.path().join(name), text).unwrap();
+    }
+    d.collection_create("Candidates").await.unwrap();
+    d.source_add("candidates", cvs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    for _ in 0..1200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if d.is_idle() {
+            break;
+        }
+    }
+
+    let net = d
+        .ask(
+            "candidates",
+            "Which candidates have experience with .NET Core?",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(net.status, "complete", "{net:?}");
+    assert!(
+        net.text.contains("Ted Pham"),
+        "named from the file name: {}",
+        net.text
+    );
+    assert!(!net.citations.is_empty());
+
+    let ml = d
+        .ask(
+            "candidates",
+            "Who knows Python and machine learning?",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(ml.status, "complete", "{ml:?}");
+    assert!(ml.text.contains("Eric"), "{}", ml.text);
+
+    // Still silent when nobody has the skill.
+    let none = d
+        .ask(
+            "candidates",
+            "Who has experience in underwater basket weaving?",
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(none.status, "not_found", "{none:?}");
+    assert!(none.text.is_empty() && none.citations.is_empty());
 }

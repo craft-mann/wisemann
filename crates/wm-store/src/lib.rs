@@ -61,37 +61,9 @@ const MIGRATIONS: &[(&str, &str)] = &[
 ];
 
 fn migrate(conn: &mut Connection) -> Result<(), AppError> {
-    let mut current: i64 = conn
+    let current: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(internal)?;
-    // Databases made by development builds before the move from sqlx to rusqlite keep their applied
-    // migrations in `_sqlx_migrations` (same files, same numbers). Adopt that state instead of
-    // replaying from 0001, then drop the old bookkeeping table.
-    if current == 0 {
-        let has_sqlx: bool = conn
-            .query_row(
-                "SELECT count(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
-                [],
-                |r| r.get(0),
-            )
-            .map_err(internal)?;
-        if has_sqlx {
-            let applied: i64 = conn
-                .query_row(
-                    "SELECT coalesce(max(version), 0) FROM _sqlx_migrations WHERE success = 1",
-                    [],
-                    |r| r.get(0),
-                )
-                .map_err(internal)?;
-            let tx = conn.transaction().map_err(internal)?;
-            tx.execute_batch(&format!(
-                "PRAGMA user_version = {applied}; DROP TABLE _sqlx_migrations;"
-            ))
-            .map_err(internal)?;
-            tx.commit().map_err(internal)?;
-            current = applied;
-        }
-    }
     for (i, (name, sql)) in MIGRATIONS.iter().enumerate() {
         let version = i as i64 + 1;
         if version <= current {
@@ -216,42 +188,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("wisemann.db")).await.unwrap();
         (dir, store)
-    }
-
-    /// A database left by a build that still used sqlx (migrations 1 and 2 applied, `user_version` 0)
-    /// opens, gets the later migrations and keeps its data.
-    #[tokio::test]
-    async fn a_database_from_the_sqlx_era_is_adopted() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("wisemann.db");
-        {
-            let conn = Connection::open(&path).unwrap();
-            conn.execute_batch(MIGRATIONS[0].1).unwrap();
-            conn.execute_batch(MIGRATIONS[1].1).unwrap();
-            conn.execute_batch(
-                "CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT, success BOOLEAN);
-                 INSERT INTO _sqlx_migrations VALUES (1, 'init', 1), (2, 'agents', 1);
-                 INSERT INTO collection (id, name, created_at, updated_at, embed_model_id) VALUES ('c1', 'Old', 0, 0, 'm');",
-            )
-            .unwrap();
-        }
-        let store = Store::open(&path).await.unwrap();
-        let (version, sqlx_left, kept): (i64, i64, i64) = store
-            .run(|c| {
-                Ok((
-                    c.query_row("PRAGMA user_version", [], |r| r.get(0))?,
-                    c.query_row(
-                        "SELECT count(*) FROM sqlite_master WHERE name = '_sqlx_migrations'",
-                        [],
-                        |r| r.get(0),
-                    )?,
-                    c.query_row("SELECT count(*) FROM collection WHERE id = 'c1'", [], |r| r.get(0))?,
-                ))
-            })
-            .await
-            .unwrap();
-        assert_eq!(version, MIGRATIONS.len() as i64);
-        assert_eq!((sqlx_left, kept), (0, 1));
     }
 
     #[tokio::test]

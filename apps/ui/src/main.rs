@@ -4,6 +4,7 @@
 mod answer;
 mod ask;
 mod collection;
+mod confirm;
 mod core;
 mod history;
 mod models;
@@ -186,7 +187,10 @@ fn App() -> impl IntoView {
         if query("tick").is_some() {
             // Dev aid: touch the collections list every second, like the real refresh poll does, to prove
             // that open menus and typed text survive it.
-            set_interval(move || collections.update(|_| ()), std::time::Duration::from_secs(1));
+            set_interval(
+                move || collections.update(|_| ()),
+                std::time::Duration::from_secs(1),
+            );
         }
         let list = demo_collections();
         current.set(list.first().map(|c| c.id.clone()));
@@ -196,7 +200,8 @@ fn App() -> impl IntoView {
     // Footer facts: the answer model that would be used now (8B if installed, else 4B, else any) and the
     // number of indexed files across collections.
     let active_model = RwSignal::new(None::<String>);
-    let indexed_files = Memo::new(move |_| collections.with(|c| c.iter().map(|c| c.stats.files).sum::<u32>()));
+    let indexed_files =
+        Memo::new(move |_| collections.with(|c| c.iter().map(|c| c.stats.files).sum::<u32>()));
     let refresh_model = move || {
         spawn_local(async move {
             let (Ok(inst), Ok(cat)) = (
@@ -205,9 +210,13 @@ fn App() -> impl IntoView {
             ) else {
                 return;
             };
-            let inst: Vec<wm_types::InstalledModel> = serde_json::from_value(inst).unwrap_or_default();
+            let inst: Vec<wm_types::InstalledModel> =
+                serde_json::from_value(inst).unwrap_or_default();
             let cat: Vec<wm_types::CatalogModel> = serde_json::from_value(cat).unwrap_or_default();
-            let ready = |id: &str| inst.iter().any(|m| m.id == id && (m.status == "ready" || m.status == "loaded"));
+            let ready = |id: &str| {
+                inst.iter()
+                    .any(|m| m.id == id && (m.status == "ready" || m.status == "loaded"))
+            };
             let pick = ["qwen3-8b-q4_k_m", "qwen3-4b-q4_k_m"]
                 .iter()
                 .find(|id| ready(id))
@@ -217,7 +226,8 @@ fn App() -> impl IntoView {
                         .find(|m| m.role == wm_types::ModelRole::Answer && ready(&m.id))
                         .map(|m| m.id.clone())
                 });
-            active_model.set(pick.and_then(|id| cat.iter().find(|m| m.id == id).map(|m| m.name.clone())));
+            active_model
+                .set(pick.and_then(|id| cat.iter().find(|m| m.id == id).map(|m| m.name.clone())));
         });
     };
     if core::available() {
@@ -235,10 +245,16 @@ fn App() -> impl IntoView {
     // would close menus, drop typed text and lose the conversation.
     let selected = Memo::new(move |_| {
         let cur = current.get();
-        collections.with(|l| l.iter().find(|c| Some(&c.id) == cur.as_ref()).map(|c| c.id.clone()))
+        collections.with(|l| {
+            l.iter()
+                .find(|c| Some(&c.id) == cur.as_ref())
+                .map(|c| c.id.clone())
+        })
     });
     let selected_collection = move || {
-        selected.get().and_then(|id| collections.with_untracked(|l| l.iter().find(|c| c.id == id).cloned()))
+        selected
+            .get()
+            .and_then(|id| collections.with_untracked(|l| l.iter().find(|c| c.id == id).cloned()))
     };
     let creating = RwSignal::new(false);
     // A conversation chosen in History, opened by the Ask screen when it is built.
@@ -335,6 +351,7 @@ fn App() -> impl IntoView {
                     },
                 }}
             </main>
+            <confirm::ConfirmHost store=store t=t />
             <Show when=move || creating.get()>
                 <collection::NewCollection t=t collections=collections
                     on_close=Callback::new(move |_| creating.set(false))

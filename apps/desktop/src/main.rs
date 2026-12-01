@@ -33,7 +33,10 @@ async fn pick_paths(app: tauri::AppHandle, folder: bool) -> Result<Vec<String>, 
     let paths = tauri::async_runtime::spawn_blocking(move || {
         let dialog = app.dialog().file();
         if folder {
-            dialog.blocking_pick_folder().into_iter().collect::<Vec<_>>()
+            dialog
+                .blocking_pick_folder()
+                .into_iter()
+                .collect::<Vec<_>>()
         } else {
             dialog.blocking_pick_files().unwrap_or_default()
         }

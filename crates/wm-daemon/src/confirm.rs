@@ -22,7 +22,13 @@ impl Confirmations {
     }
 
     /// Queue a request and wait for the answer. `false` = denied or timed out.
-    pub async fn request(&self, client: &str, action: &str, params: &serde_json::Value) -> bool {
+    pub async fn request(
+        &self,
+        client: &str,
+        action: &str,
+        params: &serde_json::Value,
+        reads_content: bool,
+    ) -> bool {
         let id = wm_store::new_id();
         let (tx, rx) = oneshot::channel();
         let c = Confirmation {
@@ -31,6 +37,7 @@ impl Confirmations {
             action: action.to_owned(),
             params: params.clone(),
             requested_at: wm_store::now(),
+            reads_content,
         };
         self.pending
             .lock()

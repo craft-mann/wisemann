@@ -262,6 +262,10 @@ pub struct Confirmation {
     /// The call's arguments, so the dialog can show exactly what will run (never logged).
     pub params: serde_json::Value,
     pub requested_at: i64,
+    /// The action hands document text to the caller (the "Read content" tier): the dialog warns that
+    /// the text may leave this computer.
+    #[serde(default)]
+    pub reads_content: bool,
 }
 
 #[cfg(test)]

@@ -395,3 +395,13 @@ ag-th-action = Action
 ag-th-result = Result
 ag-act-note = Activity records what happened, never text from your documents. Kept for 30 days.
 ag-act-empty = Nothing yet.
+
+## Agent confirmation (FR-AGT-07)
+confirm-title = { $client } asks to use WiseMann
+confirm-what = If you allow it, WiseMann will:
+confirm-privacy-title = This text leaves WiseMann
+confirm-privacy = { $client } will get the passage text. If it uses an online AI service, the text may leave your computer.
+confirm-no = Don't allow
+confirm-always = Always allow
+confirm-once = Allow once
+confirm-foot = You can change this any time in Settings › Agents & CLI.

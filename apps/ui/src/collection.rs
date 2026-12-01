@@ -25,7 +25,11 @@ fn file_name(path: &str) -> &str {
 /// (problem key, fix key, badge class) for a file that could not be indexed.
 fn problem(f: &FileInfo) -> (&'static str, &'static str, &'static str) {
     match (f.status.as_str(), f.error_code.as_deref()) {
-        (_, Some("PDF_ENCRYPTED")) => ("col-p-encrypted", "col-f-encrypted", "wm-badge wm-badge--danger"),
+        (_, Some("PDF_ENCRYPTED")) => (
+            "col-p-encrypted",
+            "col-f-encrypted",
+            "wm-badge wm-badge--danger",
+        ),
         (_, Some("FILE_LOCKED")) => ("col-p-locked", "col-f-locked", "wm-badge wm-badge--warning"),
         ("unsupported", _) => ("col-p-unsupported", "col-f-unsupported", "wm-badge"),
         ("needs_ocr", _) => ("col-p-ocr", "col-f-ocr", "wm-badge wm-badge--warning"),
@@ -106,14 +110,21 @@ pub fn CollectionScreen(
         ]);
         files.set(vec![
             file(1, "s1", "Northwind_MSA.pdf", "ok", None),
-            file(2, "s1", "Initech_MSA_signed.pdf", "failed", Some("PDF_ENCRYPTED")),
+            file(
+                2,
+                "s1",
+                "Initech_MSA_signed.pdf",
+                "failed",
+                Some("PDF_ENCRYPTED"),
+            ),
             file(3, "s1", "Umbrella_SOW.docx", "failed", Some("FILE_LOCKED")),
             file(4, "s2", "Amendment_2025.pdf", "indexing", None),
             file(5, "s3", "Playbook_Liability_v3.docx", "needs_ocr", None),
         ]);
     }
     // Indexing progress and the file watcher change things behind our back: poll.
-    let handle = set_interval_with_handle(refresh.clone(), std::time::Duration::from_millis(1500)).ok();
+    let handle =
+        set_interval_with_handle(refresh.clone(), std::time::Duration::from_millis(1500)).ok();
     on_cleanup(move || {
         if let Some(h) = handle {
             h.clear();
@@ -128,9 +139,12 @@ pub fn CollectionScreen(
             let refresh = refresh.clone();
             spawn_local(async move {
                 for path in core::pick_paths(folder).await {
-                    if core::action("source_add", json!({ "collection": id, "path": path, "recursive": true }))
-                        .await
-                        .is_err()
+                    if core::action(
+                        "source_add",
+                        json!({ "collection": id, "path": path, "recursive": true }),
+                    )
+                    .await
+                    .is_err()
                     {
                         error.set(Some("col-add-error"));
                     }
@@ -156,7 +170,10 @@ pub fn CollectionScreen(
         move |_| {
             let id = id.clone();
             spawn_local(async move {
-                if core::action("collection_delete", json!({ "collection": id })).await.is_ok() {
+                if core::action("collection_delete", json!({ "collection": id }))
+                    .await
+                    .is_ok()
+                {
                     if let Ok(v) = core::action("collection_list", Value::Null).await {
                         if let Ok(l) = serde_json::from_value(v) {
                             collections.set(l);
@@ -185,7 +202,11 @@ pub fn CollectionScreen(
     let source_row = move |s: Source| {
         let sid = s.id.clone();
         let mine = move |status: &[&str]| {
-            files.with(|f| f.iter().filter(|f| f.source_id == sid && status.contains(&f.status.as_str())).count())
+            files.with(|f| {
+                f.iter()
+                    .filter(|f| f.source_id == sid && status.contains(&f.status.as_str()))
+                    .count()
+            })
         };
         let sid2 = s.id.clone();
         let total = move || files.with(|f| f.iter().filter(|f| f.source_id == sid2).count());
@@ -226,7 +247,10 @@ pub fn CollectionScreen(
 
     let problems = move || {
         files.with(|f| {
-            f.iter().filter(|f| matches!(f.status.as_str(), "failed" | "unsupported" | "needs_ocr")).cloned().collect::<Vec<_>>()
+            f.iter()
+                .filter(|f| matches!(f.status.as_str(), "failed" | "unsupported" | "needs_ocr"))
+                .cloned()
+                .collect::<Vec<_>>()
         })
     };
 

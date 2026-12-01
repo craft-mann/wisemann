@@ -41,17 +41,68 @@ fn demo() -> (Vec<CatalogModel>, Vec<InstalledModel>, SystemInfo) {
     };
     (
         vec![
-            m("qwen3-8b-q4_k_m", "Qwen3 8B", ModelRole::Answer, 4.7, 7.2, Fit::Fits, true, true),
-            m("qwen3-4b-q4_k_m", "Qwen3 4B", ModelRole::Answer, 2.3, 4.1, Fit::Fits, false, true),
-            m("qwen3-32b-q4_k_m", "Qwen3 32B", ModelRole::Answer, 18.4, 22.0, Fit::Slow, false, false),
-            m("bge-m3-q8_0", "bge-m3", ModelRole::Embed, 0.6, 1.0, Fit::Fits, false, true),
-            m("bge-reranker-v2-m3-q8_0", "bge-reranker v2 m3", ModelRole::Rerank, 0.6, 1.0, Fit::Fits, false, true),
+            m(
+                "qwen3-8b-q4_k_m",
+                "Qwen3 8B",
+                ModelRole::Answer,
+                4.7,
+                7.2,
+                Fit::Fits,
+                true,
+                true,
+            ),
+            m(
+                "qwen3-4b-q4_k_m",
+                "Qwen3 4B",
+                ModelRole::Answer,
+                2.3,
+                4.1,
+                Fit::Fits,
+                false,
+                true,
+            ),
+            m(
+                "qwen3-32b-q4_k_m",
+                "Qwen3 32B",
+                ModelRole::Answer,
+                18.4,
+                22.0,
+                Fit::Slow,
+                false,
+                false,
+            ),
+            m(
+                "bge-m3-q8_0",
+                "bge-m3",
+                ModelRole::Embed,
+                0.6,
+                1.0,
+                Fit::Fits,
+                false,
+                true,
+            ),
+            m(
+                "bge-reranker-v2-m3-q8_0",
+                "bge-reranker v2 m3",
+                ModelRole::Rerank,
+                0.6,
+                1.0,
+                Fit::Fits,
+                false,
+                true,
+            ),
         ],
         vec![
             inst("qwen3-8b-q4_k_m", ModelRole::Answer, 4.7, "ready", 4.7),
             inst("qwen3-4b-q4_k_m", ModelRole::Answer, 2.3, "ready", 2.3),
             inst("bge-m3-q8_0", ModelRole::Embed, 0.6, "ready", 0.6),
-            inst("bge-reranker-v2-m3-q8_0", ModelRole::Rerank, 0.6, "downloading", 0.4),
+            inst(
+                "bge-reranker-v2-m3-q8_0",
+                ModelRole::Rerank,
+                0.6,
+                "downloading",
+                0.4,
+            ),
         ],
         SystemInfo {
             chip: "Apple M3 Pro".into(),
@@ -126,7 +177,8 @@ pub fn ModelsScreen(t: Memo<Strings>) -> impl IntoView {
     };
     let s = move |k: &'static str| Signal::derive(move || t.with(|t| t.get(k)));
     let name_of = move |id: &str| {
-        catalog.with(|c| c.iter().find(|m| m.id == id).map(|m| m.name.clone()))
+        catalog
+            .with(|c| c.iter().find(|m| m.id == id).map(|m| m.name.clone()))
             .unwrap_or_else(|| id.to_owned())
     };
 
@@ -140,7 +192,9 @@ pub fn ModelsScreen(t: Memo<Strings>) -> impl IntoView {
             "paused" => ("wm-badge wm-badge--warning", "model-paused"),
             _ => ("wm-badge wm-badge--danger", "model-failed"),
         };
-        let pct = (m.downloaded_bytes * 100).checked_div(m.size_bytes).unwrap_or(0);
+        let pct = (m.downloaded_bytes * 100)
+            .checked_div(m.size_bytes)
+            .unwrap_or(0);
         let label = move || {
             t.with(|t| {
                 if badge.1 == "model-downloading" {
@@ -201,7 +255,9 @@ pub fn ModelsScreen(t: Memo<Strings>) -> impl IntoView {
     };
 
     let progress_card = move |m: InstalledModel| {
-        let pct = (m.downloaded_bytes * 100).checked_div(m.size_bytes).unwrap_or(0);
+        let pct = (m.downloaded_bytes * 100)
+            .checked_div(m.size_bytes)
+            .unwrap_or(0);
         view! {
             <div class="wm-card wm-card--compact" style="display: flex; flex-direction: column; gap: var(--wm-space-2)">
                 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--wm-space-2)">

@@ -450,7 +450,12 @@ impl Backend for Daemon {
             return true;
         }
         self.confirmations
-            .request(&client.name, action.name, params)
+            .request(
+                &client.name,
+                action.name,
+                params,
+                action.tier == wm_types::Tier::ReadContent,
+            )
             .await
     }
 

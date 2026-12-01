@@ -360,3 +360,13 @@ ag-th-action = Hành động
 ag-th-result = Kết quả
 ag-act-note = Nhật ký chỉ ghi lại việc đã xảy ra, không bao giờ lưu nội dung tài liệu. Lưu trong 30 ngày.
 ag-act-empty = Chưa có gì.
+
+## Xác nhận từ ứng dụng khác (FR-AGT-07)
+confirm-title = { $client } xin dùng WiseMann
+confirm-what = Nếu bạn cho phép, WiseMann sẽ:
+confirm-privacy-title = Văn bản này sẽ rời khỏi WiseMann
+confirm-privacy = { $client } sẽ nhận nội dung đoạn văn. Nếu ứng dụng đó dùng dịch vụ AI trực tuyến, văn bản có thể rời khỏi máy tính của bạn.
+confirm-no = Không cho phép
+confirm-always = Luôn cho phép
+confirm-once = Cho phép một lần
+confirm-foot = Bạn có thể đổi bất cứ lúc nào trong Cài đặt › Trợ lý AI & dòng lệnh.

@@ -58,11 +58,41 @@ fn demo(now_s: i64) -> Vec<ThreadSummary> {
         not_found: nf,
     };
     vec![
-        t(1, "Which contracts have an uncapped liability clause?", 1, 3, false),
-        t(2, "What is our notice period for terminating the Globex NDA?", 2, 0, true),
-        t(3, "How many days of parental leave do employees get?", 30, 2, false),
-        t(4, "Summarize the board's decisions on the 2027 budget", 36, 5, false),
-        t(5, "Which clients asked for data deletion in 2026?", 24 * 5, 7, false),
+        t(
+            1,
+            "Which contracts have an uncapped liability clause?",
+            1,
+            3,
+            false,
+        ),
+        t(
+            2,
+            "What is our notice period for terminating the Globex NDA?",
+            2,
+            0,
+            true,
+        ),
+        t(
+            3,
+            "How many days of parental leave do employees get?",
+            30,
+            2,
+            false,
+        ),
+        t(
+            4,
+            "Summarize the board's decisions on the 2027 budget",
+            36,
+            5,
+            false,
+        ),
+        t(
+            5,
+            "Which clients asked for data deletion in 2026?",
+            24 * 5,
+            7,
+            false,
+        ),
     ]
 }
 

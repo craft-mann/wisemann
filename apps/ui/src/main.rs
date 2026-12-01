@@ -5,6 +5,7 @@ mod answer;
 mod ask;
 mod collection;
 mod core;
+mod history;
 mod models;
 
 use leptos::prelude::*;
@@ -81,6 +82,7 @@ impl Store {
 enum View {
     Home,
     Manage,
+    History,
     Models,
     Settings,
 }
@@ -266,6 +268,8 @@ fn App() -> impl IntoView {
         selected.get().and_then(|id| collections.with_untracked(|l| l.iter().find(|c| c.id == id).cloned()))
     };
     let creating = RwSignal::new(false);
+    // A conversation chosen in History, opened by the Ask screen when it is built.
+    let open_thread = RwSignal::new(None::<String>);
     let label = move |k: &'static str| t.with(|t| t.get(k));
     let sig = move |k: &'static str| Signal::derive(move || t.with(|t| t.get(k)));
 
@@ -283,7 +287,7 @@ fn App() -> impl IntoView {
                     view! {
                         <a class="wm-nav-item" href="#"
                             aria-current=move || (view_.get() == View::Home && current.get().as_deref() == Some(id.as_str())).then_some("page")
-                            on:click=move |ev| { ev.prevent_default(); current.set(Some(id2.clone())); set_view.set(View::Home); }>
+                            on:click=move |ev| { ev.prevent_default(); open_thread.set(None); current.set(Some(id2.clone())); set_view.set(View::Home); }>
                             <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Folder, 20)></span>
                             <span>{c.name.clone()}</span>
                             <span class="wm-nav-item__count">{c.stats.files}</span>
@@ -295,7 +299,8 @@ fn App() -> impl IntoView {
                     <span>{move || label("nav-new-collection")}</span>
                 </button>
                 <div class="wm-sidebar__label">{move || label("nav-app")}</div>
-                <NavItem icon=Icon::History label=sig("nav-history") current=Signal::derive(|| false) on_click=Callback::new(|_| ()) />
+                <NavItem icon=Icon::History label=sig("nav-history") current=Signal::derive(move || view_.get() == View::History)
+                    on_click=Callback::new(move |_| set_view.set(View::History)) />
                 <NavItem icon=Icon::Chip label=sig("nav-models") current=Signal::derive(move || view_.get() == View::Models)
                     on_click=Callback::new(move |_| set_view.set(View::Models)) />
                 <NavItem icon=Icon::Settings label=sig("nav-settings") current=Signal::derive(move || view_.get() == View::Settings)
@@ -322,6 +327,14 @@ fn App() -> impl IntoView {
             </nav>
             <main class="wm-main">
                 {move || match view_.get() {
+                    View::History => view! {
+                        <history::HistoryScreen collections=collections t=t
+                            on_open=Callback::new(move |(cid, tid): (String, String)| {
+                                current.set(Some(cid));
+                                open_thread.set(Some(tid));
+                                set_view.set(View::Home);
+                            }) />
+                    }.into_any(),
                     View::Models => view! { <models::ModelsScreen t=t /> }.into_any(),
                     View::Manage => match selected_collection() {
                         Some(c) => view! {
@@ -336,7 +349,7 @@ fn App() -> impl IntoView {
                     },
                     View::Settings => view! { <SettingsGeneral store=store t=t /> }.into_any(),
                     View::Home => match selected_collection() {
-                        Some(c) => view! { <ask::AskScreen collection=c t=t on_manage=Callback::new(move |_| set_view.set(View::Manage)) /> }.into_any(),
+                        Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) /> }.into_any(),
                         None => view! {
                             <div class="wm-main__body">
                                 <div class="wm-empty">

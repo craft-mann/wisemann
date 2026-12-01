@@ -276,6 +276,33 @@ mod tests {
         }
     }
 
+    /// History rows show how many citations a thread has and whether its latest answer was "not found".
+    #[tokio::test]
+    async fn thread_summaries_count_citations_and_flag_not_found() {
+        let (_d, s) = open_temp().await;
+        s.run(|c| {
+            c.execute_batch(
+                "INSERT INTO collection VALUES ('c1','A',1,1,1,'m');
+                 INSERT INTO thread VALUES ('t1','c1','answered',1);
+                 INSERT INTO thread VALUES ('t2','c1','nothing',2);
+                 INSERT INTO message VALUES ('u1','t1','user','q','complete',NULL,NULL,1);
+                 INSERT INTO message VALUES ('a1','t1','assistant','a [1]','complete',NULL,NULL,2);
+                 INSERT INTO message VALUES ('u2','t2','user','q','complete',NULL,NULL,3);
+                 INSERT INTO message VALUES ('a2','t2','assistant','','not_found',NULL,NULL,4);",
+            )?;
+            c.execute_batch("PRAGMA foreign_keys = OFF")?;
+            c.execute_batch(
+                "INSERT INTO citation (message_id, n, passage_id, file_sha256, span_start, span_end, verified) VALUES ('a1',1,'p1','x',0,1,1);",
+            )
+        })
+        .await
+        .unwrap();
+        let list = s.list_threads(None, 10).await.unwrap();
+        let by = |id: &str| list.iter().find(|t| t.id == id).unwrap().clone();
+        assert_eq!((by("t1").citations, by("t1").not_found), (1, false));
+        assert_eq!((by("t2").citations, by("t2").not_found), (0, true));
+    }
+
     #[tokio::test]
     async fn history_search_follows_messages() {
         let (_d, s) = open_temp().await;

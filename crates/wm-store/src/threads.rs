@@ -30,7 +30,11 @@ fn s(v: &str) -> String {
 }
 
 const SUMMARY: &str = "SELECT t.id, t.collection_id, t.title, t.created_at,
-                    (SELECT COUNT(*) FROM message m WHERE m.thread_id = t.id) AS n FROM thread t";
+                    (SELECT COUNT(*) FROM message m WHERE m.thread_id = t.id) AS n,
+                    (SELECT COUNT(*) FROM citation ci JOIN message m ON m.id = ci.message_id WHERE m.thread_id = t.id) AS cites,
+                    COALESCE((SELECT m.status = 'not_found' FROM message m WHERE m.thread_id = t.id AND m.role = 'assistant'
+                              ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1), 0) AS nf
+                    FROM thread t";
 
 impl Store {
     pub async fn create_thread(&self, collection_id: &str, title: &str) -> AppResult<String> {
@@ -197,5 +201,7 @@ fn summary(r: &rusqlite::Row) -> rusqlite::Result<ThreadSummary> {
         title: r.get("title")?,
         created_at: r.get("created_at")?,
         messages: r.get::<_, i64>("n")? as u32,
+        citations: r.get::<_, i64>("cites")? as u32,
+        not_found: r.get::<_, i64>("nf")? != 0,
     })
 }

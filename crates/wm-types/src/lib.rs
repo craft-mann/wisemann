@@ -445,6 +445,12 @@ pub struct ThreadSummary {
     pub title: String,
     pub created_at: i64,
     pub messages: u32,
+    /// Citations across the thread's answers.
+    #[serde(default)]
+    pub citations: u32,
+    /// The latest answer was "not found".
+    #[serde(default)]
+    pub not_found: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

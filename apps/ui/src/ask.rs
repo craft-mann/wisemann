@@ -126,6 +126,8 @@ pub fn AskScreen(
     collection: Collection,
     t: Memo<Strings>,
     on_manage: Callback<()>,
+    /// Resume this conversation (from History) instead of starting a new one.
+    open_thread: Option<String>,
 ) -> impl IntoView {
     let (turns, set_turns) = signal(Vec::<Turn>::new());
     let (thread, set_thread) = signal(None::<String>);
@@ -140,6 +142,47 @@ pub fn AskScreen(
     let name = collection.name.clone();
     let searched = collection.stats.files;
     let id = collection.id.clone();
+
+    if let Some(tid) = open_thread.filter(|_| core::available()) {
+        spawn_local(async move {
+            let Ok(v) = core::action("thread_get", json!({ "id": tid })).await else {
+                return;
+            };
+            let Ok(th) = serde_json::from_value::<wm_types::Thread>(v) else {
+                return;
+            };
+            let mut loaded = Vec::<Turn>::new();
+            let mut question = None::<String>;
+            for m in th.messages {
+                match m.role.as_str() {
+                    "user" => question = Some(m.content),
+                    _ => {
+                        if let Some(q) = question.take() {
+                            loaded.push(Turn {
+                                question: q,
+                                outcome: Outcome::Answer(Answer {
+                                    thread_id: th.summary.id.clone(),
+                                    message_id: m.id,
+                                    status: m.status,
+                                    text: m.content,
+                                    citations: m.citations,
+                                    removed_sentences: 0,
+                                    model_id: None,
+                                    latency_ms: 0,
+                                }),
+                            });
+                        }
+                    }
+                }
+            }
+            set_selected.set(loaded.iter().rev().find_map(|t| match &t.outcome {
+                Outcome::Answer(a) => a.citations.first().map(|c| c.n),
+                _ => None,
+            }));
+            set_thread.set(Some(th.summary.id));
+            set_turns.set(loaded);
+        });
+    }
 
     let submit = {
         let id = id.clone();

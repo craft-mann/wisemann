@@ -295,3 +295,14 @@ col-create = Tạo
 col-create-error = Không tạo được bộ sưu tập. Hãy kiểm tra tên chưa được dùng.
 col-add-error = Không thêm được. Hãy kiểm tra thư mục hoặc tệp vẫn còn tồn tại.
 col-manage = Quản lý
+
+## Màn hình lịch sử
+hist-search = Tìm câu hỏi
+hist-today = Hôm nay
+hist-yesterday = Hôm qua
+hist-lastweek = Tuần trước
+hist-earlier = Trước đó
+hist-not-found = Không tìm thấy
+hist-empty-title = Chưa có câu hỏi nào
+hist-empty-body = Các câu hỏi và câu trả lời trước đây sẽ hiện ở đây.
+hist-no-match = Không có kết quả phù hợp.

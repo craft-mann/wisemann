@@ -327,3 +327,14 @@ col-create = Create
 col-create-error = Couldn't create the collection. Check that the name isn't already used.
 col-add-error = Couldn't add that. Check that the folder or file still exists.
 col-manage = Manage
+
+## History screen
+hist-search = Search questions
+hist-today = Today
+hist-yesterday = Yesterday
+hist-lastweek = Last week
+hist-earlier = Earlier
+hist-not-found = Not found
+hist-empty-title = No questions yet
+hist-empty-body = Your past questions and answers appear here.
+hist-no-match = Nothing matches that search.

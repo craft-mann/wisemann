@@ -208,6 +208,11 @@ fn App() -> impl IntoView {
             }
         });
     } else if query("demo").is_some() {
+        if query("tick").is_some() {
+            // Dev aid: touch the collections list every second, like the real refresh poll does, to prove
+            // that open menus and typed text survive it.
+            set_interval(move || collections.update(|_| ()), std::time::Duration::from_secs(1));
+        }
         let list = demo_collections();
         current.set(list.first().map(|c| c.id.clone()));
         collections.set(list);
@@ -250,6 +255,16 @@ fn App() -> impl IntoView {
     Effect::new(move |_| apply_to_page(&store.settings.get()));
     let t = Memo::new(move |_| Strings::new(store.settings.with(|s| s.locale)));
     let (view_, set_view) = signal(View::Home);
+    // The selected collection's id only changes when the selection does. Screens are built from this,
+    // not from the live list, so a background refresh (indexing progress) never rebuilds them: that
+    // would close menus, drop typed text and lose the conversation.
+    let selected = Memo::new(move |_| {
+        let cur = current.get();
+        collections.with(|l| l.iter().find(|c| Some(&c.id) == cur.as_ref()).map(|c| c.id.clone()))
+    });
+    let selected_collection = move || {
+        selected.get().and_then(|id| collections.with_untracked(|l| l.iter().find(|c| c.id == id).cloned()))
+    };
     let creating = RwSignal::new(false);
     let label = move |k: &'static str| t.with(|t| t.get(k));
     let sig = move |k: &'static str| Signal::derive(move || t.with(|t| t.get(k)));
@@ -308,7 +323,7 @@ fn App() -> impl IntoView {
             <main class="wm-main">
                 {move || match view_.get() {
                     View::Models => view! { <models::ModelsScreen t=t /> }.into_any(),
-                    View::Manage => match collections.get().into_iter().find(|c| Some(&c.id) == current.get().as_ref()) {
+                    View::Manage => match selected_collection() {
                         Some(c) => view! {
                             <collection::CollectionScreen collection=c collections=collections t=t
                                 on_back=Callback::new(move |_| set_view.set(View::Home))
@@ -320,7 +335,7 @@ fn App() -> impl IntoView {
                         None => ().into_any(),
                     },
                     View::Settings => view! { <SettingsGeneral store=store t=t /> }.into_any(),
-                    View::Home => match collections.get().into_iter().find(|c| Some(&c.id) == current.get().as_ref()) {
+                    View::Home => match selected_collection() {
                         Some(c) => view! { <ask::AskScreen collection=c t=t on_manage=Callback::new(move |_| set_view.set(View::Manage)) /> }.into_any(),
                         None => view! {
                             <div class="wm-main__body">

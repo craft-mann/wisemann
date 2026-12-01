@@ -8,6 +8,7 @@ mod collection;
 mod confirm;
 mod core;
 mod history;
+mod md;
 mod models;
 mod onboarding;
 mod settings;

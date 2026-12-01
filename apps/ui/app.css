@@ -25,3 +25,18 @@ html, body { overflow: hidden; }
 @keyframes wm-owl-bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-3px) rotate(2deg); } }
 @keyframes wm-owl-blink { 0%, 90%, 100% { transform: scaleY(1); } 94% { transform: scaleY(0.08); } }
 @media (prefers-reduced-motion: reduce) { .wm-owl-thinking, .wm-owl-thinking svg circle { animation: none; } }
+
+/* Markdown passages in the Sources panel. */
+.wm-md { overflow-wrap: anywhere; }
+.wm-md > :first-child { margin-top: 0; }
+.wm-md > :last-child { margin-bottom: 0; }
+.wm-md p, .wm-md ul, .wm-md ol, .wm-md pre, .wm-md blockquote { margin: 0 0 var(--wm-space-2); }
+.wm-md ul, .wm-md ol { padding-left: var(--wm-space-5); }
+.wm-md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 13px; line-height: 20px; margin: 0 0 var(--wm-space-2); }
+.wm-md th, .wm-md td { border: 1px solid var(--wm-border-default); padding: 2px var(--wm-space-2); text-align: left; vertical-align: top; overflow-wrap: normal; word-break: normal; min-width: 4.5rem; }
+.wm-md th { background: var(--wm-bg-subtle); font-weight: 600; }
+.wm-md code { font-family: var(--wm-font-mono); font-size: 0.9em; background: var(--wm-bg-subtle); padding: 0 3px; border-radius: var(--wm-radius-sm); }
+.wm-md pre { overflow-x: auto; background: var(--wm-bg-subtle); padding: var(--wm-space-2) var(--wm-space-3); border-radius: var(--wm-radius-md); }
+.wm-md pre code { background: none; padding: 0; }
+.wm-md blockquote { color: var(--wm-text-secondary); font-style: italic; }
+.wm-md mark { background: var(--wm-highlight); color: var(--wm-text-primary); border-radius: 2px; }

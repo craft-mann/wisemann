@@ -125,7 +125,13 @@ pub fn CollectionScreen(
             // Dev aid: a long file list, to check that nothing above it gets squeezed.
             files.update(|f| {
                 for i in 0..80 {
-                    f.push(file(100 + i, "s1", &format!("Candidate_{i}.docx"), "ok", None));
+                    f.push(file(
+                        100 + i,
+                        "s1",
+                        &format!("Candidate_{i}.docx"),
+                        "ok",
+                        None,
+                    ));
                 }
             });
         }

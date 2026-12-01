@@ -13,6 +13,9 @@ pub struct Block {
     pub page: Option<u32>,
     /// Nearest heading, sheet name or e-mail subject.
     pub section: Option<String>,
+    /// `text` is Markdown source (tables, lists, code): the chunker keeps its line breaks so the reader can
+    /// render it and the highlighted sentence lines up with the rendered text.
+    pub markdown: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -34,6 +37,7 @@ fn blk(text: impl Into<String>, page: Option<u32>, section: Option<String>) -> B
         text: text.into(),
         page,
         section,
+        markdown: false,
     }
 }
 
@@ -86,38 +90,46 @@ fn text(path: &Path) -> Result<Parsed, ReadError> {
 }
 
 fn markdown(path: &Path) -> Result<Parsed, ReadError> {
-    use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
     let s = read_text(path)?;
-    let mut blocks = vec![];
+    let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let mut blocks: Vec<Block> = vec![];
     let mut section: Option<String> = None;
-    let mut cur = String::new();
+    let mut depth = 0usize;
+    let mut heading = String::new();
     let mut in_heading = false;
-    let _ = HeadingLevel::H1;
-    for ev in Parser::new(&s) {
+    // Each top-level block (paragraph, list, table, code block, quote...) becomes one block holding its own
+    // Markdown source; headings only set the section.
+    for (ev, range) in Parser::new_ext(&s, opts).into_offset_iter() {
         match ev {
-            Event::Start(Tag::Heading { .. }) => {
-                flush(&mut blocks, &mut cur, &section);
-                in_heading = true;
-            }
-            Event::End(TagEnd::Heading(_)) => {
-                in_heading = false;
-                section = Some(cur.trim().to_owned()).filter(|h| !h.is_empty());
-                cur.clear();
-            }
-            Event::Text(t) | Event::Code(t) => {
-                cur.push_str(&t);
-                if !in_heading {
-                    // keep inline text flowing
+            Event::Start(tag) => {
+                if depth == 0 {
+                    in_heading = matches!(tag, Tag::Heading { .. });
+                    heading.clear();
+                    if !in_heading {
+                        let raw = s[range].trim();
+                        if !raw.is_empty() {
+                            blocks.push(Block {
+                                text: raw.to_owned(),
+                                page: None,
+                                section: section.clone(),
+                                markdown: true,
+                            });
+                        }
+                    }
                 }
+                depth += 1;
             }
-            Event::SoftBreak | Event::HardBreak => cur.push(' '),
-            Event::End(TagEnd::Paragraph | TagEnd::Item | TagEnd::CodeBlock | TagEnd::TableRow) => {
-                flush(&mut blocks, &mut cur, &section);
+            Event::End(TagEnd::Heading(_)) if depth == 1 => {
+                depth = 0;
+                in_heading = false;
+                section = Some(heading.trim().to_owned()).filter(|h| !h.is_empty());
             }
+            Event::End(_) => depth = depth.saturating_sub(1),
+            Event::Text(t) | Event::Code(t) if in_heading => heading.push_str(&t),
             _ => {}
         }
     }
-    flush(&mut blocks, &mut cur, &section);
     Ok(Parsed {
         blocks,
         ..Parsed::default()

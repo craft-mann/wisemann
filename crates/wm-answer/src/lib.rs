@@ -271,29 +271,32 @@ pub struct Verified {
 
 /// The passage sentence that best matches `sentence`, as character offsets into the passage text.
 pub fn best_span(sentence: &str, passage: &str) -> (usize, usize) {
-    let mut best = (0, passage.chars().count(), -1.0f32);
+    let chars: Vec<char> = passage.chars().collect();
+    let mut best = (0, chars.len(), -1.0f32);
     let mut start = 0usize;
-    let mut cur = String::new();
-    let mut idx = 0usize;
-    let consider = |text: &str, from: usize, to: usize, best: &mut (usize, usize, f32)| {
+    let consider = |from: usize, to: usize, best: &mut (usize, usize, f32)| {
+        let text: String = chars[from..to].iter().collect();
         if text.trim().is_empty() {
             return;
         }
-        let s = Lexical.support(sentence, text);
+        let s = Lexical.support(sentence, &text);
         if s > best.2 {
             *best = (from, to, s);
         }
     };
-    for c in passage.chars() {
-        cur.push(c);
-        idx += 1;
-        if matches!(c, '.' | '!' | '?' | '\n') {
-            consider(&cur, start, idx, &mut best);
-            cur.clear();
-            start = idx;
+    for (i, &c) in chars.iter().enumerate() {
+        // A sentence ends at a line break, or at . ! ? that is followed by whitespace or the end: the dots in
+        // "0.3.9", "e.g." glued to a word, "3.14" or "a.b" do not end one.
+        let ends = c == '\n'
+            || (matches!(c, '.' | '!' | '?') && chars.get(i + 1).is_none_or(|n| n.is_whitespace()));
+        if ends {
+            consider(start, i + 1, &mut best);
+            start = i + 1;
         }
     }
-    consider(&cur, start, idx, &mut best);
+    if start < chars.len() {
+        consider(start, chars.len(), &mut best);
+    }
     (best.0, best.1)
 }
 
@@ -415,6 +418,23 @@ mod tests {
             ["system", "user", "assistant", "user", "assistant", "user"]
         );
         assert_eq!(m[1].1, "q1", "only the last two turns");
+    }
+
+    #[test]
+    fn dots_inside_numbers_do_not_end_a_sentence() {
+        // The release-table passage from the bug report: "0.3.9" must not be cut in two.
+        let passage = "0.3.8 | Make long audio safe | Flat memory (A1) | 0.3.9 | Faster and cleaner audio | GPU Whisper on Windows (B1). Everything in 0.3.8 is a precondition.";
+        let (a, b) = best_span("Release 0.3.9 brings faster and cleaner audio", passage);
+        let got: String = passage.chars().skip(a).take(b - a).collect();
+        assert!(got.contains("0.3.9 | Faster and cleaner audio"), "{got:?}");
+        assert!(
+            got.starts_with("0.3.8") || got.starts_with(" 0.3.8") || got.contains("0.3.8"),
+            "{got:?}"
+        );
+        assert!(
+            !got.starts_with("9 |"),
+            "the span must not start inside a number: {got:?}"
+        );
     }
 
     #[test]

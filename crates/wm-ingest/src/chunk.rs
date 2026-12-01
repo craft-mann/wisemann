@@ -37,9 +37,24 @@ pub fn chunk(blocks: &[Block], opts: ChunkOptions) -> Vec<Chunk> {
     let mut out: Vec<Chunk> = vec![];
     let mut run: Vec<(&str, usize, usize)> = vec![]; // word, char_start, char_end
     let mut run_key: Option<(Option<u32>, Option<String>)> = None;
+    let mut run_md = false;
+    // The file's text as the offsets see it (blocks joined by a blank line). Markdown passages are cut from
+    // it as they are, so their line breaks survive; every other format is whitespace-normalised.
+    let joined: Vec<char> = if blocks.iter().any(|b| b.markdown) {
+        blocks
+            .iter()
+            .map(|b| b.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+            .chars()
+            .collect()
+    } else {
+        vec![]
+    };
 
     let flush = |run: &mut Vec<(&str, usize, usize)>,
                  key: &Option<(Option<u32>, Option<String>)>,
+                 md: bool,
                  out: &mut Vec<Chunk>| {
         let Some((page, section)) = key else { return };
         let step = opts.target_words.saturating_sub(opts.overlap_words).max(1);
@@ -47,7 +62,13 @@ pub fn chunk(blocks: &[Block], opts: ChunkOptions) -> Vec<Chunk> {
         while i < run.len() {
             let end = (i + opts.target_words).min(run.len());
             let slice = &run[i..end];
-            let text = slice.iter().map(|w| w.0).collect::<Vec<_>>().join(" ");
+            let text = if md {
+                joined[slice[0].1..slice[slice.len() - 1].2]
+                    .iter()
+                    .collect::<String>()
+            } else {
+                slice.iter().map(|w| w.0).collect::<Vec<_>>().join(" ")
+            };
             out.push(Chunk {
                 token_count: (slice.len() as f32 * 1.3).ceil() as usize,
                 text,
@@ -67,9 +88,10 @@ pub fn chunk(blocks: &[Block], opts: ChunkOptions) -> Vec<Chunk> {
     for b in blocks {
         let key = (b.page, b.section.clone());
         if run_key.as_ref() != Some(&key) {
-            flush(&mut run, &run_key, &mut out);
+            flush(&mut run, &run_key, run_md, &mut out);
             run_key = Some(key);
         }
+        run_md = b.markdown;
         let mut pos = base;
         for w in b.text.split_inclusive(char::is_whitespace) {
             let n = w.chars().count();
@@ -81,7 +103,7 @@ pub fn chunk(blocks: &[Block], opts: ChunkOptions) -> Vec<Chunk> {
         }
         base += b.text.chars().count() + 2;
     }
-    flush(&mut run, &run_key, &mut out);
+    flush(&mut run, &run_key, run_md, &mut out);
     out
 }
 
@@ -94,6 +116,7 @@ mod tests {
             text: text.into(),
             page,
             section: None,
+            markdown: false,
         }
     }
 
@@ -109,6 +132,36 @@ mod tests {
         assert_eq!((c[0].char_start, c[0].char_end), (0, 16));
         assert_eq!(c[1].page, Some(2));
         assert_eq!(c[1].char_start, 18, "after the two-character separator");
+    }
+
+    #[test]
+    fn markdown_passages_keep_their_line_breaks_and_offsets() {
+        let table = "| Release | Theme |\n| --- | --- |\n| 0.3.8 | Make long audio safe |";
+        let blocks = [
+            Block {
+                text: "Intro paragraph.".into(),
+                page: None,
+                section: None,
+                markdown: true,
+            },
+            Block {
+                text: table.into(),
+                page: None,
+                section: None,
+                markdown: true,
+            },
+        ];
+        let c = chunk(&blocks, ChunkOptions::default());
+        assert_eq!(c.len(), 1);
+        assert_eq!(
+            c[0].text,
+            format!("Intro paragraph.\n\n{table}"),
+            "source kept as written"
+        );
+        assert_eq!(
+            (c[0].char_start, c[0].char_end),
+            (0, c[0].text.chars().count())
+        );
     }
 
     #[test]

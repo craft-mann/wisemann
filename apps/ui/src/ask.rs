@@ -68,6 +68,9 @@ fn Sources(
                         <div class="wm-source__loc">{loc}</div>
                         {if c.file_changed {
                             view! { <p class="wm-source__excerpt">{move || t.with(|t| t.get("source-file-changed"))}</p> }.into_any()
+                        } else if crate::md::is_markdown(&c.file_name) {
+                            // A Markdown source shows as the Markdown it is (tables, lists, code).
+                            view! { <div class="wm-source__excerpt wm-md" inner_html=crate::md::render(&c.text, (c.span_start as usize, c.span_end as usize))></div> }.into_any()
                         } else {
                             view! { <p class="wm-source__excerpt">{before}<mark>{cited}</mark>{after}</p> }.into_any()
                         }}
@@ -442,6 +445,16 @@ fn demo_answer(question: &str) -> serde_json::Value {
     if question.to_lowercase().contains("ceo") {
         return json!({ "thread_id": "demo", "message_id": "m", "status": "not_found", "text": "",
             "citations": [], "removed_sentences": 0, "model_id": null, "latency_ms": 0 });
+    }
+    if question.to_lowercase().contains("release") {
+        let table = "| Release | Theme | Headline items |\n| --- | --- | --- |\n| 0.3.8 | Make long audio safe and measured | Flat memory (A1), a quality gate (A2), the D4 rule for every language (A3) |\n| 0.3.9 | Faster and cleaner audio | GPU Whisper on Windows and Linux (B1), echo removal from the mic (B2), compact masters (B3) |\n| 0.4.0 | Meetings, live | Live transcript as Preview (C1), one-app audio capture (C2) |\n\nOne theme per release keeps each regression run small.";
+        let start = table.find("| 0.3.9").unwrap_or(0);
+        let end = table[start..].find('\n').map_or(table.len(), |n| start + n);
+        let (cs, ce) = (table[..start].chars().count(), table[..end].chars().count());
+        return json!({ "thread_id": "demo", "message_id": "m", "status": "complete",
+            "text": "Release 0.3.9 is themed around faster and cleaner audio [1].", "removed_sentences": 0, "model_id": "demo", "latency_ms": 0,
+            "citations": [ { "n": 1, "passage_id": "p1", "path": "/docs/audio-roadmap-0.3.8-0.4.0.md", "file_name": "audio-roadmap-0.3.8-0.4.0.md",
+              "page": null, "section": "2. Proposal at a glance", "text": table, "span_start": cs, "span_end": ce, "verified": true, "file_changed": false } ] });
     }
     let text = "Full-time employees receive 25 days of paid annual leave per year [1]. Unused days up to five carry over into the next year [2].";
     json!({ "thread_id": "demo", "message_id": "m", "status": "complete", "text": text, "removed_sentences": 0,

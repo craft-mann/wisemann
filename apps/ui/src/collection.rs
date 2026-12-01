@@ -182,10 +182,13 @@ pub fn CollectionScreen(
 
     let reindex = {
         let id = id.clone();
+        let refresh = refresh.clone();
         move |_| {
-            let id = id.clone();
+            let (id, refresh) = (id.clone(), refresh.clone());
             spawn_local(async move {
                 let _ = core::action("collection_reindex", json!({ "collection": id })).await;
+                // Show the progress card now instead of at the next poll.
+                refresh();
             });
         }
     };

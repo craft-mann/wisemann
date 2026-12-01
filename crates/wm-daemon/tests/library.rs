@@ -319,3 +319,42 @@ async fn an_unreachable_folder_does_not_wipe_the_index() {
     assert_eq!(s.removed, 0);
     assert_eq!(store.list_files(&c.id, None).await.unwrap().len(), 1);
 }
+
+/// "Re-index all" must re-read every file, including ones that look unchanged: it is how stored passages
+/// get rebuilt after the app changes how files are read. (It used to skip everything that was already ok.)
+#[tokio::test]
+async fn reindex_rereads_every_file_even_when_nothing_changed() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_corpus(docs.path());
+    let d = daemon(data.path(), 2000).await;
+    let c = d.collection_create("Work").await.unwrap();
+    d.source_add("work", docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    idle(&d).await;
+
+    let files = d.collection_files(&c.id, Some("ok")).await.unwrap();
+    let file = files
+        .iter()
+        .find(|f| f.path.ends_with("handbook.pdf"))
+        .unwrap()
+        .clone();
+    let good = d.store().passages_of(&file.id).await.unwrap();
+    assert!(!good.is_empty());
+
+    // Stored passages go stale (as after a parser change); the file on disk is untouched.
+    let id = file.id.clone();
+    d.store()
+        .run(move |conn| conn.execute("UPDATE passage SET text = 'STALE' WHERE file_id = ?", [id]))
+        .await
+        .unwrap();
+    assert_eq!(d.store().passages_of(&file.id).await.unwrap()[0].2, "STALE");
+
+    // A plain rescan sees nothing changed and leaves it alone...
+    d.collection_files(&c.id, None).await.unwrap();
+    // ...but an explicit re-index rebuilds it.
+    d.collection_reindex(&c.id).await.unwrap();
+    idle(&d).await;
+    let after = d.store().passages_of(&file.id).await.unwrap();
+    assert_eq!(after, good, "passages were rebuilt from the file");
+}

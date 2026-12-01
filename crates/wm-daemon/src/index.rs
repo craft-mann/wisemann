@@ -46,12 +46,15 @@ impl Indexer {
     }
 
     /// Run a sync in the background; asking questions is never blocked by it (FR-COL-06).
-    pub fn spawn(self: &Arc<Self>, source: Source, retry_failed: bool) {
+    ///
+    /// `full` is an explicit re-index: every file is read again, whether or not it looks unchanged, so
+    /// failed files get another try and passages are rebuilt (after an app update changed how files are read).
+    pub fn spawn(self: &Arc<Self>, source: Source, full: bool) {
         self.running.fetch_add(1, Ordering::SeqCst);
         let me = self.clone();
         tokio::spawn(async move {
             // Errors are stored on the files themselves; a failed sync is retried on the next change.
-            let _ = me.sync(&source, retry_failed).await;
+            let _ = me.sync(&source, full).await;
             if let Some(f) = &me.after_sync {
                 f();
             }
@@ -64,9 +67,8 @@ impl Indexer {
     }
 
     /// Compare disk and database, queue what changed, drop what is gone, then read the queued files.
-    /// `retry_failed` re-reads files that failed before (an explicit re-index), instead of waiting
-    /// for them to change.
-    pub async fn sync(&self, source: &Source, retry_failed: bool) -> AppResult<Summary> {
+    /// `full` re-reads every file (an explicit re-index) instead of only what changed on disk.
+    pub async fn sync(&self, source: &Source, full: bool) -> AppResult<Summary> {
         let _one_at_a_time = self.lock.lock().await;
         // The source may have been removed while we waited.
         if self.store.source(&source.id).await.is_err() {
@@ -100,10 +102,11 @@ impl Indexer {
             let kind = Kind::from_path(&f.path);
             let old = known.get(&path);
             let same = old.is_some_and(|o| o.size == f.size as i64 && o.mtime == f.mtime);
-            let settled = old.is_some_and(|o| {
-                matches!(o.status.as_str(), "ok" | "needs_ocr" | "unsupported")
-                    || (o.status == "failed" && !retry_failed)
-            });
+            let settled = !full
+                && old.is_some_and(|o| {
+                    matches!(o.status.as_str(), "ok" | "needs_ocr" | "unsupported")
+                        || o.status == "failed"
+                });
             if same && settled {
                 sum.unchanged += 1;
                 continue;
@@ -154,7 +157,7 @@ impl Indexer {
         }
 
         for row in self.store.queued_files(&source.id).await? {
-            if self.read_one(&row).await? {
+            if self.read_one(&row, full).await? {
                 sum.failed += 1;
             }
         }
@@ -162,13 +165,14 @@ impl Indexer {
     }
 
     /// Read one queued file and commit the result. Returns true when it failed.
-    async fn read_one(&self, row: &wm_store::FileRow) -> AppResult<bool> {
+    async fn read_one(&self, row: &wm_store::FileRow, force: bool) -> AppResult<bool> {
         self.store
             .set_file_status(&row.id, "indexing", None)
             .await?;
         let path = std::path::PathBuf::from(&row.path);
         let old_sha = row.sha256.clone();
-        let had_passages = self.store.passage_count(&row.id).await? > 0;
+        // A forced read never takes the "same hash, keep the passages" shortcut.
+        let had_passages = !force && self.store.passage_count(&row.id).await? > 0;
         let result = tokio::task::spawn_blocking(move || read_file(&path, &old_sha, had_passages))
             .await
             .map_err(|e| wm_types::AppError::new(wm_types::ErrorCode::Internal, e.to_string()))?;

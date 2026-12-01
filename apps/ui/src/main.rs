@@ -8,6 +8,7 @@ mod confirm;
 mod core;
 mod history;
 mod models;
+mod onboarding;
 mod settings;
 
 use leptos::prelude::*;
@@ -197,6 +198,23 @@ fn App() -> impl IntoView {
         collections.set(list);
     }
 
+    // First run: no collection and no answer model (not even a partial download) means a fresh install.
+    // `?demo=1&onboarding=1` shows it in a plain browser for design review.
+    let first_run = RwSignal::new(query("onboarding").is_some());
+    if core::available() {
+        spawn_local(async move {
+            let (Ok(c), Ok(m)) = (
+                core::action("collection_list", Value::Null).await,
+                core::action("model_list", Value::Null).await,
+            ) else {
+                return;
+            };
+            let c: Vec<Collection> = serde_json::from_value(c).unwrap_or_default();
+            let m: Vec<wm_types::InstalledModel> = serde_json::from_value(m).unwrap_or_default();
+            first_run.set(c.is_empty() && !m.iter().any(|m| m.role == wm_types::ModelRole::Answer));
+        });
+    }
+
     // Footer facts: the answer model that would be used now (8B if installed, else 4B, else any) and the
     // number of indexed files across collections.
     let active_model = RwSignal::new(None::<String>);
@@ -352,6 +370,18 @@ fn App() -> impl IntoView {
                 }}
             </main>
             <confirm::ConfirmHost store=store t=t />
+            <Show when=move || first_run.get()>
+                <div style="position: fixed; inset: 0; z-index: 40; background: var(--wm-bg-canvas); display: flex">
+                    <onboarding::Onboarding store=store t=t collections=collections
+                        on_done=Callback::new(move |id: Option<String>| {
+                            first_run.set(false);
+                            if let Some(id) = id {
+                                current.set(Some(id));
+                                set_view.set(View::Home);
+                            }
+                        }) />
+                </div>
+            </Show>
             <Show when=move || creating.get()>
                 <collection::NewCollection t=t collections=collections
                     on_close=Callback::new(move |_| creating.set(false))

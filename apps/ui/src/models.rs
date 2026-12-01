@@ -18,7 +18,7 @@ fn gb(bytes: u64) -> String {
     format!("{:.1}", bytes as f64 / GB)
 }
 
-fn demo() -> (Vec<CatalogModel>, Vec<InstalledModel>, SystemInfo) {
+pub(crate) fn demo() -> (Vec<CatalogModel>, Vec<InstalledModel>, SystemInfo) {
     let m = |id: &str, name: &str, role, size: f64, est: f64, fit, rec, installed| CatalogModel {
         id: id.into(),
         role,

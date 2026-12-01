@@ -3,6 +3,7 @@
 
 mod answer;
 mod ask;
+mod collection;
 mod core;
 mod models;
 
@@ -20,7 +21,7 @@ use icons::{icon_svg, Icon};
 const OWL: &str = include_str!("../../../design/logo/wisemann-mark.svg");
 
 /// Development outside the app: `?theme=dark&lang=vi`.
-fn query(key: &str) -> Option<String> {
+pub(crate) fn query(key: &str) -> Option<String> {
     let search = web_sys::window()?.location().search().ok()?;
     search.trim_start_matches('?').split('&').find_map(|kv| {
         let (k, v) = kv.split_once('=')?;
@@ -79,6 +80,7 @@ impl Store {
 #[derive(Clone, Copy, PartialEq)]
 enum View {
     Home,
+    Manage,
     Models,
     Settings,
 }
@@ -211,9 +213,44 @@ fn App() -> impl IntoView {
         collections.set(list);
     }
 
+    // Footer facts: the answer model that would be used now (8B if installed, else 4B, else any) and the
+    // number of indexed files across collections.
+    let active_model = RwSignal::new(None::<String>);
+    let indexed_files = Memo::new(move |_| collections.with(|c| c.iter().map(|c| c.stats.files).sum::<u32>()));
+    let refresh_model = move || {
+        spawn_local(async move {
+            let (Ok(inst), Ok(cat)) = (
+                core::action("model_list", Value::Null).await,
+                core::action("catalog_list", Value::Null).await,
+            ) else {
+                return;
+            };
+            let inst: Vec<wm_types::InstalledModel> = serde_json::from_value(inst).unwrap_or_default();
+            let cat: Vec<wm_types::CatalogModel> = serde_json::from_value(cat).unwrap_or_default();
+            let ready = |id: &str| inst.iter().any(|m| m.id == id && (m.status == "ready" || m.status == "loaded"));
+            let pick = ["qwen3-8b-q4_k_m", "qwen3-4b-q4_k_m"]
+                .iter()
+                .find(|id| ready(id))
+                .map(|id| id.to_string())
+                .or_else(|| {
+                    cat.iter()
+                        .find(|m| m.role == wm_types::ModelRole::Answer && ready(&m.id))
+                        .map(|m| m.id.clone())
+                });
+            active_model.set(pick.and_then(|id| cat.iter().find(|m| m.id == id).map(|m| m.name.clone())));
+        });
+    };
+    if core::available() {
+        refresh_model();
+        set_interval(refresh_model, std::time::Duration::from_secs(3));
+    } else if query("demo").is_some() {
+        active_model.set(Some("Qwen3 8B".into()));
+    }
+
     Effect::new(move |_| apply_to_page(&store.settings.get()));
     let t = Memo::new(move |_| Strings::new(store.settings.with(|s| s.locale)));
     let (view_, set_view) = signal(View::Home);
+    let creating = RwSignal::new(false);
     let label = move |k: &'static str| t.with(|t| t.get(k));
     let sig = move |k: &'static str| Signal::derive(move || t.with(|t| t.get(k)));
 
@@ -238,6 +275,10 @@ fn App() -> impl IntoView {
                         </a>
                     }
                 }).collect_view()}
+                <button class="wm-nav-item" type="button" on:click=move |_| creating.set(true)>
+                    <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Plus, 20)></span>
+                    <span>{move || label("nav-new-collection")}</span>
+                </button>
                 <div class="wm-sidebar__label">{move || label("nav-app")}</div>
                 <NavItem icon=Icon::History label=sig("nav-history") current=Signal::derive(|| false) on_click=Callback::new(|_| ()) />
                 <NavItem icon=Icon::Chip label=sig("nav-models") current=Signal::derive(move || view_.get() == View::Models)
@@ -245,18 +286,42 @@ fn App() -> impl IntoView {
                 <NavItem icon=Icon::Settings label=sig("nav-settings") current=Signal::derive(move || view_.get() == View::Settings)
                     on_click=Callback::new(move |_| set_view.set(View::Settings)) />
                 <div class="wm-sidebar__footer">
-                    <div class="wm-sidebar__status">
-                        <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Offline, 16)></span>
-                        <span>{move || label("status-offline")}</span>
+                    <div style="display: flex; justify-content: space-between; gap: var(--wm-space-2)">
+                        <span>{move || label("sb-model")}</span>
+                        {move || match active_model.get() {
+                            Some(name) => view! { <span style="color: var(--wm-text-on-sidebar)">{name}</span> }.into_any(),
+                            None => view! { <span style="color: var(--wm-sun)">{label("sb-none")}</span> }.into_any(),
+                        }}
+                    </div>
+                    <div style="display: flex; justify-content: space-between; gap: var(--wm-space-2)">
+                        <span>{move || label("sb-indexed")}</span>
+                        <span style="color: var(--wm-text-on-sidebar)">
+                            {move || t.with(|t| ask::tr(t, "sb-files", &[("n", &indexed_files.get().to_string())]))}
+                        </span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; gap: var(--wm-space-2)">
+                        <span>{move || label("sb-version")}</span>
+                        <span style="color: var(--wm-text-on-sidebar)">{env!("CARGO_PKG_VERSION")}</span>
                     </div>
                 </div>
             </nav>
             <main class="wm-main">
                 {move || match view_.get() {
                     View::Models => view! { <models::ModelsScreen t=t /> }.into_any(),
+                    View::Manage => match collections.get().into_iter().find(|c| Some(&c.id) == current.get().as_ref()) {
+                        Some(c) => view! {
+                            <collection::CollectionScreen collection=c collections=collections t=t
+                                on_back=Callback::new(move |_| set_view.set(View::Home))
+                                on_deleted=Callback::new(move |_| {
+                                    current.set(collections.with_untracked(|l| l.first().map(|c| c.id.clone())));
+                                    set_view.set(View::Home);
+                                }) />
+                        }.into_any(),
+                        None => ().into_any(),
+                    },
                     View::Settings => view! { <SettingsGeneral store=store t=t /> }.into_any(),
                     View::Home => match collections.get().into_iter().find(|c| Some(&c.id) == current.get().as_ref()) {
-                        Some(c) => view! { <ask::AskScreen collection=c t=t /> }.into_any(),
+                        Some(c) => view! { <ask::AskScreen collection=c t=t on_manage=Callback::new(move |_| set_view.set(View::Manage)) /> }.into_any(),
                         None => view! {
                             <div class="wm-main__body">
                                 <div class="wm-empty">
@@ -269,6 +334,15 @@ fn App() -> impl IntoView {
                     },
                 }}
             </main>
+            <Show when=move || creating.get()>
+                <collection::NewCollection t=t collections=collections
+                    on_close=Callback::new(move |_| creating.set(false))
+                    on_created=Callback::new(move |id: String| {
+                        creating.set(false);
+                        current.set(Some(id));
+                        set_view.set(View::Manage);
+                    }) />
+            </Show>
         </div>
     }
 }

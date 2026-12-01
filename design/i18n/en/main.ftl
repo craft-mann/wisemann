@@ -247,3 +247,83 @@ models-stat-disk = Free disk space
 models-context-value = { $k }k tokens
 models-gb-total = { $gb } GB
 nav-app = App
+
+## Sidebar footer
+sb-model = Model
+sb-none = None loaded
+sb-indexed = Indexed
+sb-files = { $n ->
+    [one] 1 file
+   *[other] { $n } files
+}
+sb-version = Version
+
+## Collection screen
+col-back = Back to questions
+col-meta = { $files ->
+    [one] 1 file
+   *[other] { $files } files
+} · { $passages ->
+    [one] 1 passage
+   *[other] { $passages } passages
+}
+col-more = More
+col-reindex = Re-index all
+col-add = Add folder or files
+col-add-folder = Folder
+col-add-files = Files
+col-tab-sources = Sources
+col-tab-files = Files
+col-indexing = { $n ->
+    [one] Indexing 1 changed file
+   *[other] Indexing { $n } changed files
+}
+col-progress = { $done } of { $total } files
+col-location = Location
+col-files = Files
+col-watching = Watching
+col-status = Status
+col-folder = Folder, includes subfolders
+col-folder-flat = Folder
+col-single = Single file
+col-on = On
+col-off = Off
+col-updating = Updating
+col-uptodate = Up to date
+col-needs-ocr = { $n ->
+    [one] 1 file needs OCR
+   *[other] { $n } files need OCR
+}
+col-remove-source = Remove
+col-no-sources = No folders yet. Add a folder or files to start.
+col-err-title = { $n ->
+    [one] 1 file couldn't be read
+   *[other] { $n } files couldn't be read
+}
+col-err-body = { $m ->
+    [one] The other file is indexed and answers questions as usual.
+   *[other] The other { $m } files are indexed and answer questions as usual.
+}
+col-file = File
+col-problem = Problem
+col-fix = What to do
+col-p-encrypted = Password protected
+col-f-encrypted = Save an unprotected copy in the folder.
+col-p-locked = Open in another app
+col-f-locked = WiseMann retries when the other app closes it.
+col-p-unsupported = File type not supported
+col-f-unsupported = Export it as PDF or Word.
+col-p-ocr = Needs OCR
+col-f-ocr = Scanned pages can't be read yet.
+col-p-failed = Couldn't be read
+col-f-failed = Try re-indexing the collection.
+col-del-menu = Delete collection…
+col-del-title = Delete { $name }?
+col-del-body = Your files stay where they are; only the index and saved answers are removed. You can add the folders again later.
+col-del-btn = Delete collection
+col-new-title = New collection
+col-new-name = Name
+col-create = Create
+col-create-error = Couldn't create the collection. Check that the name isn't already used.
+col-add-error = Couldn't add that. Check that the folder or file still exists.
+col-manage = Manage

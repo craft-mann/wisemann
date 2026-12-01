@@ -1,0 +1,8 @@
+/* App shell (not part of the design artboards, which are static): the window never scrolls. The sidebar
+   stays put and only the main area scrolls, so a long answer or table keeps navigation in view. */
+html, body { overflow: hidden; }
+.wm-app { position: relative; height: 100vh; min-height: 0; overflow: hidden; }
+.wm-sidebar { height: 100vh; overflow-y: auto; }
+.wm-main { height: 100vh; min-height: 0; overflow: hidden; }
+.wm-main__header { flex: none; }
+.wm-main__body { min-height: 0; }

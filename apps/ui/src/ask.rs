@@ -29,7 +29,11 @@ enum Outcome {
 pub fn tr(t: &Strings, key: &str, args: &[(&str, &str)]) -> String {
     let mut a = FluentArgs::new();
     for (k, v) in args {
-        a.set(*k, v.to_string());
+        // Whole numbers go in as numbers so Fluent plural selectors work; everything else stays text.
+        match v.parse::<i64>() {
+            Ok(n) => a.set(*k, n),
+            Err(_) => a.set(*k, v.to_string()),
+        }
     }
     t.get_args(key, Some(&a))
 }
@@ -118,7 +122,11 @@ fn AnswerView(
 }
 
 #[component]
-pub fn AskScreen(collection: Collection, t: Memo<Strings>) -> impl IntoView {
+pub fn AskScreen(
+    collection: Collection,
+    t: Memo<Strings>,
+    on_manage: Callback<()>,
+) -> impl IntoView {
     let (turns, set_turns) = signal(Vec::<Turn>::new());
     let (thread, set_thread) = signal(None::<String>);
     let (text, set_text) = signal(String::new());
@@ -195,6 +203,10 @@ pub fn AskScreen(collection: Collection, t: Memo<Strings>) -> impl IntoView {
                 <header class="wm-main__header">
                     <h1 class="wm-text-title">{name.clone()}</h1>
                     <span class="wm-badge wm-badge--accent">{move || t.with(|t| t.get("ask-strict-on"))}</span>
+                    <button type="button" class="wm-btn wm-btn--sm" style="margin-left: auto" on:click=move |_| on_manage.run(())>
+                        <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Folder, 16)></span>
+                        {move || t.with(|t| t.get("col-manage"))}
+                    </button>
                 </header>
                 <div class="wm-main__body">
                     {

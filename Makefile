@@ -1,4 +1,4 @@
-.PHONY: check test fmt lint deny ui dev bundle release parity
+.PHONY: check test fmt lint deny ui dev bundle release parity dmg notarize verify-release
 
 check: fmt lint test
 
@@ -27,6 +27,20 @@ dev:
 bundle:
 	packaging/macos/bundle.sh
 
-# Run by the maintainer on a Mac with the Developer ID certificate. Never in CI.
+# Release (Apple Silicon only; there is no x86_64 build). Run by the maintainer on a Mac with the Developer ID
+# certificate: WM_SIGN_IDENTITY plus notary credentials (see packaging/macos/notarize.sh). Never in CI.
+VERSION := $(shell awk '/^\[workspace\.package\]/{f=1;next} /^\[/{f=0} f && /^version *=/{gsub(/^[^"]*"|".*$$/,""); print; exit}' Cargo.toml)
+DMG ?= target/bundle/WiseMann-$(VERSION)-arm64.dmg
+
+dmg:
+	packaging/macos/dmg.sh target/bundle/WiseMann.app "$(DMG)"
+
+notarize:
+	packaging/macos/notarize.sh "$(DMG)"
+
+verify-release:
+	packaging/macos/verify-release.sh $(ARGS) "$(DMG)"
+
+# bundle (signed, hardened) -> dmg -> notarize + staple -> verify. ARGS=--allow-unsigned for local trials.
 release:
 	packaging/macos/release.sh

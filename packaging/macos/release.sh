@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
-# Local release: build, sign (Developer ID), notarize, staple, DMG, checksum, publish.
-# Run by the maintainer on a Mac with the CraftMann Developer ID certificate. Never in CI.
-# Implemented in M7; this stub only documents the contract so nothing signs by accident.
+# Local release for Apple Silicon: build, sign (Developer ID), DMG, notarize, staple, verify, checksum.
+# Run by the maintainer on a Mac with the Developer ID certificate. Never in CI.
+#   WM_SIGN_IDENTITY   "Developer ID Application: NAME (TEAMID)" (or its SHA-1) in an unlocked keychain
+#   notary credentials as in notarize.sh (APPLE_API_KEY_* | APPLE_ID/TEAM_ID/APP_PASSWORD | WM_NOTARY_PROFILE)
+# Publishing (gh release create) stays a manual step after you have tried the DMG.
 set -euo pipefail
-echo "release.sh is implemented in milestone M7 (spec 02, Signing and release)." >&2
-echo "Steps: bundle.sh -> codesign --options runtime + entitlements.plist -> notarytool submit --wait -> stapler staple -> hdiutil DMG -> shasum -a 256 -> gh release create vX.Y.Z" >&2
-exit 1
+cd "$(dirname "$0")/../.."
+case "${WM_SIGN_IDENTITY:-}" in ""|"-") echo "release.sh: set WM_SIGN_IDENTITY to your Developer ID Application identity" >&2; exit 1 ;; esac
+bash packaging/macos/notarize.sh --check-env >/dev/null || { bash packaging/macos/notarize.sh --check-env; exit 1; }
+VERSION="$(awk '/^\[workspace\.package\]/{f=1;next} /^\[/{f=0} f && /^version *=/{gsub(/^[^"]*"|".*$/,""); print; exit}' Cargo.toml)"
+DMG="target/bundle/WiseMann-$VERSION-arm64.dmg"
+bash packaging/macos/bundle.sh
+bash packaging/macos/dmg.sh target/bundle/WiseMann.app "$DMG"
+bash packaging/macos/notarize.sh "$DMG"
+bash packaging/macos/verify-release.sh "$DMG"
+echo "release ready: $DMG (and $DMG.sha256)"

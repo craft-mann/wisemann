@@ -66,6 +66,55 @@ pub struct Daemon {
 }
 
 impl Daemon {
+    /// `ask` with hooks to watch the draft stream and to stop it (the desktop app uses these; the CLI and
+    /// MCP get the finished, verified answer from `ask`).
+    pub async fn ask_with(
+        &self,
+        collection: &str,
+        question: &str,
+        thread: Option<&str>,
+        model: Option<&str>,
+        hooks: ask::Hooks,
+    ) -> AppResult<Answer> {
+        let catalog = self.catalog_list().await?;
+        let ctx = move |id: &str| {
+            catalog
+                .iter()
+                .find(|m| m.id == id)
+                .map(|m| m.context_tokens)
+                .unwrap_or(4096)
+        };
+        // No model named: the one the user chose in Models, if it is still installed.
+        let settings = self.settings.load();
+        let chosen = match (model, settings.answer_model.as_deref()) {
+            (None, Some(id)) => {
+                let installed = self.store.list_models().await?;
+                installed
+                    .iter()
+                    .any(|m| m.id == id && (m.status == "ready" || m.status == "loaded"))
+                    .then(|| id.to_owned())
+            }
+            _ => None,
+        };
+        let model = model.or(chosen.as_deref());
+        ask::ask(
+            &self.store,
+            &self.engines,
+            ctx,
+            ask::Request {
+                collection,
+                question,
+                thread,
+                model,
+            },
+            settings.strict_default,
+            hooks,
+        )
+        .await
+    }
+}
+
+impl Daemon {
     pub async fn open(data_dir: impl Into<PathBuf>) -> AppResult<Arc<Daemon>> {
         Self::open_with(data_dir, Options::default()).await
     }
@@ -339,27 +388,8 @@ impl Backend for Daemon {
         thread: Option<&str>,
         model: Option<&str>,
     ) -> AppResult<Answer> {
-        let catalog = self.catalog_list().await?;
-        let ctx = move |id: &str| {
-            catalog
-                .iter()
-                .find(|m| m.id == id)
-                .map(|m| m.context_tokens)
-                .unwrap_or(4096)
-        };
-        ask::ask(
-            &self.store,
-            &self.engines,
-            ctx,
-            ask::Request {
-                collection,
-                question,
-                thread,
-                model,
-            },
-            self.settings.load().strict_default,
-        )
-        .await
+        self.ask_with(collection, question, thread, model, ask::Hooks::default())
+            .await
     }
 
     async fn thread_list(

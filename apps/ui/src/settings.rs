@@ -318,6 +318,7 @@ pub fn SettingsScreen(store: Store, t: Memo<Strings>) -> impl IntoView {
                                 <div style="color: var(--wm-text-secondary)">{move || t.with(|t| tr(t, "set-about-ver", &[("v", env!("CARGO_PKG_VERSION"))]))}</div>
                             </div>
                             <p style="margin: 0; max-width: 35rem; color: var(--wm-text-secondary)">{move || t.with(|t| t.get("set-about-body"))}</p>
+                            <crate::brand::CraftMannBadge t=t />
                             <p class="wm-text-caption" style="margin: 0; color: var(--wm-text-muted)">{move || t.with(|t| t.get("set-about-oss"))}</p>
                         </div>
                     }.into_any(),

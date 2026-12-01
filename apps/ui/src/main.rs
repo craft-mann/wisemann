@@ -3,6 +3,7 @@
 
 mod answer;
 mod ask;
+mod brand;
 mod collection;
 mod confirm;
 mod core;
@@ -231,19 +232,8 @@ fn App() -> impl IntoView {
             let inst: Vec<wm_types::InstalledModel> =
                 serde_json::from_value(inst).unwrap_or_default();
             let cat: Vec<wm_types::CatalogModel> = serde_json::from_value(cat).unwrap_or_default();
-            let ready = |id: &str| {
-                inst.iter()
-                    .any(|m| m.id == id && (m.status == "ready" || m.status == "loaded"))
-            };
-            let pick = ["qwen3-8b-q4_k_m", "qwen3-4b-q4_k_m"]
-                .iter()
-                .find(|id| ready(id))
-                .map(|id| id.to_string())
-                .or_else(|| {
-                    cat.iter()
-                        .find(|m| m.role == wm_types::ModelRole::Answer && ready(&m.id))
-                        .map(|m| m.id.clone())
-                });
+            let chosen = store.settings.with_untracked(|s| s.answer_model.clone());
+            let pick = models::effective_answer(chosen.as_deref(), &inst, &cat);
             active_model
                 .set(pick.and_then(|id| cat.iter().find(|m| m.id == id).map(|m| m.name.clone())));
         });
@@ -342,7 +332,7 @@ fn App() -> impl IntoView {
                                 set_view.set(View::Home);
                             }) />
                     }.into_any(),
-                    View::Models => view! { <models::ModelsScreen t=t /> }.into_any(),
+                    View::Models => view! { <models::ModelsScreen store=store t=t /> }.into_any(),
                     View::Manage => match selected_collection() {
                         Some(c) => view! {
                             <collection::CollectionScreen collection=c collections=collections t=t

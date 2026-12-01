@@ -230,8 +230,7 @@ pub fn Onboarding(
                             </div>
                             <div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
                                 <span class="wm-sidebar__brand-name" style="font-size: 26px; line-height: 34px">"Wise"<b>"Mann"</b></span>
-                                <span class="wm-text-small" style="color: var(--wm-text-secondary)">{move || t.with(|t| t.get("wel-by"))}" CraftMann"</span>
-                                <span class="wm-text-caption" style="color: var(--wm-text-muted)">{move || t.with(|t| t.get("wel-by-tag"))}</span>
+                                <crate::brand::CraftMannBadge t=t full=true centered=true />
                             </div>
                             <h1 class="wm-text-display" style="margin: 0">{move || t.with(|t| t.get("wel-title"))}</h1>
                             <p class="wm-text-body-lg" style="margin: 0; color: var(--wm-text-secondary)">{move || t.with(|t| t.get("wel-body"))}</p>

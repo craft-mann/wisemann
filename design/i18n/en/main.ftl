@@ -442,3 +442,9 @@ onb-coll-finish = Start asking
 onb-coll-chosen = Folder: { $path }
 onb-dl-progress = Downloading models: { $percent }%
 onb-dl-done = Models are ready.
+
+## Models: one list
+model-use = Use this model
+model-in-use = In use
+model-resume = Resume
+model-retry = Try again

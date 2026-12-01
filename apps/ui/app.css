@@ -6,3 +6,8 @@ html, body { overflow: hidden; }
 .wm-main { height: 100vh; min-height: 0; overflow: hidden; }
 .wm-main__header { flex: none; }
 .wm-main__body { min-height: 0; }
+
+/* CraftMann endorsement mark: the brass bar is the CraftMann brand colour (not a WiseMann token). */
+.cm-brass { fill: #C98A12; }
+:root[data-theme="dark"] .cm-brass { fill: #F0B43C; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cm-brass { fill: #F0B43C; } }

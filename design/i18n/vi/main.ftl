@@ -407,3 +407,9 @@ onb-coll-finish = Bắt đầu hỏi
 onb-coll-chosen = Thư mục: { $path }
 onb-dl-progress = Đang tải mô hình: { $percent }%
 onb-dl-done = Các mô hình đã sẵn sàng.
+
+## Mô hình: một danh sách
+model-use = Dùng mô hình này
+model-in-use = Đang dùng
+model-resume = Tiếp tục
+model-retry = Thử lại

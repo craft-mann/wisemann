@@ -188,6 +188,9 @@ pub struct Settings {
     pub network_allowed: bool,
     /// Default for new collections (FR-ASK-04).
     pub strict_default: bool,
+    /// The answer model to use when a question names none (the Models screen's "Use this model"). `None`
+    /// means the built-in preference: Qwen3 8B, then 4B, then whatever is installed.
+    pub answer_model: Option<String>,
     /// Master switch for the CLI, MCP and other apps (FR-AGT-04). Off by default.
     pub agent_access: bool,
     /// Per-action overrides of the default tier behaviour (FR-AGT-05). Keyed by action name.
@@ -204,6 +207,7 @@ impl Default for Settings {
             global_shortcut: "Alt+Space".into(),
             network_allowed: true,
             strict_default: true,
+            answer_model: None,
             agent_access: false,
             tool_policy: BTreeMap::new(),
         }

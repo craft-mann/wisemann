@@ -1,6 +1,7 @@
 //! The ask pipeline: retrieve, generate from numbered passages, verify every sentence, persist.
 //! "Cited or silent": nothing the model said reaches the user unless a passage supports it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -50,6 +51,25 @@ pub fn card(
     }
 }
 
+/// What a caller can watch and do while an answer is being made (the desktop app streams it, FR-ASK-02).
+/// `on_piece` receives each new piece of the model's draft as it is generated; `on_phase("verifying")`
+/// fires when generation ends and the sources are being checked; setting `cancel` stops generation at the
+/// next piece. The draft is a draft: nothing is an answer until every sentence has been checked.
+#[derive(Clone, Default)]
+pub struct Hooks {
+    pub on_piece: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+    pub on_phase: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
+    pub cancel: Option<Arc<AtomicBool>>,
+}
+
+impl Hooks {
+    fn cancelled(&self) -> bool {
+        self.cancel
+            .as_ref()
+            .is_some_and(|c| c.load(Ordering::SeqCst))
+    }
+}
+
 /// What the user asked, and where.
 pub struct Request<'a> {
     pub collection: &'a str,
@@ -64,6 +84,7 @@ pub async fn ask(
     ctx_for: impl Fn(&str) -> u32,
     req: Request<'_>,
     strict_default: bool,
+    hooks: Hooks,
 ) -> AppResult<Answer> {
     let Request {
         collection,
@@ -172,22 +193,39 @@ pub async fn ask(
     // 2. Nothing retrieved: say so without calling the model.
     let (status, text, cites, removed, model_id, latency) = if passages.is_empty() {
         finish("not_found", String::new(), vec![], 0, None)
+    } else if hooks.cancelled() {
+        // Stopped before the model started: nothing was said, so there is nothing to show.
+        finish("stopped", String::new(), vec![], 0, None)
     } else {
         // 3. Generate from the numbered passages.
         let (model_id, generator) = engines.generator(model, ctx_for).await?;
         let messages = wm_answer::build_messages(question, &passages, &history);
         let g = generator.clone();
+        let h = hooks.clone();
         let reply = tokio::task::spawn_blocking(move || {
             let m: Vec<(&str, &str)> = messages
                 .iter()
                 .map(|(r, c)| (r.as_str(), c.as_str()))
                 .collect();
-            g.generate(&m, MAX_NEW_TOKENS, |_| true)
+            g.generate(&m, MAX_NEW_TOKENS, |piece| {
+                if h.cancelled() {
+                    return false;
+                }
+                if let Some(f) = &h.on_piece {
+                    f(piece);
+                }
+                true
+            })
         })
         .await
         .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;
 
-        // 4. Verify every sentence against the passage it cites.
+        // 4. Verify every sentence against the passage it cites. A stopped answer is verified too: only the
+        // sentences that are already supported are kept ("cited or silent" holds when the user hits Stop).
+        let stopped = hooks.cancelled();
+        if let Some(f) = &hooks.on_phase {
+            f("verifying");
+        }
         let (ps, emb, rr) = (passages.clone(), embedder.clone(), reranker.clone());
         let threshold = if rr.is_some() {
             RERANK_SUPPORT
@@ -201,6 +239,13 @@ pub async fn ask(
         .await
         .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;
         match verified.status {
+            Status::NotFound if stopped => finish(
+                "stopped",
+                String::new(),
+                vec![],
+                verified.removed_sentences,
+                Some(model_id),
+            ),
             Status::NotFound => finish(
                 "not_found",
                 String::new(),
@@ -223,7 +268,7 @@ pub async fn ask(
                     })
                     .collect();
                 finish(
-                    "complete",
+                    if stopped { "stopped" } else { "complete" },
                     verified.text,
                     cites,
                     verified.removed_sentences,

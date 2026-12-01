@@ -10282,6 +10282,7 @@ name = "wm-answer"
 version = "0.1.0"
 dependencies = [
  "serde",
+ "serde_json",
  "wm-store",
  "wm-types",
 ]

@@ -12,5 +12,6 @@ workspace = true
 
 [dependencies]
 wm-types.workspace = true
+serde_json.workspace = true
 wm-store.workspace = true
 serde.workspace = true

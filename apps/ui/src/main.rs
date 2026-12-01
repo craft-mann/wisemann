@@ -5,6 +5,7 @@ mod answer;
 mod ask;
 mod brand;
 mod collection;
+mod compare;
 mod confirm;
 mod core;
 mod history;
@@ -87,6 +88,7 @@ impl Store {
 enum View {
     Home,
     Manage,
+    Compare,
     History,
     Models,
     Settings,
@@ -268,6 +270,8 @@ fn App() -> impl IntoView {
     let creating = RwSignal::new(false);
     // A conversation chosen in History, opened by the Ask screen when it is built.
     let open_thread = RwSignal::new(None::<String>);
+    // The answer being compared: (thread id, message id). Back returns to that conversation.
+    let comparing = RwSignal::new(None::<(String, String)>);
     let label = move |k: &'static str| t.with(|t| t.get(k));
     let sig = move |k: &'static str| Signal::derive(move || t.with(|t| t.get(k)));
 
@@ -326,6 +330,15 @@ fn App() -> impl IntoView {
             </nav>
             <main class="wm-main">
                 {move || match view_.get() {
+                    View::Compare => match comparing.get_untracked() {
+                        Some((tid, mid)) => view! {
+                            <compare::CompareScreen message=mid t=t on_back=Callback::new(move |_| {
+                                open_thread.set(Some(tid.clone()));
+                                set_view.set(View::Home);
+                            }) />
+                        }.into_any(),
+                        None => ().into_any(),
+                    },
                     View::History => view! {
                         <history::HistoryScreen collections=collections t=t
                             on_open=Callback::new(move |(cid, tid): (String, String)| {
@@ -348,7 +361,7 @@ fn App() -> impl IntoView {
                     },
                     View::Settings => view! { <settings::SettingsScreen store=store t=t /> }.into_any(),
                     View::Home => match selected_collection() {
-                        Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) on_history=Callback::new(move |_| set_view.set(View::History)) /> }.into_any(),
+                        Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) on_history=Callback::new(move |_| set_view.set(View::History)) on_compare=Callback::new(move |ids: (String, String)| { comparing.set(Some(ids)); set_view.set(View::Compare); }) /> }.into_any(),
                         None => view! {
                             <div class="wm-main__body">
                                 <div class="wm-empty">

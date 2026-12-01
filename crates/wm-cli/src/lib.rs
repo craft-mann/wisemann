@@ -41,6 +41,11 @@ pub enum Command {
         #[command(subcommand)]
         what: SourceCmd,
     },
+    /// Compare the passages an answer cited side by side (needs an answer that cites two or more).
+    Compare {
+        /// Id of the answer message (see `thread show`).
+        message: String,
+    },
     /// Ask a question about a collection. The answer cites its sources, or says it found nothing.
     Ask {
         /// Collection id or name.
@@ -240,6 +245,7 @@ impl Command {
                 ),
                 SourceCmd::Remove { id } => ("source_remove", json!({ "id": id })),
             },
+            Command::Compare { message } => ("compare", json!({ "message": message })),
             Command::Ask {
                 collection,
                 question,
@@ -417,6 +423,7 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
             s.get("cli-done")
         }
         "ask" => render_answer(v, s),
+        "compare" => render_comparison(v, s),
         "thread_list" => match v.as_array() {
             Some(a) if !a.is_empty() => a
                 .iter()
@@ -532,6 +539,45 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
 }
 
 /// An answer as text: the answer, then its numbered sources. "Not found" says so and nothing else.
+fn render_comparison(v: &serde_json::Value, s: &wm_i18n::Strings) -> String {
+    let text = |x: &serde_json::Value| x.as_str().unwrap_or("").to_owned();
+    let mut out = String::new();
+    if !text(&v["title"]).is_empty() {
+        out.push_str(&format!("{}\n\n", text(&v["title"])));
+    }
+    if !text(&v["summary"]).is_empty() {
+        out.push_str(&format!("{}\n\n", text(&v["summary"])));
+    }
+    for c in v["columns"].as_array().into_iter().flatten() {
+        let loc = match (c["page"].as_u64(), c["section"].as_str()) {
+            (Some(p), _) => format!(" · page {p}"),
+            (None, Some(sec)) => format!(" · {sec}"),
+            _ => String::new(),
+        };
+        let replaced = c["superseded_by"]
+            .as_u64()
+            .map(|n| format!(" ({} [{n}])", s.get("cli-compare-superseded")))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "[{}] {}{}{}\n",
+            c["n"],
+            text(&c["file_name"]),
+            loc,
+            replaced
+        ));
+    }
+    for r in v["rows"].as_array().into_iter().flatten() {
+        let cells: Vec<String> = r["cells"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|c| format!("[{}] {}", c["n"], text(&c["text"])))
+            .collect();
+        out.push_str(&format!("\n{}: {}", text(&r["aspect"]), cells.join(" | ")));
+    }
+    out.trim_end().to_owned()
+}
+
 fn render_answer(v: &serde_json::Value, s: &wm_i18n::Strings) -> String {
     let text = |x: &serde_json::Value| x.as_str().unwrap_or("").to_owned();
     if v["status"] == "not_found" {

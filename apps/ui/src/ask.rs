@@ -142,8 +142,12 @@ fn AnswerView(
     searched: u32,
     set_selected: WriteSignal<Option<u32>>,
     t: Memo<Strings>,
+    on_compare: Callback<(String, String)>,
 ) -> impl IntoView {
     let stopped = answer.status == "stopped";
+    let ids = (answer.thread_id.clone(), answer.message_id.clone());
+    // Comparing needs two or more cited passages.
+    let can_compare = answer.citations.len() >= 2;
     if stopped && (answer.citations.is_empty() || answer.text.is_empty()) {
         return view! {
             <article class="wm-answer wm-answer--not-found">
@@ -184,6 +188,16 @@ fn AnswerView(
                     a.set("count", searched as i64);
                     t.get_args("ask-searched", Some(&a))
                 })}
+                {can_compare.then(|| {
+                    let ids = ids.clone();
+                    view! {
+                        <button type="button" class="wm-btn wm-btn--sm wm-btn--ghost" style="margin-left: var(--wm-space-3)"
+                            on:click=move |_| on_compare.run(ids.clone())>
+                            <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Compare, 16)></span>
+                            {move || t.with(|t| t.get("ask-compare"))}
+                        </button>
+                    }
+                })}
             </div>
         </article>
     }
@@ -197,6 +211,8 @@ pub fn AskScreen(
     on_manage: Callback<()>,
     /// "See all history": open the History screen.
     on_history: Callback<()>,
+    /// "Compare side by side" on an answer: (thread id, message id).
+    on_compare: Callback<(String, String)>,
     /// Resume this conversation (from History) instead of starting a new one.
     open_thread: Option<String>,
 ) -> impl IntoView {
@@ -443,7 +459,7 @@ pub fn AskScreen(
                                                 </article>
                                             }.into_any(),
                                             Outcome::Answer(a) => view! {
-                                                <AnswerView answer=a collection=name searched=searched set_selected=set_selected t=t />
+                                                <AnswerView answer=a collection=name searched=searched set_selected=set_selected t=t on_compare=on_compare />
                                             }.into_any(),
                                             Outcome::Failed(e) => {
                                                 let (title, body) = match e.code {

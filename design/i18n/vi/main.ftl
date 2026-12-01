@@ -437,3 +437,19 @@ hist-all = Xem toàn bộ lịch sử
 hist-today-at = Hôm nay, { $time }
 hist-sources-n = { $n } nguồn
 hist-none = Bộ sưu tập này chưa có câu hỏi nào.
+
+## So sánh (mô tả hành động, FR-CMP)
+action-compare-desc = So sánh cạnh nhau các đoạn mà một câu trả lời đã trích dẫn: tóm tắt một dòng, bảng theo khía cạnh và phần văn bản bị tài liệu sau đó loại bỏ. Mỗi ô đều được đối chiếu với đoạn gốc. Cần câu trả lời trích dẫn ít nhất hai đoạn.
+cli-compare-superseded = bị thay bởi
+
+## Màn hình so sánh (FR-CMP-01/02)
+cmp-back = Quay lại câu trả lời
+cmp-title-default = So sánh
+cmp-export = Xuất bản so sánh
+cmp-copied = Đã sao chép
+cmp-loading = Đang so sánh các đoạn được trích dẫn…
+cmp-error = Không so sánh được các đoạn này. Hãy thử lại.
+cmp-aspect = Khía cạnh
+cmp-none = Không đề cập
+cmp-superseded = Bị loại bỏ hoặc thay thế bởi [{ $n }]
+cmp-dropped = { $n } nhận định không đối chiếu được với đoạn gốc nên đã bị bỏ.

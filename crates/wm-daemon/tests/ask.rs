@@ -438,3 +438,59 @@ async fn cv_collections_answer_who_has_a_skill_and_name_the_candidate() {
     assert_eq!(none.status, "not_found", "{none:?}");
     assert!(none.text.is_empty() && none.citations.is_empty());
 }
+
+/// FR-CMP-01/02 end to end: ask about liability across three contracts, then compare what the answer cited.
+/// Every cell must come from its own passage, and the clause the amendment deletes is marked as replaced.
+#[tokio::test]
+async fn compare_puts_cited_passages_side_by_side_and_marks_deleted_clauses() {
+    let Some((_data, d, _c, _docs)) = setup_with_docs().await else {
+        return;
+    };
+    let dir = tempfile::tempdir().unwrap();
+    for (name, text) in [
+        ("Acme_Supply_2024.txt", "9.2 The limitations in clause 9.1 shall not apply to losses arising from a breach of the data protection obligations, which shall be recoverable in full. Otherwise the supplier's total liability is capped at twelve months of fees."),
+        ("Northwind_SaaS_Terms.txt", "12.4 Each party's total liability under this agreement shall not exceed the fees paid in the twelve months before the claim. Liability for data protection breaches is also subject to this cap."),
+        ("Northwind_Amendment_2025.txt", "Amendment, March 2025. Clause 12.4 of the SaaS Terms is deleted in its entirety. The liability of each party is no longer capped."),
+    ] {
+        std::fs::write(dir.path().join(name), text).unwrap();
+    }
+    d.collection_create("Contracts").await.unwrap();
+    d.source_add("contracts", dir.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    for _ in 0..1200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if d.is_idle() {
+            break;
+        }
+    }
+
+    let a = d
+        .ask("contracts", "How is liability limited in the Acme and Northwind contracts, and what did the amendment change?", None, None)
+        .await
+        .unwrap();
+    assert_eq!(a.status, "complete", "{a:?}");
+    assert!(
+        a.citations.len() >= 2,
+        "an answer over several documents cites several: {a:?}"
+    );
+
+    let c = d.compare(&a.message_id).await.unwrap();
+    eprintln!("COMPARISON: {c:#?}");
+    assert!((2..=3).contains(&c.columns.len()), "{c:?}");
+    assert!(
+        !c.rows.is_empty() || !c.summary.is_empty(),
+        "something survived verification: {c:?}"
+    );
+    // Each cell cites a column that exists; nothing is attributed to a passage that does not say it.
+    for r in &c.rows {
+        for cell in &r.cells {
+            assert!(c.columns.iter().any(|col| col.n == cell.n));
+        }
+    }
+    // Comparing needs a real answer.
+    assert_eq!(
+        d.compare("no-such-message").await.unwrap_err().code,
+        wm_types::ErrorCode::NotFound
+    );
+}

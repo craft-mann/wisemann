@@ -475,3 +475,22 @@ hist-sources-n = { $n ->
    *[other] { $n } sources
 }
 hist-none = No questions in this collection yet.
+
+## Compare (action description, FR-CMP)
+action-compare-desc = Compare the passages an answer cited side by side: a one-line summary, an aspect table, and any text a later document removes. Every cell is checked against its passage. Needs an answer that cites at least two passages.
+cli-compare-superseded = replaced by
+
+## Compare screen (FR-CMP-01/02)
+cmp-back = Back to answer
+cmp-title-default = Comparison
+cmp-export = Export comparison
+cmp-copied = Copied
+cmp-loading = Comparing the cited passages…
+cmp-error = Couldn't compare these passages. Try again.
+cmp-aspect = Aspect
+cmp-none = Not mentioned
+cmp-superseded = Removed or replaced by [{ $n }]
+cmp-dropped = { $n ->
+    [one] 1 statement couldn't be checked against its passage and was left out.
+   *[other] { $n } statements couldn't be checked against their passages and were left out.
+}

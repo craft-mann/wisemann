@@ -148,6 +148,26 @@ impl Store {
         .await
     }
 
+    /// The question an answer replies to: the user message just before it in the same thread. `None` when the
+    /// message does not exist.
+    pub async fn message_question(&self, message_id: &str) -> AppResult<Option<String>> {
+        let m = s(message_id);
+        self.run(move |c| {
+            c.query_row(
+                "SELECT (SELECT u.content FROM message u
+                          WHERE u.thread_id = a.thread_id AND u.role = 'user'
+                            AND (u.created_at < a.created_at OR (u.created_at = a.created_at AND u.rowid < a.rowid))
+                          ORDER BY u.created_at DESC, u.rowid DESC LIMIT 1)
+                 FROM message a WHERE a.id = ?",
+                params![m],
+                |r| r.get::<_, Option<String>>(0),
+            )
+            .optional()
+        })
+        .await
+        .map(|o| o.map(|q| q.unwrap_or_default()))
+    }
+
     pub async fn message_citations(&self, message_id: &str) -> AppResult<Vec<CitationRow>> {
         let m = s(message_id);
         self.run(move |c| {

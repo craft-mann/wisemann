@@ -364,6 +364,57 @@ pub struct FileInfo {
     pub indexed_at: Option<i64>,
 }
 
+// ---- Compare (M5, FR-CMP) ----
+
+/// One column of a comparison: a cited passage, shown as written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompareColumn {
+    /// 1-based column number; the cells and the summary refer to it as `[n]`.
+    pub n: u32,
+    pub passage_id: String,
+    pub file_name: String,
+    pub page: Option<u32>,
+    pub section: Option<String>,
+    pub text: String,
+    /// The sentence the answer rested on, as character offsets into `text`.
+    pub span_start: u32,
+    pub span_end: u32,
+    /// Another column's number whose document deletes, replaces or amends this text (FR-CMP-02): the UI
+    /// shows this passage struck through with that citation.
+    pub superseded_by: Option<u32>,
+}
+
+/// What one passage says about one aspect. Only cells the passage supports survive verification.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompareCell {
+    /// The column it comes from.
+    pub n: u32,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompareRow {
+    pub aspect: String,
+    /// At most one cell per column; a column with no cell says nothing about this aspect.
+    pub cells: Vec<CompareCell>,
+}
+
+/// Two or three cited passages side by side, with a one-line summary and an aspect table, each cell
+/// checked against its passage (FR-CMP-01).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Comparison {
+    pub message_id: String,
+    pub title: String,
+    /// One verified sentence with `[n]` markers; empty when nothing could be verified.
+    pub summary: String,
+    pub columns: Vec<CompareColumn>,
+    pub rows: Vec<CompareRow>,
+    /// Summary sentences and cells that were dropped because their passage did not support them.
+    pub removed: u32,
+    pub model_id: Option<String>,
+    pub latency_ms: u64,
+}
+
 // ---- Models (M3) ----
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

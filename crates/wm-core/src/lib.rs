@@ -6,8 +6,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use wm_types::{
     ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, CatalogModel, Collection,
-    Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source, SystemInfo,
-    Thread, ThreadSummary, Tier, ToolPolicy,
+    Comparison, Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source,
+    SystemInfo, Thread, ThreadSummary, Tier, ToolPolicy,
 };
 
 /// One action. `cli` is the command path under `wisemann` (empty for Blocked actions, which exist only in
@@ -38,6 +38,9 @@ fn settings_patch() -> Value {
 }
 fn limit_param() -> Value {
     json!({ "type": "object", "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 50 } }, "additionalProperties": false })
+}
+fn compare_param() -> Value {
+    json!({ "type": "object", "properties": { "message": { "type": "string", "description": "Id of an answer that cites at least two passages (from `thread_get`)" } }, "required": ["message"], "additionalProperties": false })
 }
 fn id_param() -> Value {
     json!({ "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"], "additionalProperties": false })
@@ -267,6 +270,13 @@ pub const ACTIONS: &[ActionDef] = &[
         thread_list_param,
     ),
     def(
+        "compare",
+        Tier::ReadContent,
+        "action-compare-desc",
+        &["compare"],
+        compare_param,
+    ),
+    def(
         "thread_get",
         Tier::ReadContent,
         "action-thread_get-desc",
@@ -374,6 +384,9 @@ pub trait Backend: Send + Sync {
         limit: u32,
     ) -> AppResult<Vec<ThreadSummary>>;
     async fn thread_get(&self, id: &str) -> AppResult<Thread>;
+    /// Put the passages an answer cited side by side with a summary and an aspect table, every cell checked
+    /// against its passage (FR-CMP-01/02).
+    async fn compare(&self, message: &str) -> AppResult<Comparison>;
     async fn thread_delete(&self, id: &str) -> AppResult<()>;
 
     // Permission support
@@ -473,6 +486,10 @@ async fn call_from_socket<B: Backend + ?Sized>(
     dispatch(b, false, name, params).await
 }
 
+#[derive(Deserialize)]
+struct MessageParams {
+    message: String,
+}
 #[derive(Deserialize)]
 struct IdParams {
     id: String,
@@ -643,6 +660,10 @@ pub async fn dispatch<B: Backend + ?Sized>(
                 )
                 .await?,
             )
+        }
+        "compare" => {
+            let p: MessageParams = parse(params)?;
+            to_value(b.compare(&p.message).await?)
         }
         "thread_get" => {
             let p: IdParams = parse(params)?;

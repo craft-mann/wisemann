@@ -8,6 +8,8 @@
 use serde::{Deserialize, Serialize};
 use wm_store::PassageRef;
 
+pub mod compare;
+
 /// What the model must reply, exactly, when the passages don't answer.
 pub const NOT_FOUND: &str = "NOT_FOUND";
 
@@ -339,6 +341,23 @@ pub fn best_span(sentence: &str, passage: &str) -> (usize, usize) {
     (best.0, best.1)
 }
 
+/// How well passage `p` supports `sentence`. The plain passage text is judged first. Only when that falls short
+/// is the sentence tried against what the model was actually shown, the file name as well as the text: a CV's
+/// passages don't repeat the candidate's name, but the label ("Ted Pham - Senior Developer.docx") does, and
+/// the model rightly answers with it. The second look can only rescue a sentence, never reject one.
+pub fn support_score(scorer: &dyn Scorer, sentence: &str, p: &PassageRef, threshold: f32) -> f32 {
+    let score = scorer.support(sentence, &p.text);
+    if score >= threshold {
+        return score;
+    }
+    let shown = format!("{}\n{}", label(p), p.text);
+    if is_quotation(sentence, &shown) {
+        1.0
+    } else {
+        score.max(scorer.support(sentence, &shown))
+    }
+}
+
 /// Apply the rule. `reply` is the model's text, `passages` the numbered passages it was shown.
 /// A sentence is kept only if it cites a valid passage and the best of its citations scores at least
 /// `threshold`. With `strict` off, failing sentences stay but without a citation (the UI marks them).
@@ -363,25 +382,14 @@ pub fn verify(
             continue;
         }
         let plain = without_markers(&s.text);
-        // Judge the sentence against the passage text first, as before. Only when that fails, try it against
-        // what the model was actually shown: the file name as well as the text. A CV's passages don't repeat
-        // the candidate's name, but the label ("Ted Pham - Senior Developer.docx") does, and the model rightly
-        // answers with it. The second look can only rescue a sentence, never reject one.
         let best = s
             .cites
             .iter()
             .map(|&n| {
-                let p = &passages[n - 1];
-                let shown = format!("{}\n{}", label(p), p.text);
-                let mut score = scorer.support(&plain, &p.text);
-                if score < threshold {
-                    score = if is_quotation(&plain, &shown) {
-                        1.0
-                    } else {
-                        score.max(scorer.support(&plain, &shown))
-                    };
-                }
-                (n, score)
+                (
+                    n,
+                    support_score(scorer, &plain, &passages[n - 1], threshold),
+                )
             })
             .max_by(|a, b| a.1.total_cmp(&b.1));
         let supported = best.is_some_and(|(_, sc)| sc >= threshold);

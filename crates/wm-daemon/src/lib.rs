@@ -2,6 +2,7 @@
 //! confirmation queue behind the `Backend` trait; later milestones add ingestion, models and answers.
 
 mod ask;
+mod compare;
 mod confirm;
 mod engines;
 mod index;
@@ -19,8 +20,8 @@ use wm_ipc::Peer;
 use wm_store::{ClientKey, SettingsFile, Store};
 use wm_types::{
     ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, CatalogModel, Collection,
-    Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source, SystemInfo,
-    Thread, ThreadSummary,
+    Comparison, Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source,
+    SystemInfo, Thread, ThreadSummary,
 };
 
 pub use ask::Hooks as AskHooks;
@@ -67,6 +68,32 @@ pub struct Daemon {
 }
 
 impl Daemon {
+    /// Context length each catalog model runs with: (model id, tokens).
+    async fn context_table(&self) -> AppResult<Vec<(String, u32)>> {
+        Ok(self
+            .catalog_list()
+            .await?
+            .into_iter()
+            .map(|m| (m.id, m.context_tokens))
+            .collect())
+    }
+
+    /// The model a call should use: the one it names, else the one the user chose in Models if it is still
+    /// installed, else `None` (the engine's own default).
+    async fn chosen_model(&self, named: Option<&str>) -> AppResult<Option<String>> {
+        if let Some(id) = named {
+            return Ok(Some(id.to_owned()));
+        }
+        let Some(id) = self.settings.load().answer_model else {
+            return Ok(None);
+        };
+        let installed = self.store.list_models().await?;
+        Ok(installed
+            .iter()
+            .any(|m| m.id == id && (m.status == "ready" || m.status == "loaded"))
+            .then_some(id))
+    }
+
     /// Unload every model. The app calls this as it quits, before the process exits (see
     /// [`Engines::unload_all`]).
     pub async fn unload_models(&self) {
@@ -83,27 +110,11 @@ impl Daemon {
         model: Option<&str>,
         hooks: ask::Hooks,
     ) -> AppResult<Answer> {
-        let catalog = self.catalog_list().await?;
-        let ctx = move |id: &str| {
-            catalog
-                .iter()
-                .find(|m| m.id == id)
-                .map(|m| m.context_tokens)
-                .unwrap_or(4096)
-        };
-        // No model named: the one the user chose in Models, if it is still installed.
+        let table = self.context_table().await?;
+        let ctx = move |id: &str| table.iter().find(|m| m.0 == id).map_or(4096, |m| m.1);
         let settings = self.settings.load();
-        let chosen = match (model, settings.answer_model.as_deref()) {
-            (None, Some(id)) => {
-                let installed = self.store.list_models().await?;
-                installed
-                    .iter()
-                    .any(|m| m.id == id && (m.status == "ready" || m.status == "loaded"))
-                    .then(|| id.to_owned())
-            }
-            _ => None,
-        };
-        let model = model.or(chosen.as_deref());
+        let chosen = self.chosen_model(model).await?;
+        let model = chosen.as_deref();
         ask::ask(
             &self.store,
             &self.engines,
@@ -419,6 +430,13 @@ impl Backend for Daemon {
             }
             None => self.store.list_threads(coll.as_deref(), limit).await,
         }
+    }
+
+    async fn compare(&self, message: &str) -> AppResult<Comparison> {
+        let table = self.context_table().await?;
+        let ctx = move |id: &str| table.iter().find(|m| m.0 == id).map_or(4096, |m| m.1);
+        let model = self.chosen_model(None).await?;
+        compare::compare(&self.store, &self.engines, ctx, model.as_deref(), message).await
     }
 
     async fn thread_get(&self, id: &str) -> AppResult<Thread> {

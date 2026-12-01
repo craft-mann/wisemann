@@ -11,3 +11,14 @@ html, body { overflow: hidden; }
 .cm-brass { fill: #C98A12; }
 :root[data-theme="dark"] .cm-brass { fill: #F0B43C; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cm-brass { fill: #F0B43C; } }
+
+/* The owl at work while an answer is being made: it bobs gently and blinks. Eyes are addressed by their radius
+   in the logo SVG. Motion stops for people who ask their system for less of it. */
+.wm-owl-thinking { display: inline-flex; width: 2.75rem; height: 2.75rem; flex: none; animation: wm-owl-bob 1.6s ease-in-out infinite; }
+.wm-owl-thinking svg { width: 100%; height: 100%; }
+.wm-owl-thinking svg circle[r="6.6"], .wm-owl-thinking svg circle[r="3.6"], .wm-owl-thinking svg circle[r="2.1"], .wm-owl-thinking svg circle[r="0.8"] {
+  transform-box: fill-box; transform-origin: center; animation: wm-owl-blink 3.4s ease-in-out infinite;
+}
+@keyframes wm-owl-bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-3px) rotate(2deg); } }
+@keyframes wm-owl-blink { 0%, 90%, 100% { transform: scaleY(1); } 94% { transform: scaleY(0.08); } }
+@media (prefers-reduced-motion: reduce) { .wm-owl-thinking, .wm-owl-thinking svg circle { animation: none; } }

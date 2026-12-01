@@ -413,3 +413,9 @@ model-use = Dùng mô hình này
 model-in-use = Đang dùng
 model-resume = Tiếp tục
 model-retry = Thử lại
+
+## Trả lời theo thời gian thực và đã dừng (FR-ASK-02)
+ask-checking = Đang kiểm tra từng câu với tài liệu của bạn…
+ask-finding = Đang tìm nguồn…
+ask-stopped = Đã dừng
+ask-stopped-empty = Đã dừng trước khi có câu trả lời.

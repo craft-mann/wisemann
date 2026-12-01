@@ -448,3 +448,9 @@ model-use = Use this model
 model-in-use = In use
 model-resume = Resume
 model-retry = Try again
+
+## Streaming and stopped answers (FR-ASK-02)
+ask-checking = Checking every sentence against your documents…
+ask-finding = Finding sources…
+ask-stopped = Stopped
+ask-stopped-empty = Stopped before an answer was ready.

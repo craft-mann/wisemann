@@ -51,14 +51,19 @@ pub fn card(
     }
 }
 
+/// Receives each new piece of the draft.
+pub type PieceFn = Arc<dyn Fn(&str) + Send + Sync>;
+/// Told when a phase starts (`"verifying"`).
+pub type PhaseFn = Arc<dyn Fn(&'static str) + Send + Sync>;
+
 /// What a caller can watch and do while an answer is being made (the desktop app streams it, FR-ASK-02).
 /// `on_piece` receives each new piece of the model's draft as it is generated; `on_phase("verifying")`
 /// fires when generation ends and the sources are being checked; setting `cancel` stops generation at the
 /// next piece. The draft is a draft: nothing is an answer until every sentence has been checked.
 #[derive(Clone, Default)]
 pub struct Hooks {
-    pub on_piece: Option<Arc<dyn Fn(&str) + Send + Sync>>,
-    pub on_phase: Option<Arc<dyn Fn(&'static str) + Send + Sync>>,
+    pub on_piece: Option<PieceFn>,
+    pub on_phase: Option<PhaseFn>,
     pub cancel: Option<Arc<AtomicBool>>,
 }
 

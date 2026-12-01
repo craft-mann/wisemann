@@ -3,7 +3,9 @@
 //! (`wisemann model download ...` fetches them).
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use wm_core::Backend;
 use wm_daemon::{Daemon, Options};
@@ -286,5 +288,77 @@ async fn no_answer_model_is_a_clear_error_and_empty_collections_say_not_found() 
         e.code,
         wm_types::ErrorCode::ModelMissing,
         "keyword search found a passage but no answer model is installed"
+    );
+}
+
+/// FR-ASK-02: the draft streams piece by piece, the sources are checked after it, and Stop takes effect
+/// quickly and leaves only text that was already checked ("cited or silent" holds when the user stops).
+#[tokio::test]
+async fn the_draft_streams_and_stop_keeps_only_checked_text() {
+    let Some((_data, d, c)) = setup().await else {
+        return;
+    };
+    let q = "How many days of annual leave do employees get?";
+
+    let draft = Arc::new(Mutex::new(String::new()));
+    let phases = Arc::new(Mutex::new(Vec::<&'static str>::new()));
+    let (dr, ph) = (draft.clone(), phases.clone());
+    let full = d
+        .ask_with(
+            &c,
+            q,
+            None,
+            None,
+            wm_daemon::AskHooks {
+                on_piece: Some(Arc::new(move |p: &str| dr.lock().unwrap().push_str(p))),
+                on_phase: Some(Arc::new(move |p| ph.lock().unwrap().push(p))),
+                cancel: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(full.status, "complete");
+    assert!(draft.lock().unwrap().contains("25"), "the draft streamed");
+    assert_eq!(*phases.lock().unwrap(), vec!["verifying"]);
+
+    // Stop after a few pieces: generation ends at the next piece, well inside 300 ms.
+    let cancel = Arc::new(AtomicBool::new(false));
+    let pieces = Arc::new(AtomicUsize::new(0));
+    let stopped_at = Arc::new(Mutex::new(None::<Instant>));
+    let verifying_at = Arc::new(Mutex::new(None::<Instant>));
+    let (cn, pc, sa, va) = (
+        cancel.clone(),
+        pieces.clone(),
+        stopped_at.clone(),
+        verifying_at.clone(),
+    );
+    let stopped = d
+        .ask_with(
+            &c,
+            q,
+            None,
+            None,
+            wm_daemon::AskHooks {
+                on_piece: Some(Arc::new(move |_| {
+                    if pc.fetch_add(1, Ordering::SeqCst) + 1 == 4 {
+                        *sa.lock().unwrap() = Some(Instant::now());
+                        cn.store(true, Ordering::SeqCst);
+                    }
+                })),
+                on_phase: Some(Arc::new(move |_| {
+                    *va.lock().unwrap() = Some(Instant::now())
+                })),
+                cancel: Some(cancel),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(stopped.status, "stopped");
+    let lag = verifying_at.lock().unwrap().unwrap() - stopped_at.lock().unwrap().unwrap();
+    assert!(lag < Duration::from_millis(300), "Stop took {lag:?}");
+    assert_eq!(
+        stopped.text.is_empty(),
+        stopped.citations.is_empty(),
+        "whatever is left after Stop is cited; otherwise nothing is shown"
     );
 }

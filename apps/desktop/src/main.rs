@@ -2,10 +2,12 @@
 //! generic `action` command that runs any `wm-core` action (the UI is a client of the same layer as
 //! the CLI and MCP server). It also serves the local socket so those clients can reach it.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
-use tauri::State;
+use tauri::{Emitter, State};
 use wm_daemon::Daemon;
 use wm_types::{AppError, Origin};
 
@@ -23,6 +25,70 @@ async fn action(
         params.unwrap_or(Value::Null),
     )
     .await
+}
+
+/// Answers being made right now, so Stop can reach them: request id -> its cancel flag.
+#[derive(Default)]
+struct Asking(Mutex<HashMap<String, Arc<AtomicBool>>>);
+
+/// `ask`, streamed (FR-ASK-02). The window gets `ask-progress` events while the model writes its draft
+/// (`piece`) and when sources are being checked (`phase`); the command returns the finished, verified answer
+/// (or the verified part of it when stopped). The draft is only ever a draft: the answer replaces it.
+#[tauri::command]
+async fn ask_stream(
+    app: tauri::AppHandle,
+    daemon: State<'_, Arc<Daemon>>,
+    asking: State<'_, Asking>,
+    request: String,
+    collection: String,
+    question: String,
+    thread: Option<String>,
+) -> Result<wm_types::Answer, AppError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    asking
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(request.clone(), cancel.clone());
+    let (a1, r1) = (app.clone(), request.clone());
+    let (a2, r2) = (app, request.clone());
+    let hooks = wm_daemon::AskHooks {
+        on_piece: Some(Arc::new(move |p: &str| {
+            let _ = a1.emit(
+                "ask-progress",
+                serde_json::json!({ "request": r1, "kind": "piece", "data": p }),
+            );
+        })),
+        on_phase: Some(Arc::new(move |p: &'static str| {
+            let _ = a2.emit(
+                "ask-progress",
+                serde_json::json!({ "request": r2, "kind": "phase", "data": p }),
+            );
+        })),
+        cancel: Some(cancel),
+    };
+    let result = daemon
+        .ask_with(&collection, &question, thread.as_deref(), None, hooks)
+        .await;
+    asking
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&request);
+    result
+}
+
+/// Stop an answer in progress. Unknown or finished requests are ignored.
+#[tauri::command]
+fn ask_cancel(asking: State<'_, Asking>, request: String) {
+    if let Some(flag) = asking
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&request)
+    {
+        flag.store(true, Ordering::SeqCst);
+    }
 }
 
 /// The system file picker (a UI-only helper: it returns paths, the actual work is `source_add`).
@@ -66,9 +132,12 @@ fn main() {
                 }
             });
             tauri::Manager::manage(app, daemon);
+            tauri::Manager::manage(app, Asking::default());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![action, pick_paths])
+        .invoke_handler(tauri::generate_handler![
+            action, pick_paths, ask_stream, ask_cancel
+        ])
         .run(tauri::generate_context!())
         .expect("error while running WiseMann");
 }

@@ -12,6 +12,15 @@ extern "C" {
     async fn tauri_invoke(cmd: &str, args: JsValue) -> Result<JsValue, JsValue>;
 }
 
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "event"], js_name = listen, catch)]
+    async fn tauri_listen(
+        event: &str,
+        handler: &Closure<dyn FnMut(JsValue)>,
+    ) -> Result<JsValue, JsValue>;
+}
+
 /// True inside the Tauri app.
 pub fn available() -> bool {
     web_sys::window()
@@ -55,4 +64,62 @@ pub async fn pick_paths(folder: bool) -> Vec<String> {
         Ok(v) => serde_json::from_value(from_js(v)).unwrap_or_default(),
         Err(_) => vec![],
     }
+}
+
+/// Wait `ms` milliseconds.
+pub async fn sleep(ms: i32) {
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        if let Some(w) = web_sys::window() {
+            let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+}
+
+/// Progress of answers being made: `(request, kind, data)` where kind is `piece` (new draft text) or
+/// `phase` (`verifying`). The listener stays registered for the life of the page; callers ignore events
+/// that are not theirs.
+pub fn listen_ask_progress(mut handler: impl FnMut(String, String, String) + 'static) {
+    if !available() {
+        return;
+    }
+    let cb = Closure::<dyn FnMut(JsValue)>::new(move |event: JsValue| {
+        let payload =
+            js_sys::Reflect::get(&event, &JsValue::from_str("payload")).unwrap_or(JsValue::NULL);
+        let v = from_js(payload);
+        let field = |k: &str| {
+            v.get(k)
+                .and_then(|x| x.as_str())
+                .unwrap_or_default()
+                .to_owned()
+        };
+        handler(field("request"), field("kind"), field("data"));
+    });
+    wasm_bindgen_futures::spawn_local(async move {
+        let _ = tauri_listen("ask-progress", &cb).await;
+        cb.forget();
+    });
+}
+
+/// `ask` with the draft streamed as `ask-progress` events; resolves with the finished answer.
+pub async fn ask_stream(
+    request: &str,
+    collection: &str,
+    question: &str,
+    thread: Option<&str>,
+) -> AppResult<Value> {
+    let args = json!({ "request": request, "collection": collection, "question": question, "thread": thread });
+    match tauri_invoke("ask_stream", to_js(&args)).await {
+        Ok(v) => Ok(from_js(v)),
+        Err(e) => Err(serde_json::from_value(from_js(e))
+            .unwrap_or_else(|_| AppError::new(ErrorCode::Internal, "core call failed"))),
+    }
+}
+
+/// Stop the answer being made for `request`.
+pub async fn ask_cancel(request: &str) {
+    if !available() {
+        return;
+    }
+    let _ = tauri_invoke("ask_cancel", to_js(&json!({ "request": request }))).await;
 }

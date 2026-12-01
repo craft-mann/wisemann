@@ -11,6 +11,8 @@ use wm_types::{Answer, AppError, Collection, ErrorCode, SourceCard};
 use crate::answer::{excerpt, segments, Seg};
 use crate::core;
 use crate::icons::{icon_svg, Icon};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 /// One exchange on screen.
 #[derive(Clone, PartialEq)]
@@ -84,7 +86,16 @@ fn AnswerView(
     set_selected: WriteSignal<Option<u32>>,
     t: Memo<Strings>,
 ) -> impl IntoView {
-    if answer.status != "complete" || answer.citations.is_empty() {
+    let stopped = answer.status == "stopped";
+    if stopped && (answer.citations.is_empty() || answer.text.is_empty()) {
+        return view! {
+            <article class="wm-answer wm-answer--not-found">
+                <p>{move || t.with(|t| t.get("ask-stopped-empty"))}</p>
+            </article>
+        }
+        .into_any();
+    }
+    if (answer.status != "complete" && !stopped) || answer.citations.is_empty() {
         // Cited or silent: no citations means "not found", never a guess.
         return view! {
             <article class="wm-answer wm-answer--not-found">
@@ -110,6 +121,7 @@ fn AnswerView(
                 </p>
             </div>
             <div class="wm-answer__meta">
+                {stopped.then(|| view! { <span class="wm-badge wm-badge--warning">{move || t.with(|t| t.get("ask-stopped"))}</span> })}
                 {move || t.with(|t| {
                     let mut a = FluentArgs::new();
                     a.set("count", searched as i64);
@@ -133,6 +145,29 @@ pub fn AskScreen(
     let (thread, set_thread) = signal(None::<String>);
     let (text, set_text) = signal(String::new());
     let (selected, set_selected) = signal(None::<u32>);
+    // Streaming (FR-ASK-02): the draft as it is written, whether sources are being checked, and which request
+    // is live. Events carry the request id, so a late piece from an earlier question is ignored.
+    let stream_text = RwSignal::new(String::new());
+    let verifying = RwSignal::new(false);
+    let request = RwSignal::new(None::<String>);
+    let demo_stop = RwSignal::new(false);
+    let alive = Arc::new(AtomicBool::new(true));
+    {
+        let live = alive.clone();
+        core::listen_ask_progress(move |req, kind, data| {
+            if !live.load(Ordering::Relaxed)
+                || request.get_untracked().as_deref() != Some(req.as_str())
+            {
+                return;
+            }
+            match kind.as_str() {
+                "piece" => stream_text.update(|t| t.push_str(&data)),
+                "phase" => verifying.set(true),
+                _ => {}
+            }
+        });
+        on_cleanup(move || alive.store(false, Ordering::Relaxed));
+    }
     let busy = Memo::new(move |_| {
         turns
             .get()
@@ -199,16 +234,45 @@ pub fn AskScreen(
                 })
             });
             let (id, th) = (id.clone(), thread.get_untracked());
+            let req = format!("q{}", js_sys::Date::now() as u64);
+            request.set(Some(req.clone()));
+            stream_text.set(String::new());
+            verifying.set(false);
+            demo_stop.set(false);
             spawn_local(async move {
                 let res = if core::available() {
-                    core::action(
-                        "ask",
-                        json!({ "collection": id, "question": q, "thread": th }),
-                    )
-                    .await
+                    core::ask_stream(&req, &id, &q, th.as_deref()).await
                 } else {
-                    // `?demo=1` in a plain browser: a canned answer so the screen can be reviewed.
-                    Ok(demo_answer(&q))
+                    // `?demo=1` in a plain browser: a canned answer, streamed word by word so the screen
+                    // (and Stop) can be reviewed.
+                    let full = demo_answer(&q);
+                    let words: Vec<String> = full["text"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .split(' ')
+                        .map(str::to_owned)
+                        .collect();
+                    core::sleep(700).await;
+                    for w in &words {
+                        if demo_stop.get_untracked() {
+                            break;
+                        }
+                        stream_text.update(|t| {
+                            t.push_str(w);
+                            t.push(' ');
+                        });
+                        core::sleep(90).await;
+                    }
+                    verifying.set(true);
+                    core::sleep(700).await;
+                    if demo_stop.get_untracked() && !words.is_empty() {
+                        let mut a = full.clone();
+                        a["status"] = json!("stopped");
+                        a["text"] = json!(words[..words.len().min(9)].join(" ") + " [1].");
+                        Ok(a)
+                    } else {
+                        Ok(full)
+                    }
                 }
                 .and_then(|v| {
                     serde_json::from_value::<Answer>(v)
@@ -274,7 +338,14 @@ pub fn AskScreen(
                                         {match turn.outcome {
                                             Outcome::Pending => view! {
                                                 <article class="wm-answer" aria-busy="true" aria-live="polite">
-                                                    <div class="wm-answer__body">{move || t.with(|t| t.get("ask-thinking"))}</div>
+                                                    {move || {
+                                                        let draft = stream_text.get();
+                                                        (!draft.is_empty()).then(|| view! { <div class="wm-answer__body"><p>{draft}</p></div> })
+                                                    }}
+                                                    <div class="wm-answer__meta" style="display: flex; align-items: center; gap: var(--wm-space-3)">
+                                                        <span class="wm-owl-thinking" aria-hidden="true" inner_html=crate::OWL></span>
+                                                        <span>{move || t.with(|t| t.get(if verifying.get() { "ask-checking" } else { "ask-thinking" }))}</span>
+                                                    </div>
                                                 </article>
                                             }.into_any(),
                                             Outcome::Answer(a) => view! {
@@ -322,17 +393,43 @@ pub fn AskScreen(
                                 submit();
                             }
                         }></textarea>
-                    <button type="submit" class="wm-btn wm-btn--primary wm-btn--lg"
-                        aria-busy=move || busy.get().to_string() disabled=move || busy.get()>
-                        <span class="wm-icon" inner_html=icon_svg(Icon::Send, 18)></span>
-                        {move || t.with(|t| t.get("ask-send"))}
-                    </button>
+                    {move || if busy.get() {
+                        view! {
+                            <button type="button" class="wm-btn wm-btn--lg" on:click=move |_| {
+                                demo_stop.set(true);
+                                if let Some(r) = request.get_untracked() {
+                                    spawn_local(async move { core::ask_cancel(&r).await; });
+                                }
+                            }>
+                                <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Stop, 18)></span>
+                                {t.with(|t| t.get("ask-stop"))}
+                            </button>
+                        }.into_any()
+                    } else {
+                        view! {
+                            <button type="submit" class="wm-btn wm-btn--primary wm-btn--lg">
+                                <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Send, 18)></span>
+                                {t.with(|t| t.get("ask-send"))}
+                            </button>
+                        }.into_any()
+                    }}
                 </form>
             </section>
             <aside class="wm-panel" aria-label=move || t.with(|t| t.get("sources-title"))>
                 <h2 class="wm-text-heading">{move || t.with(|t| t.get("sources-title"))}</h2>
                 {move || match latest_sources() {
                     Some(cards) => view! { <Sources cards=cards selected=selected set_selected=set_selected t=t /> }.into_any(),
+                    None if busy.get() => view! {
+                        <h3 class="wm-text-subheading">{move || t.with(|t| t.get("ask-finding"))}</h3>
+                        {(0..3).map(|_| view! {
+                            <div class="wm-source">
+                                <div class="wm-skeleton" style="height: 14px; width: 70%"></div>
+                                <div class="wm-skeleton" style="height: 10px; width: 40%; margin-top: 6px"></div>
+                                <div class="wm-skeleton" style="height: 10px; width: 95%; margin-top: 10px"></div>
+                                <div class="wm-skeleton" style="height: 10px; width: 80%; margin-top: 4px"></div>
+                            </div>
+                        }).collect_view()}
+                    }.into_any(),
                     None => view! { <p class="wm-field__hint">{move || t.with(|t| t.get("ask-sources-empty"))}</p> }.into_any(),
                 }}
             </aside>

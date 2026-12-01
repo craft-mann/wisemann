@@ -256,7 +256,6 @@ sb-files = { $n ->
     [one] 1 file
    *[other] { $n } files
 }
-sb-version = Version
 
 ## Collection screen
 col-back = Back to questions

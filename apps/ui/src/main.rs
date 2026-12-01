@@ -277,6 +277,11 @@ fn App() -> impl IntoView {
                 <div class="wm-sidebar__brand">
                     <span class="wm-sidebar__mark" aria-hidden="true" inner_html=OWL></span>
                     <span class="wm-sidebar__brand-name">"Wise"<b>"Mann"</b></span>
+                    // The version sits beside the wordmark, small and muted (design: sidebar brand).
+                    <span class="wm-mono wm-text-caption" style="align-self: flex-end; margin-bottom: 3px; color: var(--wm-text-on-sidebar-muted)"
+                        aria-label=move || t.with(|t| ask::tr(t, "set-about-ver", &[("v", env!("CARGO_PKG_VERSION"))]))>
+                        {env!("CARGO_PKG_VERSION")}
+                    </span>
                 </div>
                 <div class="wm-sidebar__label">{move || label("nav-collections")}</div>
                 {move || collections.get().into_iter().map(|c| {
@@ -316,10 +321,6 @@ fn App() -> impl IntoView {
                         <span style="color: var(--wm-text-on-sidebar)">
                             {move || t.with(|t| ask::tr(t, "sb-files", &[("n", &indexed_files.get().to_string())]))}
                         </span>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; gap: var(--wm-space-2)">
-                        <span>{move || label("sb-version")}</span>
-                        <span style="color: var(--wm-text-on-sidebar)">{env!("CARGO_PKG_VERSION")}</span>
                     </div>
                 </div>
             </nav>

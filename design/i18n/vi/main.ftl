@@ -242,7 +242,6 @@ sb-model = Mô hình
 sb-none = Chưa nạp
 sb-indexed = Đã lập chỉ mục
 sb-files = { $n } tệp
-sb-version = Phiên bản
 
 ## Màn hình bộ sưu tập
 col-back = Quay lại câu hỏi

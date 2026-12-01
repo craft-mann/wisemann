@@ -19,9 +19,9 @@ use wm_core::{ActionDef, Backend};
 use wm_ipc::Peer;
 use wm_store::{ClientKey, SettingsFile, Store};
 use wm_types::{
-    ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, CatalogModel, Collection,
-    Comparison, Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source,
-    SystemInfo, Thread, ThreadSummary,
+    ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, AskFilter, CatalogModel,
+    Collection, Comparison, Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings,
+    Source, SystemInfo, Thread, ThreadSummary,
 };
 
 pub use ask::Hooks as AskHooks;
@@ -108,6 +108,7 @@ impl Daemon {
         question: &str,
         thread: Option<&str>,
         model: Option<&str>,
+        filter: &AskFilter,
         hooks: ask::Hooks,
     ) -> AppResult<Answer> {
         let table = self.context_table().await?;
@@ -124,6 +125,7 @@ impl Daemon {
                 question,
                 thread,
                 model,
+                filter,
             },
             settings.strict_default,
             hooks,
@@ -409,15 +411,23 @@ impl Backend for Daemon {
         self.store.remove_model(model).await
     }
 
-    async fn ask(
+    async fn ask_filtered(
         &self,
         collection: &str,
         question: &str,
         thread: Option<&str>,
         model: Option<&str>,
+        filter: &AskFilter,
     ) -> AppResult<Answer> {
-        self.ask_with(collection, question, thread, model, ask::Hooks::default())
-            .await
+        self.ask_with(
+            collection,
+            question,
+            thread,
+            model,
+            filter,
+            ask::Hooks::default(),
+        )
+        .await
     }
 
     async fn thread_list(

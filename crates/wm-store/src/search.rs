@@ -1,7 +1,8 @@
 //! Passage vectors, keyword search and the joined view retrieval and answers need.
 
+use rusqlite::types::Value;
 use rusqlite::{params, OptionalExtension};
-use wm_types::AppResult;
+use wm_types::{AppResult, AskFilter};
 
 use crate::Store;
 
@@ -95,14 +96,26 @@ impl Store {
         &self,
         ids: &[String],
     ) -> AppResult<std::collections::HashSet<String>> {
+        self.live_passages_matching(ids, &AskFilter::default())
+            .await
+    }
+
+    /// The passages among `ids` that still exist, are readable, and pass `filter`.
+    pub async fn live_passages_matching(
+        &self,
+        ids: &[String],
+        filter: &AskFilter,
+    ) -> AppResult<std::collections::HashSet<String>> {
         let ids = ids.to_vec();
+        let (clause, vals) = filter_clause(filter);
         self.run(move |c| {
-            let mut stmt = c.prepare(
-                "SELECT 1 FROM passage p JOIN file f ON f.id = p.file_id WHERE p.id = ? AND f.status = 'ok'",
-            )?;
+            let mut stmt = c.prepare(&format!(
+                "SELECT 1 FROM passage p JOIN file f ON f.id = p.file_id WHERE p.id = ? AND f.status = 'ok'{clause}"
+            ))?;
             let mut out = std::collections::HashSet::new();
             for id in &ids {
-                if stmt.exists(params![id])? {
+                let args = std::iter::once(Value::Text(id.clone())).chain(vals.iter().cloned());
+                if stmt.exists(rusqlite::params_from_iter(args))? {
                     out.insert(id.clone());
                 }
             }
@@ -117,19 +130,25 @@ impl Store {
         collection_id: &str,
         question: &str,
         limit: u32,
+        filter: &AskFilter,
     ) -> AppResult<Vec<(String, f64)>> {
         let Some(q) = fts_query(question) else {
             return Ok(vec![]);
         };
         let c_id = collection_id.to_owned();
+        let (clause, vals) = filter_clause(filter);
         self.run(move |c| {
-            c.prepare(
+            let args = [Value::Text(q), Value::Text(c_id)]
+                .into_iter()
+                .chain(vals)
+                .chain(std::iter::once(Value::Integer(i64::from(limit))));
+            c.prepare(&format!(
                 "SELECT p.id, -bm25(passage_fts) AS score FROM passage_fts
                  JOIN passage p ON p.rowid = passage_fts.rowid JOIN file f ON f.id = p.file_id JOIN source s ON s.id = f.source_id
-                 WHERE passage_fts MATCH ?1 AND s.collection_id = ?2 AND f.status = 'ok'
-                 ORDER BY score DESC LIMIT ?3",
-            )?
-            .query_map(params![q, c_id, limit as i64], |r| Ok((r.get(0)?, r.get(1)?)))?
+                 WHERE passage_fts MATCH ? AND s.collection_id = ? AND f.status = 'ok'{clause}
+                 ORDER BY score DESC LIMIT ?"
+            ))?
+            .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect()
         })
         .await
@@ -177,6 +196,32 @@ impl Store {
         })
         .await
     }
+}
+
+/// The extra `AND ...` conditions (and their values) that restrict files to those matching `filter`. The file
+/// table is aliased `f` in every query that uses it.
+fn filter_clause(filter: &AskFilter) -> (String, Vec<Value>) {
+    let mut sql = String::new();
+    let mut vals: Vec<Value> = vec![];
+    if !filter.types.is_empty() {
+        let conds = vec!["lower(f.path) LIKE ?"; filter.types.len()].join(" OR ");
+        sql.push_str(&format!(" AND ({conds})"));
+        for t in &filter.types {
+            vals.push(Value::Text(format!(
+                "%.{}",
+                t.trim().trim_start_matches('.').to_lowercase()
+            )));
+        }
+    }
+    if let Some(a) = filter.modified_after {
+        sql.push_str(" AND f.mtime >= ?");
+        vals.push(Value::Integer(a));
+    }
+    if let Some(b) = filter.modified_before {
+        sql.push_str(" AND f.mtime <= ?");
+        vals.push(Value::Integer(b));
+    }
+    (sql, vals)
 }
 
 #[cfg(test)]

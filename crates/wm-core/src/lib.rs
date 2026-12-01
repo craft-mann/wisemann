@@ -5,9 +5,9 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 use wm_types::{
-    ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, CatalogModel, Collection,
-    Comparison, Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings, Source,
-    SystemInfo, Thread, ThreadSummary, Tier, ToolPolicy,
+    ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, AskFilter, CatalogModel,
+    Collection, Comparison, Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings,
+    Source, SystemInfo, Thread, ThreadSummary, Tier, ToolPolicy,
 };
 
 /// One action. `cli` is the command path under `wisemann` (empty for Blocked actions, which exist only in
@@ -82,7 +82,10 @@ fn ask_param() -> Value {
         "collection": { "type": "string", "description": "Collection id or name" },
         "question": { "type": "string", "minLength": 1 },
         "thread": { "type": "string", "description": "Continue this thread (follow-up question)" },
-        "model": { "type": "string", "description": "Answer model id; default is the best installed" }
+        "model": { "type": "string", "description": "Answer model id; default is the best installed" },
+        "types": { "type": "array", "items": { "type": "string" }, "description": "Only cite files of these types, e.g. [\"pdf\", \"docx\"]" },
+        "after": { "type": "string", "description": "Only cite files last modified on or after this day, YYYY-MM-DD" },
+        "before": { "type": "string", "description": "Only cite files last modified on or before this day, YYYY-MM-DD" }
     }, "required": ["collection", "question"], "additionalProperties": false })
 }
 fn thread_list_param() -> Value {
@@ -377,13 +380,26 @@ pub trait Backend: Send + Sync {
     async fn model_pause(&self, model: &str) -> AppResult<()>;
     async fn model_remove(&self, model: &str) -> AppResult<()>;
 
+    async fn ask_filtered(
+        &self,
+        collection: &str,
+        question: &str,
+        thread: Option<&str>,
+        model: Option<&str>,
+        filter: &AskFilter,
+    ) -> AppResult<Answer>;
+
+    /// Ask without a filter: every file in the collection may be cited.
     async fn ask(
         &self,
         collection: &str,
         question: &str,
         thread: Option<&str>,
         model: Option<&str>,
-    ) -> AppResult<Answer>;
+    ) -> AppResult<Answer> {
+        self.ask_filtered(collection, question, thread, model, &AskFilter::default())
+            .await
+    }
     async fn thread_list(
         &self,
         collection: Option<&str>,
@@ -543,6 +559,36 @@ struct AskParams {
     question: String,
     thread: Option<String>,
     model: Option<String>,
+    /// File extensions to cite from; empty means every type.
+    #[serde(default)]
+    types: Vec<String>,
+    /// `YYYY-MM-DD`: only files last modified on or after this day.
+    after: Option<String>,
+    /// `YYYY-MM-DD`: only files last modified on or before this day.
+    before: Option<String>,
+}
+
+impl AskParams {
+    fn filter(&self) -> AppResult<AskFilter> {
+        let day = |what: &str, v: &Option<String>| -> AppResult<Option<i64>> {
+            v.as_deref()
+                .map(|d| {
+                    wm_types::parse_date(d).ok_or_else(|| {
+                        AppError::new(
+                            ErrorCode::InvalidInput,
+                            format!("{what} must be a date like 2026-12-01"),
+                        )
+                    })
+                })
+                .transpose()
+        };
+        Ok(AskFilter {
+            types: self.types.clone(),
+            modified_after: day("after", &self.after)?,
+            // "Before" includes the whole day.
+            modified_before: day("before", &self.before)?.map(|t| t + 86_399),
+        })
+    }
 }
 #[derive(Deserialize, Default)]
 struct ThreadListParams {
@@ -650,12 +696,14 @@ pub async fn dispatch<B: Backend + ?Sized>(
         }
         "ask" => {
             let p: AskParams = parse(params)?;
+            let filter = p.filter()?;
             to_value(
-                b.ask(
+                b.ask_filtered(
                     &p.collection,
                     &p.question,
                     p.thread.as_deref(),
                     p.model.as_deref(),
+                    &filter,
                 )
                 .await?,
             )

@@ -506,3 +506,10 @@ ask-open-at = Mở tại đoạn này
 
 ## Xuất câu trả lời (FR-ASK-11)
 ask-saved = Đã lưu
+
+## Bộ lọc câu hỏi (FR-ASK-07)
+ask-date-week = 7 ngày qua
+ask-date-month = 30 ngày qua
+ask-date-year = Năm qua
+ask-filter-menu = Lọc theo loại tệp
+ask-filter-date-menu = Lọc theo thời gian

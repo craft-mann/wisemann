@@ -547,3 +547,10 @@ ask-open-at = Open at this passage
 
 ## Export an answer (FR-ASK-11)
 ask-saved = Saved
+
+## Ask filters (FR-ASK-07)
+ask-date-week = Past 7 days
+ask-date-month = Past 30 days
+ask-date-year = Past year
+ask-filter-menu = Filter by file type
+ask-filter-date-menu = Filter by date

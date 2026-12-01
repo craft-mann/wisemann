@@ -8,7 +8,7 @@ mod vector;
 
 pub use vector::{VectorIndex, VectorItem};
 use wm_store::{PassageRef, Store, ToEmbed};
-use wm_types::AppResult;
+use wm_types::{AppResult, AskFilter};
 
 /// One search result with how it was found.
 #[derive(Debug, Clone, PartialEq)]
@@ -71,6 +71,8 @@ const CANDIDATES: u32 = 30;
 
 /// Search one collection. `question_vec` is the question embedded with `model_id` (None for keyword-only).
 /// Returns up to `top` passages, best first.
+// One call carries the whole query (scope, text, vector, model, size, filter); a struct would only rename them.
+#[allow(clippy::too_many_arguments)]
 pub async fn search(
     store: &Store,
     index: &VectorIndex,
@@ -79,21 +81,24 @@ pub async fn search(
     question_vec: Option<&[f32]>,
     model_id: &str,
     top: usize,
+    filter: &AskFilter,
 ) -> AppResult<Vec<Hit>> {
     let keyword: Vec<String> = store
-        .keyword_search(collection_id, question, CANDIDATES)
+        .keyword_search(collection_id, question, CANDIDATES, filter)
         .await?
         .into_iter()
         .map(|(id, _)| id)
         .collect();
     let vector: Vec<String> = match question_vec {
         Some(q) => {
-            // Ask for extra: entries of passages that changed since are dropped below.
+            // Ask for extra: entries of passages that changed since, or that the filter excludes, are dropped
+            // below. With a filter the nearest vectors may mostly be excluded, so look much further.
+            let reach = if filter.is_empty() { 2 } else { 12 };
             let near = index
-                .nearest(model_id, collection_id, q, CANDIDATES as usize * 2)
+                .nearest(model_id, collection_id, q, CANDIDATES as usize * reach)
                 .await?;
             let ids: Vec<String> = near.iter().map(|(id, _)| id.clone()).collect();
-            let live = store.live_passages(&ids).await?;
+            let live = store.live_passages_matching(&ids, filter).await?;
             ids.into_iter()
                 .filter(|id| live.contains(id))
                 .take(CANDIDATES as usize)
@@ -225,16 +230,34 @@ mod tests {
     #[tokio::test]
     async fn keywords_find_exact_terms_and_ignore_diacritics() {
         let (_d, s, ix, c) = corpus().await;
-        let h = search(&s, &ix, &c, "annual leave", None, "m", 5)
-            .await
-            .unwrap();
+        let h = search(
+            &s,
+            &ix,
+            &c,
+            "annual leave",
+            None,
+            "m",
+            5,
+            &AskFilter::default(),
+        )
+        .await
+        .unwrap();
         assert_eq!(h[0].passage.path, "/x/leave.txt");
         assert!(h[0].by_keyword && !h[0].by_vector);
         assert_eq!(h[0].passage.page, Some(1));
         // "nghi phep" without accents finds "nghỉ phép".
-        let h = search(&s, &ix, &c, "nghi phep", None, "m", 5)
-            .await
-            .unwrap();
+        let h = search(
+            &s,
+            &ix,
+            &c,
+            "nghi phep",
+            None,
+            "m",
+            5,
+            &AskFilter::default(),
+        )
+        .await
+        .unwrap();
         assert_eq!(h[0].passage.path, "/x/viet.txt");
     }
 
@@ -250,6 +273,7 @@ mod tests {
             Some(&[1.0, 0.0]),
             "m",
             3,
+            &AskFilter::default(),
         )
         .await
         .unwrap();
@@ -257,15 +281,33 @@ mod tests {
         assert!(h[0].by_vector && !h[0].by_keyword);
         assert_eq!(h[1].passage.path, "/x/viet.txt");
         // Both signals agree on the leave passage: it leads and carries both flags.
-        let h = search(&s, &ix, &c, "annual leave", Some(&[1.0, 0.0]), "m", 3)
-            .await
-            .unwrap();
+        let h = search(
+            &s,
+            &ix,
+            &c,
+            "annual leave",
+            Some(&[1.0, 0.0]),
+            "m",
+            3,
+            &AskFilter::default(),
+        )
+        .await
+        .unwrap();
         assert!(h[0].by_keyword && h[0].by_vector);
         // Another collection's question finds nothing here.
-        assert!(search(&s, &ix, "nope", "annual", None, "m", 3)
-            .await
-            .unwrap()
-            .is_empty());
+        assert!(search(
+            &s,
+            &ix,
+            "nope",
+            "annual",
+            None,
+            "m",
+            3,
+            &AskFilter::default()
+        )
+        .await
+        .unwrap()
+        .is_empty());
     }
 
     #[tokio::test]
@@ -291,6 +333,7 @@ mod tests {
             Some(&[1.0, 0.0]),
             "m",
             3,
+            &AskFilter::default(),
         )
         .await
         .unwrap();

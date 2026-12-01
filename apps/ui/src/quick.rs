@@ -225,7 +225,7 @@ fn Quick(
         request.set(Some(req.clone()));
         spawn_local(async move {
             let res = if core::available() {
-                core::ask_stream(&req, &c.id, &q, None).await
+                core::ask_stream(&req, &c.id, &q, None, None).await
             } else {
                 core::sleep(800).await;
                 Ok(json!({ "thread_id": "demo", "message_id": "m", "status": "complete",

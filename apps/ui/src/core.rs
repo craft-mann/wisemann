@@ -107,8 +107,9 @@ pub async fn ask_stream(
     collection: &str,
     question: &str,
     thread: Option<&str>,
+    filter: Option<Value>,
 ) -> AppResult<Value> {
-    let args = json!({ "request": request, "collection": collection, "question": question, "thread": thread });
+    let args = json!({ "request": request, "collection": collection, "question": question, "thread": thread, "filter": filter });
     match tauri_invoke("ask_stream", to_js(&args)).await {
         Ok(v) => Ok(from_js(v)),
         Err(e) => Err(serde_json::from_value(from_js(e))

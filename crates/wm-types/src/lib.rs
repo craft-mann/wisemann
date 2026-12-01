@@ -277,6 +277,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn dates_parse_to_utc_midnight_and_junk_is_rejected() {
+        assert_eq!(parse_date("1970-01-01"), Some(0));
+        assert_eq!(parse_date("2026-12-01"), Some(1_796_083_200));
+        assert_eq!(parse_date("2024-02-29"), Some(1_709_164_800));
+        for bad in [
+            "",
+            "2026",
+            "2026-13-01",
+            "2026-00-10",
+            "yesterday",
+            "2026-12-xx",
+        ] {
+            assert_eq!(parse_date(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
     fn defaults_are_private() {
         let s = Settings::default();
         assert!(!s.agent_access, "FR-AGT-04: agent access is off by default");
@@ -362,6 +379,47 @@ pub struct FileInfo {
     pub pages: Option<i64>,
     pub passages: i64,
     pub indexed_at: Option<i64>,
+}
+
+// ---- Ask filters (FR-ASK-07) ----
+
+/// Narrow what a question may cite: by file type and by when the file was last modified. A filtered question
+/// never cites a file outside the filter.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskFilter {
+    /// File extensions without the dot, any case ("pdf", "docx"). Empty means every type.
+    #[serde(default)]
+    pub types: Vec<String>,
+    /// Files last modified at or after this time (unix seconds).
+    #[serde(default)]
+    pub modified_after: Option<i64>,
+    /// Files last modified at or before this time (unix seconds).
+    #[serde(default)]
+    pub modified_before: Option<i64>,
+}
+
+impl AskFilter {
+    pub fn is_empty(&self) -> bool {
+        self.types.is_empty() && self.modified_after.is_none() && self.modified_before.is_none()
+    }
+}
+
+/// Midnight UTC at the start of a `YYYY-MM-DD` date, as unix seconds. `None` for anything else.
+pub fn parse_date(s: &str) -> Option<i64> {
+    let mut parts = s.trim().splitn(3, '-');
+    let y: i64 = parts.next()?.parse().ok()?;
+    let m: i64 = parts.next()?.parse().ok()?;
+    let d: i64 = parts.next()?.parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || !(1970..=9999).contains(&y) {
+        return None;
+    }
+    // Days from civil (Howard Hinnant's algorithm).
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some((era * 146_097 + doe - 719_468) * 86_400)
 }
 
 // ---- Compare (M5, FR-CMP) ----

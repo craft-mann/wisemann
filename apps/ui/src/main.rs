@@ -109,6 +109,9 @@ fn demo_collections() -> Vec<Collection> {
         sources: 1,
         files: 12,
         passages: 340,
+        types: [("pdf".to_owned(), 8), ("docx".to_owned(), 4)]
+            .into_iter()
+            .collect(),
         ..Default::default()
     };
     ["Company handbook", "Contracts"]

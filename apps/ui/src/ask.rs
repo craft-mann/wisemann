@@ -293,6 +293,11 @@ pub fn AskScreen(
     let verifying = RwSignal::new(false);
     let request = RwSignal::new(None::<String>);
     let demo_stop = RwSignal::new(false);
+    // Filters (FR-ASK-07): which file types and how recent. They apply to the next question asked.
+    let types = RwSignal::new(Vec::<String>::new());
+    let days = RwSignal::new(0u32); // 0 = any date
+    let menu = RwSignal::new(0u8); // 0 closed, 1 types, 2 date
+    let type_options: Vec<String> = collection.stats.types.keys().cloned().collect();
     let alive = Arc::new(AtomicBool::new(true));
     {
         let live = alive.clone();
@@ -408,6 +413,14 @@ pub fn AskScreen(
                 })
             });
             let (id, th) = (id.clone(), thread.get_untracked());
+            let filter = {
+                let (ty, d) = (types.get_untracked(), days.get_untracked());
+                (!ty.is_empty() || d > 0).then(|| {
+                    let after = (d > 0)
+                        .then(|| (js_sys::Date::now() / 1000.0) as i64 - i64::from(d) * 86_400);
+                    json!({ "types": ty, "modified_after": after })
+                })
+            };
             let req = format!("q{}", js_sys::Date::now() as u64);
             request.set(Some(req.clone()));
             stream_text.set(String::new());
@@ -415,7 +428,7 @@ pub fn AskScreen(
             demo_stop.set(false);
             spawn_local(async move {
                 let res = if core::available() {
-                    core::ask_stream(&req, &id, &q, th.as_deref()).await
+                    core::ask_stream(&req, &id, &q, th.as_deref(), filter).await
                 } else {
                     // `?demo=1` in a plain browser: a canned answer, streamed word by word so the screen
                     // (and Stop) can be reviewed.
@@ -516,11 +529,48 @@ pub fn AskScreen(
             <section style="flex: 1; min-width: 0; display: flex; flex-direction: column">
                 <header class="wm-main__header">
                     <h1 class="wm-text-title">{name.clone()}</h1>
-                    <span class="wm-badge wm-badge--accent">{move || t.with(|t| t.get("ask-strict-on"))}</span>
-                    <button type="button" class="wm-btn wm-btn--sm" style="margin-left: auto" on:click=move |_| on_manage.run(())>
+                    <div class="wm-btn-group" style="margin-left: auto; position: relative; align-items: center">
+                        <span class="wm-badge wm-badge--accent">{move || t.with(|t| t.get("ask-strict-on"))}</span>
+                        <button type="button" class="wm-btn wm-btn--sm" aria-haspopup="menu" aria-expanded=move || (menu.get() == 1).to_string()
+                            aria-label=move || t.with(|t| t.get("ask-filter-menu"))
+                            on:click=move |_| menu.update(|m| *m = if *m == 1 { 0 } else { 1 })>
+                            <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Filter, 16)></span>
+                            {move || { let ty = types.get(); if ty.is_empty() { t.with(|t| t.get("ask-filter-type")) } else { ty.iter().map(|x| x.to_uppercase()).collect::<Vec<_>>().join(", ") } }}
+                        </button>
+                        <button type="button" class="wm-btn wm-btn--sm" aria-haspopup="menu" aria-expanded=move || (menu.get() == 2).to_string()
+                            aria-label=move || t.with(|t| t.get("ask-filter-date-menu"))
+                            on:click=move |_| menu.update(|m| *m = if *m == 2 { 0 } else { 2 })>
+                            <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Calendar, 16)></span>
+                            {move || t.with(|t| t.get(match days.get() { 7 => "ask-date-week", 30 => "ask-date-month", 365 => "ask-date-year", _ => "ask-filter-date" }))}
+                        </button>
+                        <Show when=move || menu.get() == 1>
+                            <div class="wm-menu" role="menu" style="position: absolute; right: 0; top: 100%; z-index: 20">
+                                {type_options.clone().into_iter().map(|ty| {
+                                    let (a, b, label) = (ty.clone(), ty.clone(), ty.to_uppercase());
+                                    view! { <button type="button" role="menuitemcheckbox" class="wm-menu__item"
+                                        aria-checked=move || types.with(|v| v.contains(&a)).to_string()
+                                        on:click=move |_| types.update(|v| if let Some(i) = v.iter().position(|x| *x == b) { v.remove(i); } else { v.push(b.clone()); })>
+                                        <span class="wm-icon" aria-hidden="true" inner_html=move || icon_svg(if types.with(|v| v.contains(&ty)) { Icon::Check } else { Icon::File }, 18)></span>{label}
+                                    </button> }
+                                }).collect_view()}
+                            </div>
+                        </Show>
+                        <Show when=move || menu.get() == 2>
+                            <div class="wm-menu" role="menu" style="position: absolute; right: 0; top: 100%; z-index: 20">
+                                {[(0u32, "ask-filter-date"), (7, "ask-date-week"), (30, "ask-date-month"), (365, "ask-date-year")].into_iter().map(|(n, key)| view! {
+                                    <button type="button" role="menuitemradio" class="wm-menu__item" aria-checked=move || (days.get() == n).to_string()
+                                        on:click=move |_| { days.set(n); menu.set(0); }>
+                                        <span class="wm-icon" aria-hidden="true" inner_html=move || icon_svg(if days.get() == n { Icon::Check } else { Icon::Calendar }, 18)></span>
+                                        {move || t.with(|t| t.get(key))}
+                                    </button>
+                                }).collect_view()}
+                            </div>
+                        </Show>
+                    <button type="button" class="wm-btn wm-btn--sm" on:click=move |_| on_manage.run(())>
                         <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Folder, 16)></span>
                         {move || t.with(|t| t.get("col-manage"))}
                     </button>
+                    </div>
                 </header>
                 <div class="wm-main__body">
                     {

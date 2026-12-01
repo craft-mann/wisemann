@@ -7,7 +7,9 @@ use std::time::Instant;
 
 use wm_answer::{Scorer, Status};
 use wm_store::{CitationRow, PassageRef, Store};
-use wm_types::{Answer, AppError, AppResult, ErrorCode, SourceCard, Thread, ThreadMessage};
+use wm_types::{
+    Answer, AppError, AppResult, AskFilter, ErrorCode, SourceCard, Thread, ThreadMessage,
+};
 
 use crate::engines::{Engines, SupportScorer, EMBED_MODEL};
 
@@ -87,6 +89,8 @@ pub struct Request<'a> {
     pub question: &'a str,
     pub thread: Option<&'a str>,
     pub model: Option<&'a str>,
+    /// Only files matching this may be cited (FR-ASK-07).
+    pub filter: &'a AskFilter,
 }
 
 pub async fn ask(
@@ -102,6 +106,7 @@ pub async fn ask(
         question,
         thread,
         model,
+        filter,
     } = req;
     let started = Instant::now();
     let question = question.trim();
@@ -177,6 +182,7 @@ pub async fn ask(
         qvec.as_deref(),
         EMBED_MODEL,
         take,
+        filter,
     )
     .await?;
     let mut passages: Vec<PassageRef> = hits.into_iter().map(|h| h.passage).collect();

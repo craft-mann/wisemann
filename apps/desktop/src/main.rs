@@ -36,6 +36,8 @@ struct Asking(Mutex<HashMap<String, Arc<AtomicBool>>>);
 /// `ask`, streamed (FR-ASK-02). The window gets `ask-progress` events while the model writes its draft
 /// (`piece`) and when sources are being checked (`phase`); the command returns the finished, verified answer
 /// (or the verified part of it when stopped). The draft is only ever a draft: the answer replaces it.
+// Tauri injects the handle and the managed state; the rest are the command's own arguments.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 async fn ask_stream(
     app: tauri::AppHandle,
@@ -45,6 +47,7 @@ async fn ask_stream(
     collection: String,
     question: String,
     thread: Option<String>,
+    filter: Option<wm_types::AskFilter>,
 ) -> Result<wm_types::Answer, AppError> {
     let cancel = Arc::new(AtomicBool::new(false));
     asking
@@ -70,7 +73,14 @@ async fn ask_stream(
         cancel: Some(cancel),
     };
     let result = daemon
-        .ask_with(&collection, &question, thread.as_deref(), None, hooks)
+        .ask_with(
+            &collection,
+            &question,
+            thread.as_deref(),
+            None,
+            &filter.unwrap_or_default(),
+            hooks,
+        )
         .await;
     asking
         .0

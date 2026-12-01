@@ -57,6 +57,15 @@ pub enum Command {
         /// Answer model id (default: the largest installed).
         #[arg(long)]
         model: Option<String>,
+        /// Only cite files of this type (repeatable), e.g. `--type pdf --type docx`.
+        #[arg(long = "type")]
+        types: Vec<String>,
+        /// Only cite files modified on or after this day (YYYY-MM-DD).
+        #[arg(long)]
+        after: Option<String>,
+        /// Only cite files modified on or before this day (YYYY-MM-DD).
+        #[arg(long)]
+        before: Option<String>,
     },
     /// Past questions and answers.
     Thread {
@@ -251,8 +260,20 @@ impl Command {
                 question,
                 thread,
                 model,
+                types,
+                after,
+                before,
             } => {
                 let mut p = json!({ "collection": collection, "question": question });
+                if !types.is_empty() {
+                    p["types"] = json!(types);
+                }
+                if let Some(a) = after {
+                    p["after"] = json!(a);
+                }
+                if let Some(b) = before {
+                    p["before"] = json!(b);
+                }
                 if let Some(t) = thread {
                     p["thread"] = json!(t);
                 }

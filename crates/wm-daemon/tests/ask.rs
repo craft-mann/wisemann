@@ -315,6 +315,7 @@ async fn the_draft_streams_and_stop_keeps_only_checked_text() {
             q,
             None,
             None,
+            &wm_types::AskFilter::default(),
             wm_daemon::AskHooks {
                 on_piece: Some(Arc::new(move |p: &str| dr.lock().unwrap().push_str(p))),
                 on_phase: Some(Arc::new(move |p| ph.lock().unwrap().push(p))),
@@ -348,6 +349,7 @@ async fn the_draft_streams_and_stop_keeps_only_checked_text() {
             q,
             None,
             None,
+            &wm_types::AskFilter::default(),
             wm_daemon::AskHooks {
                 on_piece: Some(Arc::new(move |_| {
                     if pc.fetch_add(1, Ordering::SeqCst) + 1 == 4 {
@@ -537,4 +539,50 @@ async fn unloading_stops_background_embedding_and_refuses_new_model_loads() {
         .ask("notes", "What does the report cover?", None, None)
         .await;
     assert!(e.is_err() || e.unwrap().status == "not_found");
+}
+
+/// FR-ASK-07: a filtered question never cites a file outside the filter.
+#[tokio::test]
+async fn filters_by_type_and_date_never_cite_outside_the_filter() {
+    let Some((_data, d, c)) = setup().await else {
+        return;
+    };
+    let q = "How long is the notice period for termination?";
+
+    // The notice period is in contract.docx. Allowing PDFs only, it can't be cited.
+    let pdf_only = wm_types::AskFilter {
+        types: vec!["pdf".into()],
+        ..Default::default()
+    };
+    let a = d.ask_filtered(&c, q, None, None, &pdf_only).await.unwrap();
+    assert!(
+        a.citations.iter().all(|c| c.file_name.ends_with(".pdf")),
+        "only PDFs may be cited: {a:?}"
+    );
+
+    // Allowing DOCX (written in any case), it is found and cited.
+    let docx = wm_types::AskFilter {
+        types: vec![".DOCX".into()],
+        ..Default::default()
+    };
+    let a = d.ask_filtered(&c, q, None, None, &docx).await.unwrap();
+    assert_eq!(a.status, "complete", "{a:?}");
+    assert!(a.citations.iter().all(|c| c.file_name.ends_with(".docx")));
+
+    // Nothing in the corpus is older than 2001: an early cut-off leaves nothing to cite.
+    let old = wm_types::AskFilter {
+        modified_before: Some(wm_types::parse_date("2001-01-01").unwrap()),
+        ..Default::default()
+    };
+    let a = d.ask_filtered(&c, q, None, None, &old).await.unwrap();
+    assert_eq!(a.status, "not_found", "{a:?}");
+    assert!(a.citations.is_empty());
+
+    // A cut-off in the future keeps everything.
+    let recent = wm_types::AskFilter {
+        modified_after: Some(wm_types::parse_date("2001-01-01").unwrap()),
+        ..Default::default()
+    };
+    let a = d.ask_filtered(&c, q, None, None, &recent).await.unwrap();
+    assert_eq!(a.status, "complete", "{a:?}");
 }

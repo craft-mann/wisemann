@@ -26,13 +26,13 @@ fn day_start(ms: f64) -> f64 {
 }
 
 /// 0 today, 1 yesterday, up to 6 this week, 7+ earlier.
-fn days_ago(created_at: i64) -> u32 {
+pub(crate) fn days_ago(created_at: i64) -> u32 {
     let today = day_start(js_sys::Date::now());
     let item = day_start(created_at as f64 * 1000.0);
     ((today - item) / DAY_MS).round().max(0.0) as u32
 }
 
-fn clock(created_at: i64, with_weekday: bool, locale: &str) -> String {
+pub(crate) fn clock(created_at: i64, with_weekday: bool, locale: &str) -> String {
     let d = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(created_at as f64 * 1000.0));
     let hm = format!("{:02}:{:02}", d.get_hours(), d.get_minutes());
     if !with_weekday {
@@ -47,7 +47,7 @@ fn clock(created_at: i64, with_weekday: bool, locale: &str) -> String {
     format!("{day} {hm}")
 }
 
-fn demo(now_s: i64) -> Vec<ThreadSummary> {
+pub(crate) fn demo(now_s: i64) -> Vec<ThreadSummary> {
     let t = |i: u32, title: &str, ago_h: i64, cites: u32, nf: bool| ThreadSummary {
         id: format!("t{i}"),
         collection_id: "demo0".into(),
@@ -195,4 +195,18 @@ pub fn HistoryScreen(
             })}
         </div>
     }
+}
+
+/// "27 Nov" (English) or "27/11" (Vietnamese), local time.
+pub(crate) fn short_date(created_at: i64, locale: &str) -> String {
+    let d = js_sys::Date::new(&wasm_bindgen::JsValue::from_f64(created_at as f64 * 1000.0));
+    if locale.starts_with("vi") {
+        return format!("{}/{}", d.get_date(), d.get_month() + 1);
+    }
+    let opts = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&opts, &"day".into(), &"numeric".into());
+    let _ = js_sys::Reflect::set(&opts, &"month".into(), &"short".into());
+    d.to_locale_date_string(locale, &opts)
+        .as_string()
+        .unwrap_or_default()
 }

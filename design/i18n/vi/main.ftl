@@ -418,3 +418,22 @@ ask-checking = Đang kiểm tra từng câu với tài liệu của bạn…
 ask-finding = Đang tìm nguồn…
 ask-stopped = Đã dừng
 ask-stopped-empty = Đã dừng trước khi có câu trả lời.
+
+## Bảng bên phải: thẻ Nguồn và Lịch sử
+panel-aria = Nguồn và lịch sử
+panel-glance = Tổng quan
+glance-files = Tệp
+glance-passages = Đoạn
+glance-types = Loại
+glance-updated = Cập nhật
+glance-manage = Quản lý bộ sưu tập
+ago-now = Vừa xong
+ago-min = { $n } phút trước
+ago-hour = { $n } giờ trước
+ago-day = { $n } ngày trước
+hist-filter-label = Lọc lịch sử của bộ sưu tập này
+hist-filter-ph = Lọc câu hỏi
+hist-all = Xem toàn bộ lịch sử
+hist-today-at = Hôm nay, { $time }
+hist-sources-n = { $n } nguồn
+hist-none = Bộ sưu tập này chưa có câu hỏi nào.

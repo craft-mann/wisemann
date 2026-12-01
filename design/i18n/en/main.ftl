@@ -453,3 +453,25 @@ ask-checking = Checking every sentence against your documents…
 ask-finding = Finding sources…
 ask-stopped = Stopped
 ask-stopped-empty = Stopped before an answer was ready.
+
+## Right panel: Sources and History tabs
+panel-aria = Sources and history
+panel-glance = At a glance
+glance-files = Files
+glance-passages = Passages
+glance-types = Types
+glance-updated = Updated
+glance-manage = Manage collection
+ago-now = Just now
+ago-min = { $n } min ago
+ago-hour = { $n } h ago
+ago-day = { $n } d ago
+hist-filter-label = Filter this collection's history
+hist-filter-ph = Filter questions
+hist-all = See all history
+hist-today-at = Today, { $time }
+hist-sources-n = { $n ->
+    [one] 1 source
+   *[other] { $n } sources
+}
+hist-none = No questions in this collection yet.

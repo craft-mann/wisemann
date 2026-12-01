@@ -13,12 +13,66 @@ use crate::core;
 use crate::icons::{icon_svg, Icon};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use wm_types::ThreadSummary;
 
 /// One exchange on screen.
 #[derive(Clone, PartialEq)]
 struct Turn {
     question: String,
     outcome: Outcome,
+}
+
+/// "At a glance": what a collection holds, shown in the panel until the first question is asked.
+#[component]
+fn Glance(
+    stats: wm_types::CollectionStats,
+    t: Memo<Strings>,
+    on_manage: Callback<()>,
+) -> impl IntoView {
+    let mut types: Vec<(String, u32)> = stats
+        .types
+        .iter()
+        .map(|(k, v)| (k.to_uppercase(), *v))
+        .collect();
+    types.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let types = types
+        .into_iter()
+        .take(3)
+        .map(|(k, _)| k)
+        .collect::<Vec<_>>()
+        .join(", ");
+    let updated = stats.last_indexed;
+    let (files, passages) = (stats.files, stats.passages);
+    view! {
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--wm-space-2)">
+            <div class="wm-stat"><div class="wm-stat__label">{move || t.with(|t| t.get("glance-files"))}</div><div class="wm-stat__value">{files}</div></div>
+            <div class="wm-stat"><div class="wm-stat__label">{move || t.with(|t| t.get("glance-passages"))}</div><div class="wm-stat__value">{passages}</div></div>
+            <div class="wm-stat"><div class="wm-stat__label">{move || t.with(|t| t.get("glance-types"))}</div><div class="wm-stat__value">{types}</div></div>
+            <div class="wm-stat"><div class="wm-stat__label">{move || t.with(|t| t.get("glance-updated"))}</div>
+                <div class="wm-stat__value">{move || updated.map(|ts| t.with(|t| ago(t, ts)))}</div></div>
+        </div>
+        <a href="#" class="wm-text-small" style="font-weight: 500" on:click=move |ev| { ev.prevent_default(); on_manage.run(()); }>
+            {move || t.with(|t| t.get("glance-manage"))}
+        </a>
+    }
+}
+
+/// "2 min ago", "3 h ago", "4 d ago" for a unix time.
+fn ago(t: &Strings, ts: i64) -> String {
+    let secs = ((js_sys::Date::now() / 1000.0) as i64 - ts).max(0);
+    match secs {
+        0..=59 => t.get("ago-now"),
+        60..=3599 => tr(t, "ago-min", &[("n", &(secs / 60).to_string())]),
+        3600..=86399 => tr(t, "ago-hour", &[("n", &(secs / 3600).to_string())]),
+        _ => tr(t, "ago-day", &[("n", &(secs / 86400).to_string())]),
+    }
+}
+
+/// The two tabs of the right-hand panel.
+#[derive(Clone, Copy, PartialEq)]
+enum Panel {
+    Sources,
+    History,
 }
 
 #[derive(Clone, PartialEq)]
@@ -141,6 +195,8 @@ pub fn AskScreen(
     collection: Collection,
     t: Memo<Strings>,
     on_manage: Callback<()>,
+    /// "See all history": open the History screen.
+    on_history: Callback<()>,
     /// Resume this conversation (from History) instead of starting a new one.
     open_thread: Option<String>,
 ) -> impl IntoView {
@@ -181,7 +237,11 @@ pub fn AskScreen(
     let searched = collection.stats.files;
     let id = collection.id.clone();
 
-    if let Some(tid) = open_thread.filter(|_| core::available()) {
+    // Load a saved conversation into this screen (from History, or from the panel's History tab).
+    let load_thread = move |tid: String| {
+        if !core::available() {
+            return;
+        }
         spawn_local(async move {
             let Ok(v) = core::action("thread_get", json!({ "id": tid })).await else {
                 return;
@@ -220,7 +280,35 @@ pub fn AskScreen(
             set_thread.set(Some(th.summary.id));
             set_turns.set(loaded);
         });
+    };
+    if let Some(tid) = open_thread {
+        load_thread(tid);
     }
+
+    // The panel's History tab: this collection's past questions, filtered as you type.
+    let panel = RwSignal::new(Panel::Sources);
+    let threads = RwSignal::new(Vec::<ThreadSummary>::new());
+    let hist_filter = RwSignal::new(String::new());
+    let collection_id = StoredValue::new(id.clone());
+    let reload_threads = move || {
+        if !core::available() {
+            if crate::query("demo").is_some() {
+                threads.set(crate::history::demo((js_sys::Date::now() / 1000.0) as i64));
+            }
+            return;
+        }
+        let cid = collection_id.get_value();
+        spawn_local(async move {
+            if let Ok(v) =
+                core::action("thread_list", json!({ "collection": cid, "limit": 50 })).await
+            {
+                if let Ok(l) = serde_json::from_value(v) {
+                    threads.set(l);
+                }
+            }
+        });
+    };
+    reload_threads();
 
     let submit = {
         let id = id.clone();
@@ -294,6 +382,7 @@ pub fn AskScreen(
                         last.outcome = outcome;
                     }
                 });
+                reload_threads();
             });
         }
     };
@@ -306,6 +395,8 @@ pub fn AskScreen(
             _ => None,
         })
     };
+
+    let glance_stats = StoredValue::new(collection.stats.clone());
 
     view! {
         <div style="display: flex; flex: 1; min-height: 0">
@@ -418,22 +509,84 @@ pub fn AskScreen(
                     }}
                 </form>
             </section>
-            <aside class="wm-panel" aria-label=move || t.with(|t| t.get("sources-title"))>
-                <h2 class="wm-text-heading">{move || t.with(|t| t.get("sources-title"))}</h2>
-                {move || match latest_sources() {
-                    Some(cards) => view! { <Sources cards=cards selected=selected set_selected=set_selected t=t /> }.into_any(),
-                    None if busy.get() => view! {
-                        <h3 class="wm-text-subheading">{move || t.with(|t| t.get("ask-finding"))}</h3>
-                        {(0..3).map(|_| view! {
-                            <div class="wm-source">
-                                <div class="wm-skeleton" style="height: 14px; width: 70%"></div>
-                                <div class="wm-skeleton" style="height: 10px; width: 40%; margin-top: 6px"></div>
-                                <div class="wm-skeleton" style="height: 10px; width: 95%; margin-top: 10px"></div>
-                                <div class="wm-skeleton" style="height: 10px; width: 80%; margin-top: 4px"></div>
-                            </div>
-                        }).collect_view()}
+            <aside class="wm-panel" aria-label=move || t.with(|t| t.get("panel-aria"))>
+                <div class="wm-tabs" role="tablist" aria-label=move || t.with(|t| t.get("panel-aria")) style="margin: -4px 0 0">
+                    <button type="button" class="wm-tab" role="tab" id="tab-sources" aria-controls="panel-sources"
+                        aria-selected=move || (panel.get() == Panel::Sources).to_string() style="min-height: 44px"
+                        on:click=move |_| panel.set(Panel::Sources)>
+                        {move || t.with(|t| t.get(if turns.with(|v| v.is_empty()) { "panel-glance" } else { "sources-title" }))}
+                    </button>
+                    <button type="button" class="wm-tab" role="tab" id="tab-history" aria-controls="panel-history"
+                        aria-selected=move || (panel.get() == Panel::History).to_string()
+                        style="min-height: 44px; display: inline-flex; align-items: center; gap: var(--wm-space-2)"
+                        on:click=move |_| { panel.set(Panel::History); reload_threads(); }>
+                        <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::History, 16)></span>
+                        {move || t.with(|t| t.get("nav-history"))}
+                    </button>
+                </div>
+                {move || match panel.get() {
+                    Panel::Sources => view! {
+                        <div role="tabpanel" id="panel-sources" aria-labelledby="tab-sources" style="display: flex; flex-direction: column; gap: var(--wm-space-4)">
+                            {move || match latest_sources() {
+                                Some(cards) => view! { <Sources cards=cards selected=selected set_selected=set_selected t=t /> }.into_any(),
+                                None if busy.get() => view! {
+                                    <p class="wm-text-small" style="margin: 0; color: var(--wm-text-secondary)">{move || t.with(|t| t.get("ask-finding"))}</p>
+                                    {(0..3).map(|_| view! {
+                                        <div class="wm-source">
+                                            <div class="wm-skeleton" style="height: 14px; width: 70%"></div>
+                                            <div class="wm-skeleton" style="height: 10px; width: 40%; margin-top: 6px"></div>
+                                            <div class="wm-skeleton" style="height: 10px; width: 95%; margin-top: 10px"></div>
+                                            <div class="wm-skeleton" style="height: 10px; width: 80%; margin-top: 4px"></div>
+                                        </div>
+                                    }).collect_view()}
+                                }.into_any(),
+                                None => view! { <Glance stats=glance_stats.get_value() t=t on_manage=on_manage /> }.into_any(),
+                            }}
+                        </div>
                     }.into_any(),
-                    None => view! { <p class="wm-field__hint">{move || t.with(|t| t.get("ask-sources-empty"))}</p> }.into_any(),
+                    Panel::History => view! {
+                        <div role="tabpanel" id="panel-history" aria-labelledby="tab-history" style="display: flex; flex-direction: column; gap: var(--wm-space-3)">
+                            <div class="wm-search">
+                                <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Search, 16)></span>
+                                <label for="hist-filter" class="wm-sr-only">{move || t.with(|t| t.get("hist-filter-label"))}</label>
+                                <input id="hist-filter" class="wm-input" type="search" placeholder=move || t.with(|t| t.get("hist-filter-ph"))
+                                    prop:value=move || hist_filter.get()
+                                    on:input=move |ev| hist_filter.set(event_target_value(&ev)) />
+                            </div>
+                            <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px">
+                                {move || {
+                                    let q = hist_filter.get().to_lowercase();
+                                    let locale = t.with(|t| t.locale().html_lang().to_owned());
+                                    threads.get().into_iter().filter(|th| q.is_empty() || th.title.to_lowercase().contains(&q)).map(|th| {
+                                        let current = thread.get().as_deref() == Some(th.id.as_str());
+                                        let tid = th.id.clone();
+                                        let when = match crate::history::days_ago(th.created_at) {
+                                            0 => t.with(|t| tr(t, "hist-today-at", &[("time", &crate::history::clock(th.created_at, false, &locale))])),
+                                            1 => t.with(|t| t.get("hist-yesterday")),
+                                            _ => crate::history::short_date(th.created_at, &locale),
+                                        };
+                                        let what = if th.not_found {
+                                            t.with(|t| t.get("hist-not-found"))
+                                        } else {
+                                            t.with(|t| tr(t, "hist-sources-n", &[("n", &th.citations.to_string())]))
+                                        };
+                                        view! {
+                                            <li><a href="#" aria-current=current.then_some("true")
+                                                style=format!("display: flex; flex-direction: column; gap: 2px; padding: var(--wm-space-3); border-radius: var(--wm-radius-md); text-decoration: none; color: var(--wm-text-primary); {}", if current { "background: var(--wm-accent-soft)" } else { "" })
+                                                on:click=move |ev| { ev.prevent_default(); load_thread(tid.clone()); }>
+                                                <span style=format!("font-weight: {}", if current { 600 } else { 500 })>{th.title.clone()}</span>
+                                                <span class="wm-text-caption" style="color: var(--wm-text-muted)">{format!("{when} · {what}")}</span>
+                                            </a></li>
+                                        }
+                                    }).collect_view()
+                                }}
+                            </ul>
+                            {move || threads.with(|l| l.is_empty()).then(|| view! { <p class="wm-text-small" style="margin: 0; color: var(--wm-text-muted)">{t.with(|t| t.get("hist-none"))}</p> })}
+                            <a href="#" class="wm-text-small" style="font-weight: 500" on:click=move |ev| { ev.prevent_default(); on_history.run(()); }>
+                                {move || t.with(|t| t.get("hist-all"))}
+                            </a>
+                        </div>
+                    }.into_any(),
                 }}
             </aside>
         </div>

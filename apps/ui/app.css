@@ -40,3 +40,6 @@ html, body { overflow: hidden; }
 .wm-md pre code { background: none; padding: 0; }
 .wm-md blockquote { color: var(--wm-text-secondary); font-style: italic; }
 .wm-md mark { background: var(--wm-highlight); color: var(--wm-text-primary); border-radius: 2px; }
+
+/* Search fields: room for the icon so it never touches the text. */
+.wm-search .wm-input { padding-left: 2.5rem; }

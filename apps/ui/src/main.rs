@@ -348,7 +348,7 @@ fn App() -> impl IntoView {
                     },
                     View::Settings => view! { <settings::SettingsScreen store=store t=t /> }.into_any(),
                     View::Home => match selected_collection() {
-                        Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) /> }.into_any(),
+                        Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) on_history=Callback::new(move |_| set_view.set(View::History)) /> }.into_any(),
                         None => view! {
                             <div class="wm-main__body">
                                 <div class="wm-empty">

@@ -117,7 +117,7 @@ async fn pick_paths(app: tauri::AppHandle, folder: bool) -> Result<Vec<String>, 
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data = wm_ipc::data_dir();
@@ -138,6 +138,15 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             action, pick_paths, ask_stream, ask_cancel
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running WiseMann");
+        .build(tauri::generate_context!())
+        .expect("error while building WiseMann");
+    app.run(|app, event| {
+        // Quitting while a model is loaded made the Metal backend abort during process exit ("WiseMann quit
+        // unexpectedly"). Unload them first, while the process is still in an orderly state.
+        if let tauri::RunEvent::Exit = event {
+            if let Some(daemon) = tauri::Manager::try_state::<Arc<Daemon>>(app) {
+                tauri::async_runtime::block_on(daemon.unload_models());
+            }
+        }
+    });
 }

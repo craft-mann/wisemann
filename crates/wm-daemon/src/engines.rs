@@ -43,6 +43,15 @@ impl Engines {
         }
     }
 
+    /// Drop every loaded model. Call before the process exits: the Metal backend aborts at exit if models
+    /// are still alive (it frees the GPU device while their resources are in use), which showed up as
+    /// "WiseMann quit unexpectedly" when quitting after a question had been asked.
+    pub async fn unload_all(&self) {
+        *self.embedder.lock().await = None;
+        *self.reranker.lock().await = None;
+        *self.generator.lock().await = None;
+    }
+
     /// The vector index (LanceDB), shared with search.
     pub fn index(&self) -> &VectorIndex {
         &self.index

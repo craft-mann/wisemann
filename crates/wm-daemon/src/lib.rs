@@ -67,6 +67,12 @@ pub struct Daemon {
 }
 
 impl Daemon {
+    /// Unload every model. The app calls this as it quits, before the process exits (see
+    /// [`Engines::unload_all`]).
+    pub async fn unload_models(&self) {
+        self.engines.unload_all().await;
+    }
+
     /// `ask` with hooks to watch the draft stream and to stop it (the desktop app uses these; the CLI and
     /// MCP get the finished, verified answer from `ask`).
     pub async fn ask_with(

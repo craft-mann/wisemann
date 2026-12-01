@@ -163,7 +163,11 @@ pub async fn ask(
         None => None,
     };
     let reranker = engines.reranker().await;
-    let top = if wm_answer::wants_list(question) { TOP_LIST } else { TOP };
+    let top = if wm_answer::wants_list(question) {
+        TOP_LIST
+    } else {
+        TOP
+    };
     let take = if reranker.is_some() { CANDIDATES } else { top };
     let hits = wm_retrieve::search(
         store,

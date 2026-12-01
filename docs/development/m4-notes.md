@@ -77,3 +77,32 @@ What this says, with a 90-question sample and one seed (indicative, not a verdic
 - **False-premise questions are the open weakness**, and the bigger model is slightly worse at them: it answers helpfully instead of noticing the premise is wrong. The reranker and the verifier cannot catch this because the cited passage really is about the topic. Ideas, untested: a prompt line telling the model to check names, dates and numbers in the question against the passages before answering; a second pass asking "does the passage state exactly what the question assumes?".
 - **Latency:** 13.7 s to a finished answer on 14B on an M4 Pro, in a debug-friendly path with no streaming. NFR-PERF-02 is about the first token (2.5 s); that can't be measured until streaming exists. Prompt processing of eight passages is probably most of it.
 - The reranker made no measurable difference in round one; it stays optional and off unless its model is installed.
+
+## Third round: the reranker was never in the eval, and the CV report (1 Dec 2026)
+
+**Correction.** `wm-eval --rerank` only echoed the flag into the results file; it never installed the reranker. Every number above (4B, 14B, and the first 8B run) was measured **without** the reranker, while the app always runs with it. The harness is fixed (`--rerank` now registers `bge-reranker-v2-m3`). "The reranker made no measurable difference in round one" was therefore not a measurement of the reranker.
+
+**What the real pipeline does.** With the reranker on and the filter disabled (Qwen3 8B, same 90 questions, seed 1), the reranker's top score per question was:
+
+| | answerable | adversarial | absent topic |
+| --- | --- | --- | --- |
+| lowest | 0.083 | 0.014 | 0.000 |
+| median | 0.911 | 0.828 | 0.002 |
+| highest | 0.996 | 0.992 | 0.075 |
+
+Absent-topic questions were answered "not found" 30 of 30 even with the filter off, so the pre-filter is a cheap shortcut, not the safety net. The old cutoff of 0.15 threw away good matches whenever a question scores low against its documents. A user's collection of 140 CVs answered "not found" to every "who has skill X" question: the reranker scores those under 0.1, and the verifier scored a bare candidate name against passage text that never contains it (the name is in the file name).
+
+**Fixes:** filter 0.15 to 0.02; a sentence the plain check rejects is re-checked against the file label plus the text (it can only rescue, never reject); list questions ("which", "who", "list") get one match per line and up to 12 passages; Markdown passages keep their structure; sentence spans no longer split at dots inside numbers. Regression test: `cv_collections_answer_who_has_a_skill_and_name_the_candidate` (real models, CV-style files).
+
+**First measurement of the real pipeline** (Qwen3 8B + reranker, filter 0.02, 90 questions, seed 1, `eval/results/qwen3-8b-rerank.json`):
+
+| | Target | Result |
+| --- | --- | --- |
+| Not-found, topic absent (NFR-QUAL-02) | 90% | **100%** of 30 |
+| Citation precision (NFR-QUAL-01) | 95% | 89.7% of 29 |
+| Answerable questions answered | n/a | 93.3% |
+| Answer contains a gold answer | n/a | 83.3% |
+| Not-found, adversarial false premise | none set | 40% |
+| Median / p95 time to a finished answer | n/a | 5.2 s / 13.0 s |
+
+Citation precision is still below 95% (one seed, 29 citations: indicative only). The false-premise weakness is unchanged in kind.

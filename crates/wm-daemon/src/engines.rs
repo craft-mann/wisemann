@@ -1,9 +1,9 @@
 //! Loaded models and the embedding backfill. Models load lazily on first use and stay loaded
-//! (idle unload comes with M6). All inference runs on blocking threads, never on the async runtime.
+//! until they have been idle for a while (`unload_idle`, NFR-PERF-05). All inference runs on blocking threads, never on the async runtime.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use tokio::sync::Mutex;
@@ -29,6 +29,14 @@ pub struct Engines {
     running: AtomicUsize,
     /// Set when the app is quitting: no new model loads, and the backfill stops at its next batch.
     stopping: AtomicBool,
+    /// Seconds since the epoch when a model was last asked for.
+    last_used: AtomicU64,
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 impl Engines {
@@ -43,7 +51,48 @@ impl Engines {
             backfill: Mutex::new(()),
             running: AtomicUsize::new(0),
             stopping: AtomicBool::new(false),
+            last_used: AtomicU64::new(now_secs()),
         }
+    }
+
+    fn touch(&self) {
+        self.last_used.store(now_secs(), Ordering::SeqCst);
+    }
+
+    /// Free the models when nothing has used them for `after` and no background work is running.
+    /// A model somebody still holds (an answer being written) is kept. Returns how many were unloaded.
+    pub async fn unload_idle(&self, after: std::time::Duration) -> usize {
+        if self.running.load(Ordering::SeqCst) > 0
+            || now_secs().saturating_sub(self.last_used.load(Ordering::SeqCst)) < after.as_secs()
+        {
+            return 0;
+        }
+        let mut n = 0;
+        let mut e = self.embedder.lock().await;
+        if e.as_ref().is_some_and(|x| Arc::strong_count(x) == 1) {
+            *e = None;
+            n += 1;
+        }
+        drop(e);
+        let mut r = self.reranker.lock().await;
+        if r.as_ref().is_some_and(|x| Arc::strong_count(x) == 1) {
+            *r = None;
+            n += 1;
+        }
+        drop(r);
+        let mut g = self.generator.lock().await;
+        if g.as_ref().is_some_and(|(_, x)| Arc::strong_count(x) == 1) {
+            *g = None;
+            n += 1;
+        }
+        n
+    }
+
+    /// Models currently in memory (for tests and `status`).
+    pub async fn loaded_count(&self) -> usize {
+        usize::from(self.embedder.lock().await.is_some())
+            + usize::from(self.reranker.lock().await.is_some())
+            + usize::from(self.generator.lock().await.is_some())
     }
 
     /// Drop every loaded model. Call before the process exits: the Metal backend aborts at exit if a model is
@@ -98,6 +147,7 @@ impl Engines {
         if self.stopping.load(Ordering::SeqCst) {
             return None;
         }
+        self.touch();
         let mut slot = self.embedder.lock().await;
         if let Some(e) = slot.as_ref() {
             return Some(e.clone());
@@ -117,6 +167,7 @@ impl Engines {
         if self.stopping.load(Ordering::SeqCst) {
             return None;
         }
+        self.touch();
         let mut slot = self.reranker.lock().await;
         if let Some(r) = slot.as_ref() {
             return Some(r.clone());
@@ -140,6 +191,7 @@ impl Engines {
         if self.stopping.load(Ordering::SeqCst) {
             return Err(AppError::new(ErrorCode::Internal, "WiseMann is quitting"));
         }
+        self.touch();
         let mut slot = self.generator.lock().await;
         let models = self.store.list_models().await?;
         let ready = models.iter().filter(|m| {

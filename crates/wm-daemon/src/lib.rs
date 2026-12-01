@@ -96,6 +96,16 @@ impl Daemon {
 
     /// Unload every model. The app calls this as it quits, before the process exits (see
     /// [`Engines::unload_all`]).
+    /// Free models idle for `after` (see `Engines::unload_idle`); returns how many were freed.
+    pub async fn unload_idle_models(&self, after: std::time::Duration) -> usize {
+        self.engines.unload_idle(after).await
+    }
+
+    /// Models in memory right now.
+    pub async fn loaded_models(&self) -> usize {
+        self.engines.loaded_count().await
+    }
+
     pub async fn unload_models(&self) {
         self.engines.unload_all().await;
     }
@@ -153,6 +163,22 @@ impl Daemon {
             vectors,
             data_dir.join("models"),
         ));
+        // Models are big: free them after a quiet spell and reload on the next question (NFR-PERF-05).
+        {
+            let e = engines.clone();
+            let after = std::time::Duration::from_secs(
+                std::env::var("WISEMANN_IDLE_UNLOAD_SECS")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(600),
+            );
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(30).min(after)).await;
+                    e.unload_idle(after).await;
+                }
+            });
+        }
         let hook: Arc<dyn Fn() + Send + Sync> = {
             let e = engines.clone();
             Arc::new(move || e.kick())

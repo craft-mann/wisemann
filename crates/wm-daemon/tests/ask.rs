@@ -586,3 +586,31 @@ async fn filters_by_type_and_date_never_cite_outside_the_filter() {
     let a = d.ask_filtered(&c, q, None, None, &recent).await.unwrap();
     assert_eq!(a.status, "complete", "{a:?}");
 }
+
+/// NFR-PERF-05: models are freed after a quiet spell and come back on the next question.
+#[tokio::test]
+async fn idle_models_unload_and_reload_on_the_next_question() {
+    let Some((_data, d, c)) = setup().await else {
+        return;
+    };
+    let q = "How long is the notice period for termination?";
+    let a = d.ask(&c, q, None, None).await.unwrap();
+    assert_eq!(a.status, "complete", "{a:?}");
+    assert!(d.loaded_models().await >= 2, "models stay loaded after use");
+    // Not idle yet: a long threshold keeps them.
+    assert_eq!(
+        d.unload_idle_models(std::time::Duration::from_secs(3600))
+            .await,
+        0
+    );
+    // Wait for background embedding to settle, then a zero threshold frees them all.
+    for _ in 0..200 {
+        if d.unload_idle_models(std::time::Duration::ZERO).await > 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(d.loaded_models().await, 0, "everything unloaded");
+    let a = d.ask(&c, q, None, None).await.unwrap();
+    assert_eq!(a.status, "complete", "reloaded and answered: {a:?}");
+}

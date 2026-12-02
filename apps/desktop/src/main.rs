@@ -147,6 +147,28 @@ async fn open_path(daemon: State<'_, Arc<Daemon>>, path: String) -> Result<(), A
     Ok(())
 }
 
+/// Show the licence files that ship inside the app (WiseMann's own, NOTICE, and every shipped crate's notice)
+/// in Finder. Only that folder, never a path the window picks.
+#[tauri::command]
+fn open_licenses() -> Result<(), AppError> {
+    let dir = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent()?.parent().map(|c| c.join("Resources")))
+        .filter(|d| d.join("NOTICE").exists())
+        .ok_or_else(|| {
+            AppError::new(
+                wm_types::ErrorCode::NotFound,
+                "licences (a development build has none)",
+            )
+        })?;
+    std::process::Command::new("open")
+        .arg("--")
+        .arg(&dir)
+        .spawn()
+        .map_err(|e| AppError::new(wm_types::ErrorCode::Internal, e.to_string()))?;
+    Ok(())
+}
+
 /// Ask where to save and write a text file (the Markdown export). Returns the chosen path, or nothing when
 /// the user cancels.
 #[tauri::command]
@@ -236,6 +258,7 @@ fn main() {
             hide_quick,
             save_text_file,
             open_path,
+            open_licenses,
             open_main,
             apply_system_settings
         ])

@@ -1,0 +1,19 @@
+name: Idea or feature request
+description: Suggest something WiseMann should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The job, not the solution. Who asks what, over which documents?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like WiseMann to do?
+  - type: textarea
+    id: alt
+    attributes:
+      label: What do you do today?

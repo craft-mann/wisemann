@@ -552,3 +552,5 @@ think-s3 = Viết
 
 ask-caption = Bộ sưu tập
 ask-reword = Thử cách diễn đạt khác
+
+set-about-licences = Giấy phép mã nguồn mở

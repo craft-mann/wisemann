@@ -17,6 +17,9 @@ FLAGS=(); [ "$PROFILE" = release ] || FLAGS=(--debug)
 cargo build $([ "$PROFILE" = release ] && echo --release) -p wm-cli -p wm-mcp -p wm-daemon
 SRC="target/$([ "$PROFILE" = release ] && echo release || echo debug)"
 APP="$SRC/bundle/macos/WiseMann.app"
+# The licences travel inside the app (Apache-2.0 for WiseMann, NOTICE, and the notices of every shipped crate).
+mkdir -p "$APP/Contents/Resources"
+for f in LICENSE NOTICE THIRD_PARTY_LICENSES.md; do cp "$f" "$APP/Contents/Resources/$f"; done
 for b in wisemann wm-mcp wm-daemon; do
   cp "$SRC/$b" "$APP/Contents/MacOS/$b"
   codesign --force --options runtime ${TS[@]+"${TS[@]}"} --sign "$ID" "$APP/Contents/MacOS/$b"

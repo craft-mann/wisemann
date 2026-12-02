@@ -14,7 +14,21 @@
   part of the <a href="https://www.craftmann.app/">CraftMann</a> family
 </p>
 
-> **Status: pre-0.1, milestones M0 to M2 built.** The workspace, the action layer, the `wisemann` CLI, the MCP server, the app shell, the store, settings, agent permissions and document ingestion (collections, folder watching) run today. You can already download models, index a folder and ask it questions from the command line; every answer cites its sources or says it found nothing. The app screens are not built yet (M5). The screenshots below are the **approved design**, not the current build.
+> **Status: 0.1.0, the first public release.** Everything in "What 0.1.0 does" below works. It is a first release: answer quality is good but not yet at our targets (see [Quality](#quality)), and the app is large (about 300 MB, plus the models you download).
+
+## Install
+
+You need a Mac with **Apple Silicon and macOS 14 or later**.
+
+1. Download `WiseMann-0.1.0-arm64.dmg` from the [Releases page](https://github.com/craft-mann/wisemann/releases).
+2. Optional: check it. `shasum -a 256 WiseMann-0.1.0-arm64.dmg` must match the `.sha256` file next to it. The app is signed with a Developer ID and notarized by Apple, so macOS can verify it (it may still ask once to confirm it was downloaded from the internet).
+3. Open the DMG and drag WiseMann to Applications.
+4. Start it. The first screen helps you pick an AI model that fits your Mac and downloads it (about 5 GB for the recommended one, plus about 1.2 GB for the search and reranking helpers). That is the only time WiseMann goes online; after that it works offline.
+5. Add a folder, wait for it to be read, and ask.
+
+Your data stays in `~/Library/Application Support/app.craftmann.wisemann`. To remove WiseMann, delete the app and that folder (Settings has a "Delete all indexes and history" button too). Your own documents are only read, never changed or moved.
+
+There is no auto-update: download new versions from the Releases page.
 
 <p align="center">
   <img src="docs/images/ask.png" alt="WiseMann answering a question with numbered citations and a source panel" width="900">
@@ -44,7 +58,7 @@ It is made for back-office people (finance, HR, legal assistants, operations, ad
 
 ## Screens
 
-Designed in the [WiseMann canvas](https://claude.ai/artifact/9UuZoZE88JWr9AxqmTypq7) with the [design system](design/DESIGN.md). English and Vietnamese, light and dark.
+The screens come from the design canvas (these images are design renders; the app follows them) and the [design system](design/DESIGN.md). English and Vietnamese, light and dark.
 
 <table>
   <tr>
@@ -61,7 +75,7 @@ Designed in the [WiseMann canvas](https://claude.ai/artifact/9UuZoZE88JWr9AxqmTy
   </tr>
 </table>
 
-## What the MVP (0.1.0) will do
+## What 0.1.0 does
 
 | Area | In the MVP |
 | --- | --- |
@@ -75,7 +89,7 @@ Designed in the [WiseMann canvas](https://claude.ai/artifact/9UuZoZE88JWr9AxqmTy
 | **Agents** | `wisemann` CLI and an MCP server, with permission tiers and per-app approval |
 | **Settings** | Light, dark or system theme; English or Tiếng Việt; open at login; menu-bar quick ask |
 
-Not in the MVP: Windows, Linux, Intel Macs, cloud connectors, OCR, job templates, a local HTTP API, an encrypted index, auto-update.
+Not in 0.1.0: Windows, Linux, Intel Macs, cloud connectors, OCR, job templates, a local HTTP API, an encrypted index, auto-update.
 
 ## How an answer is made
 
@@ -201,7 +215,7 @@ Measure quality with the evaluation harness (public SQuAD 2.0 data, real models)
 
 `WISEMANN_SOCKET` overrides the socket path. The app binds its socket under its data folder (`~/Library/Application Support/app.craftmann.wisemann/run/wm.sock`), and the CLI and MCP find it there.
 
-Releases are signed and notarized locally by the maintainer with `make release` (see `RELEASE.md`). CI never holds Apple secrets.
+Releases are signed and notarized locally by the maintainer with `make release` (see [`RELEASE.md`](RELEASE.md)). CI never holds Apple secrets.
 
 ## Roadmap
 
@@ -228,10 +242,22 @@ Quality targets are public and measured every release: at least 95% of citations
 - [`docs/development/spikes.md`](docs/development/spikes.md): feasibility spikes and results
 - [`CLAUDE.md`](CLAUDE.md): repo map and rules for AI coding tools
 
+## Quality
+
+Every answer is checked sentence by sentence against the passages it cites, and dropped if unsupported. We measure how well that works on public data (`eval/`, SQuAD 2.0, Qwen3 8B with the reranker). Targets and where we are at 0.1.0:
+
+| | Target | 0.1.0 |
+| --- | --- | --- |
+| Citations that support their sentence | 95% | 89.7% (29 citations, one run: indicative) |
+| Questions about topics not in the documents answered "not found" | 90% | 30 of 30 |
+| Questions with a false premise answered "not found" | 90% | 40% |
+
+The misses are mostly answers built on a false premise in the question. Details and method in [`docs/development/m4-notes.md`](docs/development/m4-notes.md). Performance numbers are in [`RELEASE.md`](RELEASE.md). Please report wrong or badly cited answers with the "wrong answer" issue template.
+
 ## Contributing
 
-WiseMann is at an early stage and mostly built by its maintainer. Issues and ideas are welcome. Read `CLAUDE.md` first: every user-facing change needs its CLI command and MCP tool, strings in both English and Vietnamese, and tokens instead of hard-coded colours.
+Issues, ideas and pull requests are welcome. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CLAUDE.md`](CLAUDE.md) first: every user-facing change needs its CLI command and MCP tool, strings in both English and Vietnamese, and tokens instead of hard-coded colours. Please follow the [code of conduct](CODE_OF_CONDUCT.md). Security problems: [`SECURITY.md`](SECURITY.md), privately.
 
 ## Licence
 
-Apache-2.0 for the code and tokens. Fonts (Nunito, Nunito Sans, JetBrains Mono) are SIL OFL 1.1. The owl mark and the WiseMann name are the project's identity; please keep them unmodified.
+Apache-2.0 ([`LICENSE`](LICENSE)) for the code and tokens. Third-party work (llama.cpp, the Rust crates, the fonts, and the models you download) is listed in [`NOTICE`](NOTICE) and [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md); both ship inside the app too. Fonts (Nunito, Nunito Sans, JetBrains Mono) are SIL OFL 1.1. Each AI model keeps its publisher's licence. The owl mark and the WiseMann name are the project's identity; please keep them unmodified.

@@ -1,0 +1,39 @@
+name: Wrong, missing or badly cited answer
+description: WiseMann answered wrongly, said "not found" when the answer is there, or cited the wrong passage
+labels: [quality]
+body:
+  - type: markdown
+    attributes:
+      value: Answer quality is measured and tracked. Please use a sample file or describe the passage; do not paste confidential text.
+  - type: textarea
+    id: question
+    attributes:
+      label: The question you asked
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - It said "Not found" but the answer is in my documents
+        - The answer is wrong
+        - The citation does not support the sentence
+        - It answered a question it should have refused (the premise is false)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What the documents actually say (a short description or a harmless sample)
+  - type: input
+    id: filetype
+    attributes:
+      label: File type and language
+      placeholder: "PDF with a text layer, Vietnamese"
+  - type: input
+    id: model
+    attributes:
+      label: Answer model and WiseMann version
+      placeholder: "Qwen3 8B, 0.1.0"

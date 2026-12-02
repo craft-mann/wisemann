@@ -1,0 +1,33 @@
+WiseMann
+Copyright 2026 The WiseMann contributors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The owl mark and the name "WiseMann" are the project's identity. The licence does not grant rights to use them
+as the name or logo of a different product; please keep them unmodified in redistributions.
+
+This product includes or uses the following third-party work.
+
+Rust crates
+  Every Rust crate compiled into the programs, with its licence text: THIRD_PARTY_LICENSES.md.
+
+llama.cpp and ggml (MIT)
+  The built-in inference engine, compiled into the app through the llama-cpp-2 crate.
+  Copyright (c) 2023-2026 The ggml authors. https://github.com/ggml-org/llama.cpp
+
+Fonts (SIL Open Font License 1.1), bundled in the app, licence texts in design/fonts/
+  Nunito: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+  Nunito Sans: Copyright 2016 The Nunito Sans Project Authors (https://github.com/Fonthausen/NunitoSans)
+  JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+
+AI models (not distributed with WiseMann; downloaded by the user, from Hugging Face, on request)
+  Qwen3 4B / 8B / 14B / 32B, GGUF builds from Qwen/Qwen3-*-GGUF. Apache-2.0. Qwen team, Alibaba Cloud.
+  BGE-M3, GGUF build from ggml-org/bge-m3-Q8_0-GGUF. MIT. Beijing Academy of Artificial Intelligence.
+  BGE Reranker v2 M3, GGUF build from gpustack/bge-reranker-v2-m3-GGUF. Apache-2.0. Beijing Academy of
+  Artificial Intelligence.
+  Each model keeps the licence of its publisher. WiseMann checks the SHA-256 of every download and shows the
+  licence next to the model. Check the model card before relying on a model for a particular use.
+
+Evaluation data (not distributed)
+  The evaluation harness (eval/) downloads the SQuAD 2.0 development set, CC BY-SA 4.0, Rajpurkar et al.,
+  only when a developer runs it.

@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Dependencies are pinned in Cargo.lock and upgraded in dedicated pull requests (see CLAUDE.md).
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      rust-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

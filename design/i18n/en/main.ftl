@@ -602,3 +602,5 @@ think-s3 = Write
 
 ask-caption = Collection
 ask-reword = Try different words
+
+set-about-licences = Open source licences

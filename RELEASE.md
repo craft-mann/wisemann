@@ -11,6 +11,12 @@ make release        # bundle (Hardened Runtime) -> DMG -> notarize + staple -> v
 Output: `target/bundle/WiseMann-<version>-arm64.dmg` and `.sha256`. The version comes from `[workspace.package]` in `Cargo.toml`.
 Publishing stays manual, after trying the DMG: tag, then `gh release create vX.Y.Z <dmg> <dmg>.sha256`.
 
+Before `make release`:
+
+1. Version and `CHANGELOG.md` updated; working tree clean; `make check` and `make deny` pass.
+2. Licence notices up to date: if `Cargo.lock` changed, run `python3 scripts/third-party-licenses.py` and commit `THIRD_PARTY_LICENSES.md` (the bundle script copies it, `LICENSE` and `NOTICE` into the app).
+3. Quality and performance numbers below re-measured if the pipeline changed.
+
 ## Checklist (spec 02, "Release checklist")
 
 Status for **0.1.0** (the DMG was signed, notarized and stapled on 2 Dec 2026).

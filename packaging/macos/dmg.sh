@@ -11,6 +11,9 @@
 # Only hdiutil/ditto/codesign are used (no Finder, no AppleScript), so it works on CI. The window
 # layout is therefore the plain default: the app and the Applications link, icon view.
 set -euo pipefail
+# CraftMann names (as used for capturemann) work too; WM_* wins when both are set.
+WM_SIGN_IDENTITY="${WM_SIGN_IDENTITY:-${CM_SIGN_IDENTITY:-}}"
+WM_KEYCHAIN="${WM_KEYCHAIN:-${CM_KEYCHAIN:-}}"
 
 die() { echo "dmg.sh: $*" >&2; exit 1; }
 

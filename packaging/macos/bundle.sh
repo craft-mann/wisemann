@@ -3,6 +3,9 @@
 # in Contents/MacOS, signed ad-hoc (or with $WM_SIGN_IDENTITY) with the Hardened Runtime and no entitlements (the app is not
 # sandboxed). The CLI and MCP helpers are clients started from a terminal or an agent.
 set -euo pipefail
+# CraftMann names (as used for capturemann) work too; WM_* wins when both are set.
+WM_SIGN_IDENTITY="${WM_SIGN_IDENTITY:-${CM_SIGN_IDENTITY:-}}"
+WM_KEYCHAIN="${WM_KEYCHAIN:-${CM_KEYCHAIN:-}}"
 cd "$(dirname "$0")/../.."
 ID="${WM_SIGN_IDENTITY:--}"
 # A real identity needs the hardened runtime (always on here) and a secure timestamp for notarization.

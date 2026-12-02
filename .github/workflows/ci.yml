@@ -18,8 +18,8 @@ env:
 jobs:
   check:
     name: check (macOS arm64)
-    runs-on: macos-14
-    timeout-minutes: 45
+    runs-on: macos-15
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

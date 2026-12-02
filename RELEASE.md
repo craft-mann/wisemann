@@ -42,3 +42,11 @@ Status for **0.1.0** (the DMG was signed, notarized and stapled on 2 Dec 2026).
 | NFR-PERF-02, 04, 07 time to first token, indexing pages/s, frame time | not measured | |
 
 Sample sizes are small and single-seed; see `docs/development/m4-notes.md`.
+
+## Making the repository public (once)
+
+1. Settings, Security: turn on **Private vulnerability reporting** (SECURITY.md and the code of conduct send reports there), and Dependabot alerts.
+2. Make the repository public. GitHub only allows rulesets on public repositories (or a paid plan).
+3. Apply the branch and tag rules: `scripts/apply-rulesets.sh` (add `--check` first to see what exists). Repository admins can still push to `main`; everyone else goes through pull requests.
+4. Settings, General: turn on "Automatically delete head branches"; leave "Allow merge commits" off to match the linear-history rule.
+5. Add the topics and description (for example: `rust`, `tauri`, `macos`, `local-first`, `rag`, `mcp`) and publish the draft release.

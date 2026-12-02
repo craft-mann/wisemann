@@ -55,6 +55,13 @@ Some tests need the real models and skip themselves without them (see `CLAUDE.md
 - UI changes: say how you checked light, dark, English and Vietnamese (`tests/manual/ui-sweep.js` does this in
   a browser with `?demo=1`).
 
+## How `main` is protected
+
+`main` only takes pull requests that pass CI (`check (macOS arm64)`: fmt, clippy, tests, `cargo deny`, `cargo audit`)
+with one approval and no open review threads, merged by squash or rebase so history stays linear. Force pushes and
+deletion are blocked, and so are moving or deleting release tags (`v*`). Maintainers can bypass this for their own
+work. The rules live in [`.github/rulesets/`](.github/rulesets/) and are applied with `scripts/apply-rulesets.sh`.
+
 ## Reporting bugs and ideas
 
 Use the issue templates. For a wrong or missing answer, say which question you asked, what you expected, and

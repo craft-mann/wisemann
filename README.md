@@ -28,7 +28,9 @@ You need a Mac with **Apple Silicon and macOS 14 or later**.
 
 Your data stays in `~/Library/Application Support/app.craftmann.wisemann`. To remove WiseMann, delete the app and that folder (Settings has a "Delete all indexes and history" button too). Your own documents are only read, never changed or moved.
 
-There is no auto-update: download new versions from the Releases page.
+Or install with Homebrew: `brew install --cask craft-mann/tap/wisemann`; update with `brew upgrade --cask wisemann`.
+
+There is no auto-update: download new versions from the Releases page (or upgrade through Homebrew).
 
 <p align="center">
   <img src="docs/images/ask.png" alt="WiseMann answering a question with numbered citations and a source panel" width="900">

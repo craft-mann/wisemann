@@ -1,6 +1,9 @@
 //! Evaluation harness (NFR-QUAL-01, NFR-QUAL-02). Runs the real stack (real models on Metal) over a public
 //! dataset and reports numbers; it never edits the product to pass.
 //!
+//! The document-set evaluation (`--set`) asks the questions in `eval/questions/` over the public corpus from
+//! `eval/fetch-corpus.py` and writes every failure to the results file; see `set.rs`.
+//!
 //! ```text
 //! eval/fetch.sh
 //! cargo run --release -p wm-eval -- --articles 5 --per-article 20 --model qwen3-4b-q4_k_m
@@ -12,6 +15,8 @@
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+mod set;
 
 use serde::Deserialize;
 use wm_core::Backend;
@@ -44,7 +49,7 @@ struct Gold {
     text: String,
 }
 
-struct Args {
+pub(crate) struct Args {
     data: PathBuf,
     models: PathBuf,
     answer_model: String,
@@ -56,6 +61,14 @@ struct Args {
     rerank: bool,
     /// Print every unanswerable question that got an answer, and every answerable one that did not.
     verbose: bool,
+    /// The document-set evaluation (`eval/questions/*.jsonl` over `eval/data/corpus`) instead of SQuAD.
+    set: bool,
+    questions: PathBuf,
+    corpus: PathBuf,
+    /// `dev`, `held` or `all` (the split is a hash of the question id; see `eval/check-questions.py`).
+    split: String,
+    /// `en`, `vi` or `all`.
+    lang: String,
 }
 
 fn args() -> Args {
@@ -70,6 +83,11 @@ fn args() -> Args {
         out: None,
         rerank: false,
         verbose: false,
+        set: false,
+        questions: "eval/questions".into(),
+        corpus: "eval/data/corpus".into(),
+        split: "dev".into(),
+        lang: "all".into(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -84,6 +102,11 @@ fn args() -> Args {
             "--out" => a.out = Some(v().into()),
             "--rerank" => a.rerank = true,
             "--verbose" => a.verbose = true,
+            "--set" => a.set = true,
+            "--questions" => a.questions = v().into(),
+            "--corpus" => a.corpus = v().into(),
+            "--split" => a.split = v(),
+            "--lang" => a.lang = v(),
             _ => usage(&k),
         }
     }
@@ -91,7 +114,7 @@ fn args() -> Args {
 }
 
 fn usage(bad: &str) -> ! {
-    eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank] [--verbose]");
+    eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank] [--verbose] [--set [--questions DIR] [--corpus DIR] [--split dev|held|all] [--lang en|vi|all]]");
     std::process::exit(2);
 }
 
@@ -105,7 +128,7 @@ fn shuffle<T>(v: &mut [T], mut seed: u64) {
     }
 }
 
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     s.to_lowercase()
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -132,6 +155,10 @@ struct Row {
 #[tokio::main]
 async fn main() {
     let a = args();
+    if a.set {
+        set::run(&a).await;
+        return;
+    }
     let raw = std::fs::read(&a.data).unwrap_or_else(|e| {
         eprintln!("{}: {e}\nrun eval/fetch.sh first", a.data.display());
         std::process::exit(2)
@@ -152,46 +179,8 @@ async fn main() {
         .unwrap();
     }
 
-    // A fresh daemon whose models are symlinks to the dev models.
     let data = work.path().join("data");
-    std::fs::create_dir_all(data.join("models")).unwrap();
-    let d = Daemon::open_with(
-        &data,
-        Options {
-            dev_auto_approve: false,
-            ..Options::default()
-        },
-    )
-    .await
-    .expect("daemon");
-    // `--rerank` really installs the reranker (it used to only be echoed into the results file), so the
-    // measured pipeline is the one the app runs.
-    let mut models = vec![
-        ("bge-m3-q8_0", ModelRole::Embed),
-        (a.answer_model.as_str(), ModelRole::Answer),
-    ];
-    if a.rerank {
-        models.push(("bge-reranker-v2-m3-q8_0", ModelRole::Rerank));
-    }
-    for (id, role) in models {
-        let src = a.models.join(format!("{id}.gguf"));
-        assert!(
-            src.exists(),
-            "{} not found; download it first",
-            src.display()
-        );
-        let dest = data.join("models").join(format!("{id}.gguf"));
-        std::os::unix::fs::symlink(&src, &dest).unwrap();
-        let size = std::fs::metadata(&src).map(|m| m.len()).unwrap_or(0);
-        d.store()
-            .upsert_model(id, role, size, "x", "ready")
-            .await
-            .unwrap();
-        d.store()
-            .set_model_status(id, "ready", dest.to_str(), None)
-            .await
-            .unwrap();
-    }
+    let d = open_daemon(&a, &data).await;
     d.collection_create("eval").await.unwrap();
     d.source_add("eval", corpus.to_str().unwrap(), true)
         .await
@@ -300,7 +289,50 @@ async fn main() {
     report(&a, &rows);
 }
 
-async fn wait_idle(d: &Daemon) {
+/// A fresh daemon whose models are symlinks to the dev models.
+pub(crate) async fn open_daemon(a: &Args, data: &Path) -> std::sync::Arc<Daemon> {
+    std::fs::create_dir_all(data.join("models")).unwrap();
+    let d = Daemon::open_with(
+        data,
+        Options {
+            dev_auto_approve: false,
+            ..Options::default()
+        },
+    )
+    .await
+    .expect("daemon");
+    // `--rerank` really installs the reranker (it used to only be echoed into the results file), so the
+    // measured pipeline is the one the app runs.
+    let mut models = vec![
+        ("bge-m3-q8_0", ModelRole::Embed),
+        (a.answer_model.as_str(), ModelRole::Answer),
+    ];
+    if a.rerank {
+        models.push(("bge-reranker-v2-m3-q8_0", ModelRole::Rerank));
+    }
+    for (id, role) in models {
+        let src = a.models.join(format!("{id}.gguf"));
+        assert!(
+            src.exists(),
+            "{} not found; download it first",
+            src.display()
+        );
+        let dest = data.join("models").join(format!("{id}.gguf"));
+        std::os::unix::fs::symlink(&src, &dest).unwrap();
+        let size = std::fs::metadata(&src).map(|m| m.len()).unwrap_or(0);
+        d.store()
+            .upsert_model(id, role, size, "x", "ready")
+            .await
+            .unwrap();
+        d.store()
+            .set_model_status(id, "ready", dest.to_str(), None)
+            .await
+            .unwrap();
+    }
+    d
+}
+
+pub(crate) async fn wait_idle(d: &Daemon) {
     for _ in 0..24000 {
         tokio::time::sleep(Duration::from_millis(50)).await;
         if d.is_idle() {

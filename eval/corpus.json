@@ -1,0 +1,164 @@
+{
+  "documents": [
+    {
+      "file": "handbook-benefits-and-perks.md",
+      "lang": "en",
+      "kind": "github",
+      "url": "https://raw.githubusercontent.com/basecamp/handbook/c9536061f26d0b5bd9f2f900d63e27e9f4deb4ed/benefits-and-perks.md",
+      "source": "Basecamp employee handbook, commit c953606",
+      "sha256": "9cdac8d92933ab074910a8b11d2bf7ddfa0d90d7d60254d7a9fbc016425ac22a"
+    },
+    {
+      "file": "handbook-how-we-work.md",
+      "lang": "en",
+      "kind": "github",
+      "url": "https://raw.githubusercontent.com/basecamp/handbook/c9536061f26d0b5bd9f2f900d63e27e9f4deb4ed/how-we-work.md",
+      "source": "Basecamp employee handbook, commit c953606",
+      "sha256": "f2210e454b3cc2078edcbb93af3a442da11ba54bddea099f7011faf4d8083625"
+    },
+    {
+      "file": "handbook-making-a-career.md",
+      "lang": "en",
+      "kind": "github",
+      "url": "https://raw.githubusercontent.com/basecamp/handbook/c9536061f26d0b5bd9f2f900d63e27e9f4deb4ed/making-a-career.md",
+      "source": "Basecamp employee handbook, commit c953606",
+      "sha256": "c10f902253fe1a795a514c789078f76582ae91957c6526598e3baac7e55c4f51"
+    },
+    {
+      "file": "handbook-moonlighting.md",
+      "lang": "en",
+      "kind": "github",
+      "url": "https://raw.githubusercontent.com/basecamp/handbook/c9536061f26d0b5bd9f2f900d63e27e9f4deb4ed/moonlighting.md",
+      "source": "Basecamp employee handbook, commit c953606",
+      "sha256": "75c5ed2e01415d75a3b18501806b131c5a7736a2c14f8c5c7cc54638b607b972"
+    },
+    {
+      "file": "handbook-stateFMLA.md",
+      "lang": "en",
+      "kind": "github",
+      "url": "https://raw.githubusercontent.com/basecamp/handbook/c9536061f26d0b5bd9f2f900d63e27e9f4deb4ed/stateFMLA.md",
+      "source": "Basecamp employee handbook, commit c953606",
+      "sha256": "507af0055b6b3fe29865501a8fe1737b75a28515ff3f6de5a14a65f21b52ed13"
+    },
+    {
+      "file": "handbook-severance.md",
+      "lang": "en",
+      "kind": "github",
+      "url": "https://raw.githubusercontent.com/basecamp/handbook/c9536061f26d0b5bd9f2f900d63e27e9f4deb4ed/severance.md",
+      "source": "Basecamp employee handbook, commit c953606",
+      "sha256": "4186bbcccf9f96dfce9fb493663dd5abb85d9fcc4d7f9042c1218c6f12347800"
+    },
+    {
+      "file": "handbook-managing-work-devices.md",
+      "lang": "en",
+      "kind": "github",
+      "url": "https://raw.githubusercontent.com/basecamp/handbook/c9536061f26d0b5bd9f2f900d63e27e9f4deb4ed/managing-work-devices.md",
+      "source": "Basecamp employee handbook, commit c953606",
+      "sha256": "9d8c6d61069aafd094df14bc78f99a679c013fdee59104fb13f01474bd68a882"
+    },
+    {
+      "file": "tesla-indemnification-agreement.txt",
+      "lang": "en",
+      "kind": "sec",
+      "url": "https://www.sec.gov/Archives/edgar/data/1318605/000119312510017054/dex101.htm",
+      "source": "Tesla Motors form of indemnification agreement (EX-10.1)",
+      "sha256": "a9c7855f789b01c7ff5b69430bd9329099e92135d397f811d5f5a32615aca570"
+    },
+    {
+      "file": "tripadvisor-employment-letter.txt",
+      "lang": "en",
+      "kind": "sec",
+      "url": "https://www.sec.gov/Archives/edgar/data/1526520/000095017022007372/trip-ex10_1.htm",
+      "source": "Tripadvisor employment letter agreement, May 2022 (EX-10.1)",
+      "sha256": "1f924c15217e3cb6aa50656cea86c271e8ec332e61ad6950d8ea155bb1e307bb"
+    },
+    {
+      "file": "kirby-agreement.txt",
+      "lang": "en",
+      "kind": "sec",
+      "url": "https://www.sec.gov/Archives/edgar/data/56047/000095017022011392/kex-ex10_2.htm",
+      "source": "Kirby Corp agreement, 2022 (EX-10.2)",
+      "sha256": "d3d62fca39c45133ebb7dc65ddc9937ae8b20814abd347c3e5ab6963839f6910"
+    },
+    {
+      "file": "cleanspark-sales-purchase-agreement.txt",
+      "lang": "en",
+      "kind": "sec",
+      "url": "https://www.sec.gov/Archives/edgar/data/827876/000095017022018159/clsk-ex10_1.htm",
+      "source": "CleanSpark sales and purchase agreement (EX-10.1)",
+      "sha256": "ff09c70e321837eafd4a7f62ef4f061006ead1a3cdb11307876d47dd03d82d97"
+    },
+    {
+      "file": "labcorp-fortrea-transition-services-agreement.txt",
+      "lang": "en",
+      "kind": "sec",
+      "url": "https://www.sec.gov/Archives/edgar/data/920148/000092014823000050/fortreaclosingex103-transi.htm",
+      "source": "LabCorp and Fortrea transition services agreement, June 2023 (EX-10.3)",
+      "sha256": "2da9be5e8c4975f3d15b9d03e456077692d6d1cf7858d82c4cb79cb72541ea1c"
+    },
+    {
+      "file": "myers-senior-officer-severance-plan.txt",
+      "lang": "en",
+      "kind": "sec",
+      "url": "https://www.sec.gov/Archives/edgar/data/69488/000095017023015494/mye-ex10_1.htm",
+      "source": "Myers Industries senior officer severance plan, April 2023 (EX-10.1)",
+      "sha256": "3b7a2cfa918e9b2df821fce2c49d4c03f2842cb8212b80a4de969a4a8e3119bb"
+    },
+    {
+      "file": "bo-luat-lao-dong-2019-chuong-I.txt",
+      "lang": "vi",
+      "kind": "wikisource",
+      "revision": 106422,
+      "source": "Bộ luật Lao động 2019, Chương I (vi.wikisource.org revision 106422)",
+      "sha256": "558a86e95a24fb41d3e676630429d43142a9301a38602885d5bbe91caaca8cdb"
+    },
+    {
+      "file": "bo-luat-lao-dong-2019-chuong-II.txt",
+      "lang": "vi",
+      "kind": "wikisource",
+      "revision": 106426,
+      "source": "Bộ luật Lao động 2019, Chương II (vi.wikisource.org revision 106426)",
+      "sha256": "683c29d10f7b15564823ae1bc10553b012b892440c90c7d634f83c2bd3ee5314"
+    },
+    {
+      "file": "bo-luat-lao-dong-2019-chuong-III.txt",
+      "lang": "vi",
+      "kind": "wikisource",
+      "revision": 106427,
+      "source": "Bộ luật Lao động 2019, Chương III (vi.wikisource.org revision 106427)",
+      "sha256": "75ed178f68f89ffc6ff80162e7a6601dd5d4fae8b6be4dd0557c8fb7b39b19e9"
+    },
+    {
+      "file": "bo-luat-lao-dong-2019-chuong-IV.txt",
+      "lang": "vi",
+      "kind": "wikisource",
+      "revision": 106428,
+      "source": "Bộ luật Lao động 2019, Chương IV (vi.wikisource.org revision 106428)",
+      "sha256": "4ce9a81d6f029b3f1ad4ed8eba2e8976c4908d1483babc73f9f123e744c6fff2"
+    },
+    {
+      "file": "bo-luat-lao-dong-2019-chuong-V.txt",
+      "lang": "vi",
+      "kind": "wikisource",
+      "revision": 106429,
+      "source": "Bộ luật Lao động 2019, Chương V (vi.wikisource.org revision 106429)",
+      "sha256": "8095a2c5a1e7463aa9831fefc5e4800f5a44264e499129409ec6c469113bf7a0"
+    },
+    {
+      "file": "bo-luat-lao-dong-2019-chuong-VI.txt",
+      "lang": "vi",
+      "kind": "wikisource",
+      "revision": 106430,
+      "source": "Bộ luật Lao động 2019, Chương VI (vi.wikisource.org revision 106430)",
+      "sha256": "7d0704d4205988c597b4923a59e488f8b6d8e318321d8c072292df969861858b"
+    },
+    {
+      "file": "bo-luat-lao-dong-2019-chuong-VII.txt",
+      "lang": "vi",
+      "kind": "wikisource",
+      "revision": 106431,
+      "source": "Bộ luật Lao động 2019, Chương VII (vi.wikisource.org revision 106431)",
+      "sha256": "95630d999da78176658124f21bdc6924a3e03fc68e56553d065dd4ae589b6db4"
+    }
+  ]
+}

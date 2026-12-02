@@ -1,0 +1,34 @@
+# Evaluation results
+
+How to run: `python3 eval/fetch-corpus.py && python3 eval/check-questions.py`, then
+`cargo run --release -p wm-eval -- --set --split dev --model qwen3-8b-q4_k_m --rerank --verbose --out eval/results/NAME.json`
+(models in `~/.wisemann-dev/models`). The set is 150 questions over 20 public documents (`eval/corpus.json`,
+`eval/questions/`): 100 answerable, 20 false-premise, 30 off-topic; 30 in Vietnamese. Each question's split
+(`dev` or `held`, a third held out) comes from a hash of its id. **Experiments use `dev` only; `held` is run once per
+release.** Every miss is in the results file with the question, answer, citations and gold passage.
+
+A citation counts as supported when it is in a gold file and its passage holds at least half of a gold quote's word
+4-grams. That is strict: a right answer whose citation is the neighbouring passage counts as unsupported.
+
+## 0.1.0 baseline (2 Dec 2026): Qwen3 8B, reranker on, `dev` split (90 questions)
+
+| | Result | Target |
+| --- | --- | --- |
+| Citation precision, answerable questions | **83.6%** (46 of 55 citations) | 95% |
+| ...English / Vietnamese | 82.2% / 90.0% | |
+| Citations in the right file | 100% | |
+| Answerable questions answered | 85.7% (54 of 63) | |
+| Off-topic questions: "not found" | **100%** (15 of 15) | 90% |
+| False-premise questions: "not found" | **50%** (6 of 12) | 90% |
+| Latency | median 6.5 s, p95 12.4 s | |
+
+24 misses: 9 unsupported citations, 9 "not found" on answerable questions, 6 answered false premises.
+
+First reading of the 9 unsupported citations (not yet audited line by line): about half are right answers whose
+citation is the next or previous passage (the sentence sits across a chunk boundary: ct-005, ct-008, hb-024), so part
+of the gap is chunking, not the model. The rest are wrong or garbled claims (ct-015 gave a six-year ceiling where the
+text says 24 months; ct-024 returned "Monthly Compensation of One-Time Payment"). The 9 answerable-but-not-found cases and the 6 answered false premises
+have not been categorised yet. That is the next step.
+
+Small sample: 12 false-premise and 63 answerable questions; one question moves a figure by 1.6 to 8 points. Read
+changes of a few points as noise.

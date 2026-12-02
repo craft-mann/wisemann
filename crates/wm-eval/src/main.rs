@@ -69,6 +69,8 @@ pub(crate) struct Args {
     split: String,
     /// `en`, `vi` or `all`.
     lang: String,
+    /// Only these question ids (comma separated), for re-running a few misses.
+    only: Vec<String>,
 }
 
 fn args() -> Args {
@@ -88,6 +90,7 @@ fn args() -> Args {
         corpus: "eval/data/corpus".into(),
         split: "dev".into(),
         lang: "all".into(),
+        only: vec![],
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -107,6 +110,7 @@ fn args() -> Args {
             "--corpus" => a.corpus = v().into(),
             "--split" => a.split = v(),
             "--lang" => a.lang = v(),
+            "--only" => a.only = v().split(',').map(str::to_owned).collect(),
             _ => usage(&k),
         }
     }

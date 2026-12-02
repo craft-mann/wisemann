@@ -63,3 +63,9 @@ lists it as false-premise).
 
 Experiment 2 also found that the figures check must skip passages that write numbers as words ("twenty-five days")
 (four real-model tests in `wm-daemon` failed until it did).
+| 3 | Reranker keep cutoff 0.02 to 0.005; show 10 passages instead of 8 | 93.8% | 85.0% | 54.5% | **Kept**: fixes `ct-014` (gold passage was 9th), `hb-006` (gold ranked first but scored 0.0117, so it was dropped and the model saw nothing), and two more; off-topic stays 15 of 15 "not found". Cost: median latency 6.9 s to 9.8 s (p95 13.0 to 14.1 s), more text for the model to read |
+
+Retrieval misses left after experiment 3 (gold passage ranked 24th to 31st of 40 with a reranker score under 0.05:
+`ct-005`, `ct-015`, `ct-024`, `ct-056`, `ct-074`): the question names parties ("Fortrea", "Labcorp") while the
+contract calls them "Service Recipient" and "Service Provider", and a reranker reading one passage cannot know that.
+Needs the document's definitions near the passage; not tried yet.

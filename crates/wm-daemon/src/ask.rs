@@ -21,12 +21,12 @@ const CANDIDATES: usize = 40;
 /// (CV questions like "who knows Python and machine learning" score under 0.1), absent-topic questions
 /// scored a median of 0.002 and were still answered "not found" 30 of 30 with the filter off. The old
 /// value of 0.15 threw away good matches, so whole collections of CVs answered "not found".
-const RERANK_KEEP: f32 = 0.02;
+const RERANK_KEEP: f32 = 0.005;
 /// A sentence must score at least this against the passage it cites when the reranker verifies it.
 pub const RERANK_SUPPORT: f32 = 0.30;
 
 /// Passages shown to the model; more for a question that asks for a list of matches ("which candidates...").
-const TOP: usize = 8;
+const TOP: usize = 10;
 const TOP_LIST: usize = 12;
 /// A sentence needs at least this support from a passage it cites (tuned on the fixture questions;
 /// `docs/development/m4-notes.md`).
@@ -209,6 +209,15 @@ pub async fn ask(
             .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;
         let mut ranked: Vec<(f32, PassageRef)> = scores.into_iter().zip(passages).collect();
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // Ids and scores only (never text): for the evaluation harness to see where a gold passage ranked.
+        phase(
+            "ranked",
+            serde_json::json!({
+                "ids": ranked.iter().map(|(_, p)| p.id.as_str()).collect::<Vec<_>>(),
+                "scores": ranked.iter().map(|(s, _)| *s).collect::<Vec<_>>(),
+                "keep_threshold": RERANK_KEEP,
+            }),
+        );
         passages = ranked
             .into_iter()
             .filter(|(sc, _)| *sc >= RERANK_KEEP)

@@ -196,6 +196,9 @@ pub(crate) async fn run(a: &Args) {
     qs.retain(|q| {
         (a.split == "all" || split_of(&q.id) == a.split) && (a.lang == "all" || q.lang == a.lang)
     });
+    if !a.only.is_empty() {
+        qs.retain(|q| a.only.contains(&q.id));
+    }
     if qs.is_empty() {
         eprintln!("no questions selected (split {}, lang {})", a.split, a.lang);
         std::process::exit(2);
@@ -231,6 +234,10 @@ pub(crate) async fn run(a: &Args) {
         // can be put down to retrieval, generation or verification.
         let draft = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
         let ids = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let ranked = std::sync::Arc::new(std::sync::Mutex::new((
+            Vec::<String>::new(),
+            Vec::<f64>::new(),
+        )));
         let hooks = wm_daemon::AskHooks {
             on_piece: Some({
                 let draft = draft.clone();
@@ -238,7 +245,24 @@ pub(crate) async fn run(a: &Args) {
             }),
             on_phase: Some({
                 let ids = ids.clone();
+                let ranked = ranked.clone();
                 std::sync::Arc::new(move |name: &'static str, v: serde_json::Value| {
+                    if name == "ranked" {
+                        let strs = |k: &str| -> Vec<String> {
+                            v[k].as_array()
+                                .map(|a| {
+                                    a.iter()
+                                        .filter_map(|x| x.as_str().map(str::to_owned))
+                                        .collect()
+                                })
+                                .unwrap_or_default()
+                        };
+                        let nums: Vec<f64> = v["scores"]
+                            .as_array()
+                            .map(|a| a.iter().filter_map(serde_json::Value::as_f64).collect())
+                            .unwrap_or_default();
+                        *ranked.lock().unwrap() = (strs("ids"), nums);
+                    }
                     if name == "reading" {
                         if let Some(a) = v["passage_ids"].as_array() {
                             *ids.lock().unwrap() = a
@@ -279,6 +303,23 @@ pub(crate) async fn run(a: &Args) {
                         quote.intersection(&grams(t)).count() as f64 / quote.len() as f64 >= 0.5
                     })
             });
+        // Where did the first gold passage rank among the candidates, and with what reranker score?
+        let (rank_ids, rank_scores) = ranked.lock().unwrap().clone();
+        let cand: Vec<(String, String)> = d
+            .store()
+            .passage_refs(&rank_ids)
+            .await
+            .map(|v| v.into_iter().map(|p| (p.id, p.text)).collect())
+            .unwrap_or_default();
+        let gold_rank = q.gold.first().and_then(|g| {
+            let quote = grams(&g.quote);
+            rank_ids.iter().position(|id| {
+                cand.iter().find(|(i, _)| i == id).is_some_and(|(_, t)| {
+                    !quote.is_empty()
+                        && quote.intersection(&grams(t)).count() as f64 / quote.len() as f64 >= 0.5
+                })
+            })
+        });
         let draft = draft.lock().unwrap().clone();
         let Ok(r) = r else {
             eprintln!("error on {}: {:?}", q.id, r.err());
@@ -324,7 +365,11 @@ pub(crate) async fn run(a: &Args) {
                 "id": q.id, "kind": q.kind, "lang": q.lang, "why": why, "question": q.question,
                 "expected": q.answer,
                 "status": r.status, "answer": r.text, "removed_sentences": r.removed_sentences,
-                "gold_in_shown_passages": gold_shown, "passages_shown": shown.len(), "draft": draft,
+                "gold_in_shown_passages": gold_shown,
+                "gold_rank_after_rerank": gold_rank,
+                "gold_rerank_score": gold_rank.and_then(|i| rank_scores.get(i)),
+                "top_rerank_score": rank_scores.first(),
+                "candidates": rank_ids.len(), "passages_shown": shown.len(), "draft": draft,
                 "nearest": q.nearest.iter().map(|g| json!({"file": g.file, "quote": g.quote})).collect::<Vec<_>>(),
                 "gold": q.gold.iter().map(|g| json!({"file": g.file, "quote": g.quote})).collect::<Vec<_>>(),
                 "cited": r.citations.iter().map(|c| json!({

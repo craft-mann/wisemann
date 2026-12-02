@@ -88,6 +88,11 @@ impl Engines {
         n
     }
 
+    /// Whether an answer model is in memory (it is the big one; the others load quickly).
+    pub async fn generator_loaded(&self) -> bool {
+        self.generator.lock().await.is_some()
+    }
+
     /// Models currently in memory (for tests and `status`).
     pub async fn loaded_count(&self) -> usize {
         usize::from(self.embedder.lock().await.is_some())

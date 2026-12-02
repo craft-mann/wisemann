@@ -14,6 +14,7 @@ mod models;
 mod onboarding;
 mod quick;
 mod settings;
+mod thinking;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;

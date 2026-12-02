@@ -61,8 +61,10 @@ pub fn card(
 
 /// Receives each new piece of the draft.
 pub type PieceFn = Arc<dyn Fn(&str) + Send + Sync>;
-/// Told when a phase starts (`"verifying"`).
-pub type PhaseFn = Arc<dyn Fn(&'static str) + Send + Sync>;
+/// Told when a stage starts, with a little JSON about it: `warming` (the answer model is being loaded),
+/// `searching` (`documents`), `reading` (`passages`, `documents`, up to four `files` names) and `verifying`.
+/// Writing is not a stage of its own: it starts with the first piece.
+pub type PhaseFn = Arc<dyn Fn(&'static str, serde_json::Value) + Send + Sync>;
 
 /// What a caller can watch and do while an answer is being made (the desktop app streams it, FR-ASK-02).
 /// `on_piece` receives each new piece of the model's draft as it is generated; `on_phase("verifying")`
@@ -114,11 +116,16 @@ pub async fn ask(
         return Err(AppError::new(ErrorCode::InvalidInput, "question is empty"));
     }
     let coll = store.resolve_collection(collection).await?;
-    let strict = store
-        .collection(&coll)
-        .await
-        .map(|c| c.strict_citations)
-        .unwrap_or(strict_default);
+    let coll_row = store.collection(&coll).await.ok();
+    let strict = coll_row
+        .as_ref()
+        .map_or(strict_default, |c| c.strict_citations);
+    let documents = coll_row.as_ref().map_or(0, |c| c.stats.files);
+    let phase = |name: &'static str, detail: serde_json::Value| {
+        if let Some(f) = &hooks.on_phase {
+            f(name, detail);
+        }
+    };
     let thread_id = match thread {
         Some(t) => {
             if store.thread_collection(t).await? != coll {
@@ -149,6 +156,13 @@ pub async fn ask(
     store
         .add_message(&thread_id, "user", question, "complete", None, None)
         .await?;
+
+    // 0. After a quiet spell the answer model is unloaded: load it first, saying so, instead of stalling later.
+    if !engines.generator_loaded().await {
+        phase("warming", serde_json::json!({}));
+        let _ = engines.generator(model, &ctx_for).await; // a missing model is reported where it is needed
+    }
+    phase("searching", serde_json::json!({ "documents": documents }));
 
     // 1. Retrieve. A follow-up like "and the second one?" searches with the previous question too.
     let embedder = engines.embedder().await;
@@ -212,6 +226,26 @@ pub async fn ask(
         (status.to_owned(), text, cites, removed, model_id, latency)
     };
 
+    if !passages.is_empty() {
+        let mut files: Vec<String> = vec![];
+        for p in &passages {
+            let name = std::path::Path::new(&p.path)
+                .file_name()
+                .map_or_else(|| p.path.clone(), |n| n.to_string_lossy().into_owned());
+            if !files.contains(&name) {
+                files.push(name);
+            }
+        }
+        phase(
+            "reading",
+            serde_json::json!({
+                "passages": passages.len(),
+                "documents": files.len(),
+                "files": files.iter().take(4).collect::<Vec<_>>(),
+            }),
+        );
+    }
+
     // 2. Nothing retrieved: say so without calling the model.
     let (status, text, cites, removed, model_id, latency) = if passages.is_empty() {
         finish("not_found", String::new(), vec![], 0, None)
@@ -220,7 +254,7 @@ pub async fn ask(
         finish("stopped", String::new(), vec![], 0, None)
     } else {
         // 3. Generate from the numbered passages.
-        let (model_id, generator) = engines.generator(model, ctx_for).await?;
+        let (model_id, generator) = engines.generator(model, &ctx_for).await?;
         let messages = wm_answer::build_messages(question, &passages, &history);
         let g = generator.clone();
         let h = hooks.clone();
@@ -245,9 +279,7 @@ pub async fn ask(
         // 4. Verify every sentence against the passage it cites. A stopped answer is verified too: only the
         // sentences that are already supported are kept ("cited or silent" holds when the user hits Stop).
         let stopped = hooks.cancelled();
-        if let Some(f) = &hooks.on_phase {
-            f("verifying");
-        }
+        phase("verifying", serde_json::json!({}));
         let (ps, emb, rr) = (passages.clone(), embedder.clone(), reranker.clone());
         let threshold = if rr.is_some() {
             RERANK_SUPPORT

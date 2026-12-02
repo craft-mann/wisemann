@@ -532,3 +532,20 @@ col-rename = Đổi tên…
 col-rename-title = Đổi tên bộ sưu tập
 col-rename-btn = Đổi tên
 col-rename-error = Không đổi được tên. Hãy kiểm tra tên không trống và chưa được dùng.
+
+## Thẻ đang xử lý (thiết kế: Thinking states)
+think-warm = Đang khởi động mô hình AI
+think-warm-d = Câu hỏi đầu tiên sẽ lâu hơn một chút.
+think-search = Đang tìm trong tài liệu của bạn
+think-search-d = Đang tìm trong { $n } tài liệu
+think-read = Đang đọc { $k } đoạn liên quan
+think-read-d = Từ { $n } tài liệu
+think-read-sr = Đang đọc các đoạn liên quan
+think-writing = Đang viết…
+think-slow = Vẫn đang xử lý. Tài liệu dài cần thêm chút thời gian.
+think-slow-link = Dùng mô hình nhỏ hơn để trả lời nhanh hơn
+think-elapsed = { $s } giây
+think-stop-aria = Dừng (Esc)
+think-s1 = Tìm
+think-s2 = Đọc
+think-s3 = Viết

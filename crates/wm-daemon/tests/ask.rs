@@ -318,7 +318,7 @@ async fn the_draft_streams_and_stop_keeps_only_checked_text() {
             &wm_types::AskFilter::default(),
             wm_daemon::AskHooks {
                 on_piece: Some(Arc::new(move |p: &str| dr.lock().unwrap().push_str(p))),
-                on_phase: Some(Arc::new(move |p| ph.lock().unwrap().push(p))),
+                on_phase: Some(Arc::new(move |p, _| ph.lock().unwrap().push(p))),
                 cancel: None,
             },
         )
@@ -330,7 +330,16 @@ async fn the_draft_streams_and_stop_keeps_only_checked_text() {
         "the draft streamed: {:?}",
         draft.lock().unwrap()
     );
-    assert_eq!(*phases.lock().unwrap(), vec!["verifying"]);
+    // The stages arrive in order: (warming, if the model had to load), searching, reading, verifying.
+    let seen = phases.lock().unwrap().clone();
+    let at = |n: &str| seen.iter().position(|p| *p == n);
+    assert!(at("searching") < at("reading"), "{seen:?}");
+    assert!(at("reading") < at("verifying"), "{seen:?}");
+    assert_eq!(seen.last(), Some(&"verifying"), "{seen:?}");
+    assert!(
+        at("warming").is_none_or(|w| w < at("searching").unwrap()),
+        "warming comes first: {seen:?}"
+    );
 
     // Stop after a few pieces: generation ends at the next piece, well inside 300 ms.
     let cancel = Arc::new(AtomicBool::new(false));
@@ -357,7 +366,7 @@ async fn the_draft_streams_and_stop_keeps_only_checked_text() {
                         cn.store(true, Ordering::SeqCst);
                     }
                 })),
-                on_phase: Some(Arc::new(move |_| {
+                on_phase: Some(Arc::new(move |_, _| {
                     *va.lock().unwrap() = Some(Instant::now())
                 })),
                 cancel: Some(cancel),

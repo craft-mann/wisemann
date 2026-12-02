@@ -64,12 +64,17 @@ async fn ask_stream(
                 serde_json::json!({ "request": r1, "kind": "piece", "data": p }),
             );
         })),
-        on_phase: Some(Arc::new(move |p: &'static str| {
-            let _ = a2.emit(
-                "ask-progress",
-                serde_json::json!({ "request": r2, "kind": "phase", "data": p }),
-            );
-        })),
+        on_phase: Some(Arc::new(
+            move |p: &'static str, detail: serde_json::Value| {
+                // The window reads `data` as a JSON object: the stage name and whatever it knows about it.
+                let mut data = detail;
+                data["phase"] = p.into();
+                let _ = a2.emit(
+                    "ask-progress",
+                    serde_json::json!({ "request": r2, "kind": "phase", "data": data.to_string() }),
+                );
+            },
+        )),
         cancel: Some(cancel),
     };
     let result = daemon

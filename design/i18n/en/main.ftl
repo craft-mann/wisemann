@@ -573,3 +573,29 @@ col-rename = Rename…
 col-rename-title = Rename collection
 col-rename-btn = Rename
 col-rename-error = Couldn't rename. Check that the name isn't empty or already used.
+
+## Thinking card (design: Thinking states)
+think-warm = Waking up the AI model
+think-warm-d = The first question takes a little longer.
+think-search = Searching your documents
+think-search-d = Looking through { $n ->
+    [one] 1 document
+   *[other] { $n } documents
+}
+think-read = Reading { $k ->
+    [one] 1 passage
+   *[other] { $k } passages
+}
+think-read-d = From { $n ->
+    [one] 1 document
+   *[other] { $n } documents
+}
+think-read-sr = Reading the passages
+think-writing = Writing…
+think-slow = Still working. Long documents take a moment.
+think-slow-link = Use a smaller model for faster answers
+think-elapsed = { $s } s
+think-stop-aria = Stop (Esc)
+think-s1 = Search
+think-s2 = Read
+think-s3 = Write

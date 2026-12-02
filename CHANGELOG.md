@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The wait for an answer is now a card that shows what is really happening: waking the model (only when it was unloaded), searching, reading the passages (with the file names), then writing. Nothing shows for the first 300 ms, each step stays at least 600 ms, a calm note appears after 10 s (and a smaller-model hint after 30 s), Stop and Esc are always available, and the owl stays still with reduced motion. Per the design's Thinking states.
+
 ## 0.1.0 (2 Dec 2026)
 
 First release. A free, offline macOS (Apple Silicon, 14+) assistant that answers from your own documents, with every answer cited.

@@ -292,7 +292,7 @@ pub fn AskScreen(
     // Streaming (FR-ASK-02): the draft as it is written, whether sources are being checked, and which request
     // is live. Events carry the request id, so a late piece from an earlier question is ignored.
     let stream_text = RwSignal::new(String::new());
-    let verifying = RwSignal::new(false);
+    let progress = crate::thinking::Progress::new();
     let request = RwSignal::new(None::<String>);
     let demo_stop = RwSignal::new(false);
     // Filters (FR-ASK-07): which file types and how recent. They apply to the next question asked.
@@ -310,8 +310,16 @@ pub fn AskScreen(
                 return;
             }
             match kind.as_str() {
-                "piece" => stream_text.update(|t| t.push_str(&data)),
-                "phase" => verifying.set(true),
+                "piece" => {
+                    stream_text.update(|t| t.push_str(&data));
+                    if !crate::answer::visible_draft(&stream_text.get_untracked())
+                        .trim()
+                        .is_empty()
+                    {
+                        progress.writing();
+                    }
+                }
+                "phase" => progress.phase(&data),
                 _ => {}
             }
         });
@@ -427,7 +435,7 @@ pub fn AskScreen(
             let req = format!("q{}", js_sys::Date::now() as u64);
             request.set(Some(req.clone()));
             stream_text.set(String::new());
-            verifying.set(false);
+            progress.reset();
             demo_stop.set(false);
             spawn_local(async move {
                 let res = if core::available() {
@@ -442,7 +450,15 @@ pub fn AskScreen(
                         .split(' ')
                         .map(str::to_owned)
                         .collect();
-                    core::sleep(700).await;
+                    let slow = crate::query("slow").is_some();
+                    if crate::query("warm").is_some() {
+                        progress.phase(r#"{"phase":"warming"}"#);
+                        core::sleep(1800).await;
+                    }
+                    progress.phase(r#"{"phase":"searching","documents":46}"#);
+                    core::sleep(900).await;
+                    progress.phase(r#"{"phase":"reading","passages":12,"documents":4,"files":["Acme_Supply_2024.pdf","Northwind_SaaS_Terms.docx","Northwind_Amendment_2025.pdf","Globex_NDA.pdf"]}"#);
+                    core::sleep(if slow { 34_000 } else { 2200 }).await;
                     for w in &words {
                         if demo_stop.get_untracked() {
                             break;
@@ -451,9 +467,10 @@ pub fn AskScreen(
                             t.push_str(w);
                             t.push(' ');
                         });
+                        progress.writing();
                         core::sleep(90).await;
                     }
-                    verifying.set(true);
+                    progress.phase(r#"{"phase":"verifying"}"#);
                     core::sleep(700).await;
                     if demo_stop.get_untracked() && !words.is_empty() {
                         let mut a = full.clone();
@@ -485,6 +502,14 @@ pub fn AskScreen(
             });
         }
     };
+    let stop = Callback::new(move |()| {
+        demo_stop.set(true);
+        if let Some(r) = request.get_untracked() {
+            spawn_local(async move {
+                core::ask_cancel(&r).await;
+            });
+        }
+    });
     let submit2 = submit.clone();
     // "Try again" on an error: drop the failed turn and ask the same question again.
     let retry = {
@@ -608,16 +633,12 @@ pub fn AskScreen(
                                         <div class="wm-question">{turn.question.clone()}</div>
                                         {match turn.outcome {
                                             Outcome::Pending => view! {
-                                                <article class="wm-answer" aria-busy="true" aria-live="polite">
-                                                    {move || {
-                                                        let draft = crate::answer::visible_draft(&stream_text.get());
-                                                        (!draft.is_empty()).then(|| view! { <div class="wm-answer__body"><p>{draft}</p></div> })
-                                                    }}
-                                                    <div class="wm-answer__meta" style="display: flex; align-items: center; gap: var(--wm-space-3)">
-                                                        <span class="wm-owl-thinking" aria-hidden="true" inner_html=crate::OWL></span>
-                                                        <span>{move || t.with(|t| t.get(if verifying.get() { "ask-checking" } else { "ask-thinking" }))}</span>
-                                                    </div>
-                                                </article>
+                                                <crate::thinking::ThinkingCard
+                                                    progress=progress
+                                                    draft=Signal::derive(move || crate::answer::visible_draft(&stream_text.get()))
+                                                    t=t
+                                                    on_stop=stop
+                                                    on_models=on_models />
                                             }.into_any(),
                                             Outcome::Answer(a) => view! {
                                                 <AnswerView answer=a collection=name searched=searched set_selected=set_selected t=t on_compare=on_compare question=turn.question.clone() />
@@ -671,6 +692,10 @@ pub fn AskScreen(
                         prop:value=text
                         on:input=move |ev| set_text.set(event_target_value(&ev))
                         on:keydown=move |ev| {
+                            if ev.key() == "Escape" && busy.get_untracked() {
+                                ev.prevent_default();
+                                stop.run(());
+                            }
                             if ev.key() == "Enter" && !ev.shift_key() {
                                 ev.prevent_default();
                                 submit();
@@ -678,12 +703,7 @@ pub fn AskScreen(
                         }></textarea>
                     {move || if busy.get() {
                         view! {
-                            <button type="button" class="wm-btn wm-btn--lg" on:click=move |_| {
-                                demo_stop.set(true);
-                                if let Some(r) = request.get_untracked() {
-                                    spawn_local(async move { core::ask_cancel(&r).await; });
-                                }
-                            }>
+                            <button type="button" class="wm-btn wm-btn--lg" on:click=move |_| stop.run(())>
                                 <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Stop, 18)></span>
                                 {t.with(|t| t.get("ask-stop"))}
                             </button>

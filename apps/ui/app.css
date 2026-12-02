@@ -52,3 +52,60 @@ html.wm-quick, html.wm-quick body { background: transparent; overflow: hidden; }
 
 /* An inline owl sized by its container (the logo SVG carries fixed width and height attributes). */
 .wm-owl-fit svg { width: 100%; height: 100%; display: block; }
+
+/* The thinking card (design: Thinking states). The owl is the spinner: it moves a few pixels only. */
+.wmt-card { display: flex; flex-direction: column; gap: var(--wm-space-3); }
+.wmt-top { display: flex; align-items: center; gap: var(--wm-space-4); }
+.wmt-owl-l { flex: none; width: 4rem; height: 4rem; display: grid; place-items: center; }
+.wmt-owl-s { flex: none; width: 2rem; height: 2rem; display: inline-grid; }
+.wmt-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--wm-space-1); }
+.wmt-label { font: 600 1.0625rem/1.5rem var(--wm-font-sans); color: var(--wm-text-primary); }
+.wmt-detail { font: 400 0.875rem/1.25rem var(--wm-font-sans); color: var(--wm-text-secondary); }
+.wmt-head { display: flex; align-items: center; gap: var(--wm-space-3); }
+.wmt-name { font: 700 0.9375rem/1.25rem var(--wm-font-display); }
+.wmt-meta { font: 400 0.8125rem/1.25rem var(--wm-font-sans); color: var(--wm-text-muted); }
+.wmt-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--wm-space-2); }
+.wmt-chip { display: inline-flex; align-items: center; gap: var(--wm-space-1); padding: var(--wm-space-1) var(--wm-space-3); border-radius: 999px; background: var(--wm-bg-subtle); font: 500 0.8125rem/1.25rem var(--wm-font-sans); color: var(--wm-text-secondary); max-width: 100%; overflow-wrap: anywhere; }
+.wmt-slow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wm-space-1) var(--wm-space-3); padding: var(--wm-space-3); border-radius: var(--wm-radius-md); background: var(--wm-sun-soft); font: 400 0.875rem/1.25rem var(--wm-font-sans); color: var(--wm-text-primary); }
+.wmt-elapsed { color: var(--wm-text-secondary); }
+.wmt-link { font-weight: 600; }
+.wmt-steps { list-style: none; margin: 0; padding: var(--wm-space-3) 0 0; border-top: 1px solid var(--wm-border-default); display: flex; flex-wrap: wrap; gap: var(--wm-space-2) var(--wm-space-5); }
+.wmt-step { display: inline-flex; align-items: center; gap: var(--wm-space-2); font: 600 0.8125rem/1.25rem var(--wm-font-sans); }
+.wmt-step--todo { color: var(--wm-text-muted); }
+.wmt-step__mark { width: 18px; height: 18px; border-radius: 999px; display: grid; place-items: center; box-sizing: border-box; border: 2px solid var(--wm-accent); }
+.wmt-step--todo .wmt-step__mark { border-color: var(--wm-border-strong); }
+.wmt-step--done .wmt-step__mark { background: var(--wm-accent); color: var(--wm-on-accent); }
+.wmt-load { height: 8px; border-radius: 999px; background: var(--wm-bg-subtle); overflow: hidden; }
+.wmt-load__bar { height: 100%; width: 35%; border-radius: 999px; background: var(--wm-accent); animation: wmt-slide 1.6s ease-in-out infinite; }
+.wmt-card .wmt-body { transform-box: view-box; transform-origin: 32px 62px; animation: wmt-bob 2.6s ease-in-out infinite; }
+.wmt-card .wmt-eyes { transform-box: fill-box; transform-origin: center; animation: wmt-blink 4.2s infinite; }
+.wmt-card .wmt-pupils { transition: transform 200ms ease-out; }
+.wmt-card .wmt-flip { transform-box: view-box; transform-origin: 32px 50px; opacity: 0; }
+.wmt-ph-warmup .wmt-eyes { animation: wmt-sleepy 2.4s ease-in-out infinite; }
+.wmt-ph-warmup .wmt-body { animation-duration: 3.6s; }
+.wmt-ph-search .wmt-pupils { animation: wmt-scan 1.4s ease-in-out infinite; }
+.wmt-ph-read .wmt-pupils, .wmt-ph-slow .wmt-pupils { animation: wmt-read 1.6s linear infinite; }
+.wmt-ph-read .wmt-flip, .wmt-ph-slow .wmt-flip { animation: wmt-flip 2.2s ease-in-out infinite; }
+.wmt-ph-write .wmt-pupils { transform: translate(0.6px, 1.4px); }
+.wmt-dot { display: inline-block; animation: wmt-dot 1.2s ease-in-out infinite; opacity: .25; }
+.wmt-dot:nth-child(2) { animation-delay: .2s; }
+.wmt-dot:nth-child(3) { animation-delay: .4s; }
+.wmt-in { animation: wmt-in 280ms cubic-bezier(.2,.8,.2,1) both; }
+.wmt-caret { display: inline-block; width: 2px; height: 1.1em; vertical-align: -0.18em; margin-left: 2px; background: var(--wm-accent); animation: wmt-caret 1s steps(1) infinite; }
+.wmt-active-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--wm-accent); animation: wmt-pulse 1.2s ease-in-out infinite; }
+@keyframes wmt-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.4px); } }
+@keyframes wmt-blink { 0%, 90%, 100% { transform: scaleY(1); } 93% { transform: scaleY(.12); } 96% { transform: scaleY(1); } }
+@keyframes wmt-sleepy { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(.55); } }
+@keyframes wmt-scan { 0%, 100% { transform: translateX(-1.6px); } 50% { transform: translateX(1.6px); } }
+@keyframes wmt-read { 0% { transform: translate(-1.6px, .6px); } 78% { transform: translate(1.6px, .6px); } 86% { transform: translate(-1.6px, 1.3px); } 100% { transform: translate(-1.6px, .6px); } }
+@keyframes wmt-flip { 0%, 55% { transform: scaleX(1); opacity: 0; } 60% { transform: scaleX(1); opacity: 1; } 84% { transform: scaleX(-1); opacity: 1; } 90%, 100% { transform: scaleX(-1); opacity: 0; } }
+@keyframes wmt-dot { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@keyframes wmt-in { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes wmt-caret { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+@keyframes wmt-pulse { 0%, 100% { transform: scale(.7); opacity: .55; } 50% { transform: scale(1); opacity: 1; } }
+@keyframes wmt-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+@media (prefers-reduced-motion: reduce) {
+  .wmt-card *, .wmt-card *::before { animation: none !important; transition: none !important; }
+  .wmt-card .wmt-dot { opacity: 1; }
+  .wmt-card .wmt-load__bar { width: 100%; opacity: .5; }
+}

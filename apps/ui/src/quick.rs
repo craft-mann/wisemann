@@ -157,7 +157,7 @@ fn Quick(
             }
             match kind.as_str() {
                 "piece" => draft.update(|d| d.push_str(&data)),
-                "phase" => verifying.set(true),
+                "phase" if data.contains("\"verifying\"") => verifying.set(true),
                 _ => {}
             }
         });

@@ -89,6 +89,41 @@ question, reply exactly {NOT_FOUND}. Answer in {}. Be concise. /no_think\n\n",
     msgs
 }
 
+/// The messages for the final check of a verified answer: do the passages it cites really state every fact
+/// the answer gives? The reply is YES or NO.
+pub fn build_check_messages(
+    question: &str,
+    answer: &str,
+    cited: &[(usize, &PassageRef)],
+) -> Vec<(String, String)> {
+    let mut user = String::from("Passages:\n");
+    for (n, p) in cited {
+        user.push_str(&format!("[{}] {}\n{}\n\n", n, label(p), p.text));
+    }
+    user.push_str(&format!(
+        "Question: {question}\nAnswer: {}\n\nIs every fact in the answer stated in the passages above? \
+Reply with exactly YES or NO.",
+        without_markers(answer)
+    ));
+    vec![
+        (
+            "system".to_owned(),
+            "You check answers against passages, strictly. Reply with exactly YES or NO. /no_think"
+                .to_owned(),
+        ),
+        ("user".to_owned(), user),
+    ]
+}
+
+/// True unless the checker said NO. An unclear reply keeps the answer: the check may only remove answers it
+/// clearly rejects, never invent a rejection from noise.
+pub fn check_passes(reply: &str) -> bool {
+    !strip_thinking(reply)
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .to_uppercase()
+        .starts_with("NO")
+}
+
 /// A sentence of the answer and the passage numbers it cites (valid ones only).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sentence {
@@ -641,6 +676,25 @@ mod tests {
         assert_eq!(
             v.citations[0].n, 1,
             "passage 1 already supports the sentence"
+        );
+    }
+
+    #[test]
+    fn the_final_check_rejects_only_a_clear_no() {
+        assert!(check_passes("YES"));
+        assert!(check_passes("<think>\n\n</think>\n\nYes."));
+        assert!(check_passes("unsure"));
+        assert!(check_passes(""));
+        assert!(!check_passes("NO"));
+        assert!(!check_passes(
+            "<think></think>\nNo, the passage says 24 months."
+        ));
+        let passages = [p("1", "a.md", None, "Leave is twelve days.")];
+        let m = build_check_messages("How much leave?", "Twelve days [1].", &[(1, &passages[0])]);
+        assert!(m[1].1.contains("Question: How much leave?") && m[1].1.contains("[1] "));
+        assert!(
+            !m[1].1.contains("Answer: Twelve days [1]"),
+            "markers are stripped from the answer"
         );
     }
 

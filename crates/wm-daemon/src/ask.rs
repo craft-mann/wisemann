@@ -95,6 +95,38 @@ pub struct Request<'a> {
     pub filter: &'a AskFilter,
 }
 
+/// Ask the model whether the finished answer is stated by the passages it cites (see
+/// `wm_answer::build_check_messages`). True when the answer may stand.
+async fn check_answer(
+    generator: &std::sync::Arc<wm_engine_llama::Generator>,
+    question: &str,
+    verified: &wm_answer::Verified,
+    passages: &[PassageRef],
+) -> bool {
+    let cited: Vec<(usize, &PassageRef)> = verified
+        .citations
+        .iter()
+        .filter_map(|c| passages.get(c.n - 1).map(|p| (c.n, p)))
+        .collect();
+    if cited.is_empty() {
+        return true;
+    }
+    let messages = wm_answer::build_check_messages(question, &verified.text, &cited);
+    let g = generator.clone();
+    let reply = tokio::task::spawn_blocking(move || {
+        let m: Vec<(&str, &str)> = messages
+            .iter()
+            .map(|(r, c)| (r.as_str(), c.as_str()))
+            .collect();
+        g.generate(&m, 8, |_| true)
+    })
+    .await;
+    match reply {
+        Ok(Ok(r)) => wm_answer::check_passes(&r.text),
+        _ => true,
+    }
+}
+
 pub async fn ask(
     store: &Store,
     engines: &Arc<Engines>,
@@ -328,26 +360,43 @@ pub async fn ask(
                 Some(model_id),
             ),
             Status::Complete => {
-                let cites = verified
-                    .citations
-                    .iter()
-                    .map(|c| {
-                        card(
-                            c.n as u32,
-                            &passages[c.n - 1],
-                            (c.span_start as u32, c.span_end as u32),
-                            c.verified,
-                            None,
-                        )
-                    })
-                    .collect();
-                finish(
-                    if stopped { "stopped" } else { "complete" },
-                    verified.text,
-                    cites,
-                    verified.removed_sentences,
-                    Some(model_id),
-                )
+                // The last look: a second, short question to the model about the finished answer and the passages
+                // it cites. It can only remove an answer (on a clear NO), never add one.
+                if strict
+                    && !stopped
+                    && !check_answer(&generator, question, &verified, &passages).await
+                {
+                    let latency = started.elapsed().as_millis() as u64;
+                    (
+                        "not_found".to_owned(),
+                        String::new(),
+                        vec![],
+                        verified.removed_sentences + 1,
+                        Some(model_id),
+                        latency,
+                    )
+                } else {
+                    let cites = verified
+                        .citations
+                        .iter()
+                        .map(|c| {
+                            card(
+                                c.n as u32,
+                                &passages[c.n - 1],
+                                (c.span_start as u32, c.span_end as u32),
+                                c.verified,
+                                None,
+                            )
+                        })
+                        .collect();
+                    finish(
+                        if stopped { "stopped" } else { "complete" },
+                        verified.text,
+                        cites,
+                        verified.removed_sentences,
+                        Some(model_id),
+                    )
+                }
             }
         }
     };

@@ -71,4 +71,11 @@ contract calls them "Service Recipient" and "Service Provider", and a reranker r
 Needs the document's definitions near the passage; not tried yet.
 | 4 | Re-point a sentence to the shown passage that supports it better, even when the named one passes | 96.9% | 81.5% | 54.5% | **Rejected**: the sentence-vs-passage scorer is too loose to rank passing passages; it re-pointed correct citations to unrelated text (a privacy-law passage, a sabbatical policy) |
 | 4b | Same, but only when the passage the model named fails the check (rescue a right answer instead of dropping it) | 96.9% | 84.1% | 54.5% | **Kept**: rescues `ct-041` and `vi-013`; one new questionable citation (`vi-020`, an English passage for a Vietnamese answer). Median latency is now 10.7 s (baseline 6.3 s): the 10 passages and extra scoring cost time, to be watched |
+| 5 | After verification, ask the model "does the passage state every fact in this answer, and does it respond to what was asked (not to what the question wrongly assumes)?"; remove the answer on a clear NO | 84.4% | 87.3% | 90.9% | Variant, see 5b: too eager; also removed correct corrections ("no, the match is up to 6%") |
+| 5b | Same check, only "is every fact in the answer stated in the passages?" | 84.4% | **89.1%** | **90.9%** | **Kept**: clears the false-premise target on this split. Costs 8 answers (answered 96.9% to 84.4%); reading the removed drafts, about half were wrong or garbled (`ct-014` "six months", `ct-024` "One-Time Payment", `ct-016`, `vi-008` missing "unpaid") and about half were right (`ct-071`, `vi-018`, arguably `hb-015`). A silent "not found" is the intended outcome for the first kind. Extra cost: one short generation per answer (median latency 10.7 s to 11.5 s) |
+
+Note on false-premise scoring: experiment 5b's 90.9% counts "not found" only. Right corrections that cite the passage
+("no, it is 6%") are now also turned into "not found" by the check, so the product trades a useful correction for
+silence. Whether to keep corrections is a product decision; if wanted, the check should exempt answers that cite the
+nearest passage and contradict the question's number, which needs a way to detect "contradicts the premise".
 

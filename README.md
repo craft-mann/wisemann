@@ -3,8 +3,20 @@
 </p>
 
 <p align="center">
+  <a href="https://www.craftmann.app/"><img alt="a CraftMann app" src="design/logo/endorsement-craftmann.svg" height="22"></a>
+</p>
+
+<p align="center">
   <b>Ask your documents. Get cited answers. Nothing leaves your computer.</b><br>
   A free, open-source assistant for people who work with piles of confidential files.
+</p>
+
+<p align="center">
+  <a href="https://github.com/craft-mann/wisemann/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/craft-mann/wisemann/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <a href="https://github.com/craft-mann/wisemann/releases/latest"><img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-blue"></a>
+  <img alt="macOS 14+ on Apple Silicon" src="https://img.shields.io/badge/macOS-14%2B%20%7C%20Apple%20Silicon-lightgrey?logo=apple&logoColor=white">
+  <img alt="Works offline, no telemetry" src="https://img.shields.io/badge/offline-no%20telemetry-2ea44f">
 </p>
 
 <p align="center">

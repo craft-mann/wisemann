@@ -201,20 +201,20 @@ Measure quality with the evaluation harness (public SQuAD 2.0 data, real models)
 
 `WISEMANN_SOCKET` overrides the socket path. The app binds its socket under its data folder (`~/Library/Application Support/app.craftmann.wisemann/run/wm.sock`), and the CLI and MCP find it there.
 
-Releases are signed and notarized locally by the maintainer with `packaging/macos/release.sh` (arrives with M7). CI never holds Apple secrets.
+Releases are signed and notarized locally by the maintainer with `make release` (see `RELEASE.md`). CI never holds Apple secrets.
 
 ## Roadmap
 
 | | Milestone | State |
 | --- | --- | --- |
 | M0 | Skeleton: workspace, action layer, CLI, MCP, app shell, CI | done |
-| M1 | Store and types: SQLite, settings, agent switch and approvals, Fluent, theme and language | done (one security advisory awaiting a decision) |
-| M2 | Ingestion: parsers, chunker, folder watching, resume after restart | built; security-scoped bookmarks and the sandboxed folder picker are still to do (see `docs/development/m2-notes.md`) |
-| M3 | Models: hardware check, catalog, download, llama.cpp engine, LM Studio and Ollama | first half built: catalog, memory fit, verified resumable downloads, network allow-list (see `docs/development/m3-notes.md`); inference engine next |
-| M4 | Retrieval and answers: hybrid search, rerank, citations, evaluation set | first working loop: hybrid search, cited answers, strict not-found, follow-ups, history; no reranker, streaming or evaluation set yet (see `docs/development/m4-notes.md`) |
-| M5 | Every screen and state from the design | |
-| M6 | Hardening: performance, crash safety, network test, VoiceOver | |
-| M7 | Signed, notarized v0.1.0 | |
+| M1 | Store and types: SQLite, settings, agent switch and approvals, Fluent, theme and language | done |
+| M2 | Ingestion: parsers, chunker, folder watching, resume after restart | done |
+| M3 | Models: hardware check, catalog, download, llama.cpp engine, LM Studio and Ollama | done |
+| M4 | Retrieval and answers: hybrid search, rerank, citations, evaluation set | done; quality below target (see `docs/development/m4-notes.md`) |
+| M5 | Every screen and state from the design | done |
+| M6 | Hardening: performance, crash safety, network test, VoiceOver | done except a few measurements (see `RELEASE.md`) |
+| M7 | Signed, notarized v0.1.0 | built; see `RELEASE.md` |
 
 Quality targets are public and measured every release: at least 95% of citations support their sentence, and at least 90% of unanswerable questions return "not found". Details in the MVP spec.
 

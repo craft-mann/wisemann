@@ -32,3 +32,34 @@ have not been categorised yet. That is the next step.
 
 Small sample: 12 false-premise and 63 answerable questions; one question moves a figure by 1.6 to 8 points. Read
 changes of a few points as noise.
+
+## Where the 0.1.0 misses come from (diagnostics added 2 Dec 2026)
+
+`wm-eval --set` now records, for every miss, the passages the model was shown and its raw draft before
+verification. Baseline `dev` split, 24 misses:
+
+| Miss | Count | Cause |
+| --- | --- | --- |
+| "Not found" on an answerable question | 9 | 5 were correct answers removed by the verifier because they were fragments ("$75 [1].", "No [1]."); 4 were retrieval misses (the gold passage was never shown; `hb-006` was shown no passage at all) |
+| Unsupported citation | 9 | 6 had the gold passage among those shown (wrong passage cited, or the sentence sits across a chunk boundary); 3 were retrieval misses |
+| False premise answered | 6 | At least 3 are correct corrections that cite the right passage ("no, the match is up to 6%"), which the strict rule counts as a miss; see below |
+
+False-premise scoring: the harness now also reports how many answered false-premise questions cite a nearest
+passage. That is an **upper bound** on handled premises (5 of 12 answered ones cite it, so up to 11 of 12 handled),
+because some of those are right corrections and some are wrong answers. Until read by hand, quote the strict number
+(50%) and treat the rest as a range.
+
+`ct-046` was written as a false premise but "No, the letter leaves the NDA in force" is a correct, cited answer, so it
+was reclassified as answerable (the question file changed on 2 Dec 2026, after the baseline; the baseline file still
+lists it as false-premise).
+
+## Experiments (dev split, Qwen3 8B, reranker on; one change each; keep only what the numbers support)
+
+| # | Change | Answered | Citation precision | False premise "not found" | Verdict |
+| --- | --- | --- | --- | --- | --- |
+| 0 | 0.1.0 baseline | 85.7% | 83.6% | 50.0% | |
+| 1 | Prompt asks for complete sentences that restate the question | 87.3% | 82.1% | 33.3% | **Rejected**: restating the question's premise makes the model accept false ones; 3 questions regressed to "not found" |
+| 2 | Verifier scores a fragment ("$75 [1].") with its question, and every figure in it must be in the cited passage | 92.2% | 81.7% | 45.5% | **Kept**: recovers 3 answers (`hb-019`, `hb-027`, `vi-012`); costs one citation of precision, within noise. Known weakness: a bare "Yes" or "No" has no figure to check, so it passes if the cited passage is relevant |
+
+Experiment 2 also found that the figures check must skip passages that write numbers as words ("twenty-five days")
+(four real-model tests in `wm-daemon` failed until it did).

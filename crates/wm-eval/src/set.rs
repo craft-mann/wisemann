@@ -16,7 +16,7 @@ use std::time::Instant;
 use serde::Deserialize;
 use serde_json::json;
 use wm_core::Backend;
-use wm_types::SourceCard;
+use wm_types::{AskFilter, SourceCard};
 
 use crate::{norm, open_daemon, wait_idle, Args};
 
@@ -36,6 +36,8 @@ struct Q {
     gold: Vec<Ref>,
     #[serde(default)]
     answer: String,
+    #[serde(default)]
+    nearest: Vec<Ref>,
 }
 
 /// The same split rule as `eval/check-questions.py`: a third of the ids, chosen by hash, are held out.
@@ -165,6 +167,9 @@ struct Tally {
     citations: usize,
     supported: usize,
     right_file: usize,
+    /// False-premise questions that were answered with a citation into the nearest passage: possibly a
+    /// correction ("no, it is 6%"), possibly a wrong answer; an upper bound until read by hand.
+    cited_nearest: usize,
 }
 
 pub(crate) async fn run(a: &Args) {
@@ -222,10 +227,59 @@ pub(crate) async fn run(a: &Args) {
     let mut lat = vec![];
     for (i, q) in qs.iter().enumerate() {
         let t = Instant::now();
+        // Watch the run: the passages the model was shown and its raw draft before verification, so a miss
+        // can be put down to retrieval, generation or verification.
+        let draft = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let ids = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let hooks = wm_daemon::AskHooks {
+            on_piece: Some({
+                let draft = draft.clone();
+                std::sync::Arc::new(move |p: &str| draft.lock().unwrap().push_str(p))
+            }),
+            on_phase: Some({
+                let ids = ids.clone();
+                std::sync::Arc::new(move |name: &'static str, v: serde_json::Value| {
+                    if name == "reading" {
+                        if let Some(a) = v["passage_ids"].as_array() {
+                            *ids.lock().unwrap() = a
+                                .iter()
+                                .filter_map(|x| x.as_str().map(str::to_owned))
+                                .collect();
+                        }
+                    }
+                })
+            }),
+            cancel: None,
+        };
         let r = d
-            .ask("eval", &q.question, None, Some(&a.answer_model))
+            .ask_with(
+                "eval",
+                &q.question,
+                None,
+                Some(&a.answer_model),
+                &AskFilter::default(),
+                hooks,
+            )
             .await;
         lat.push(t.elapsed().as_secs_f64());
+        let shown: Vec<String> = {
+            let ids = ids.lock().unwrap().clone();
+            d.store()
+                .passage_refs(&ids)
+                .await
+                .map(|v| v.into_iter().map(|p| p.text).collect())
+                .unwrap_or_default()
+        };
+        // Was every gold passage among the passages the model was given?
+        let gold_shown = !q.gold.is_empty()
+            && q.gold.iter().all(|g| {
+                let quote = grams(&g.quote);
+                !quote.is_empty()
+                    && shown.iter().any(|t| {
+                        quote.intersection(&grams(t)).count() as f64 / quote.len() as f64 >= 0.5
+                    })
+            });
+        let draft = draft.lock().unwrap().clone();
         let Ok(r) = r else {
             eprintln!("error on {}: {:?}", q.id, r.err());
             continue;
@@ -245,6 +299,11 @@ pub(crate) async fn run(a: &Args) {
             tl.citations += r.citations.len();
             tl.supported += supported;
             tl.right_file += right_file;
+            tl.cited_nearest += usize::from(
+                q.kind == "false_premise"
+                    && answered
+                    && r.citations.iter().any(|c| supports(c, &q.nearest)),
+            );
         }
         let why = match (q.kind.as_str(), answered) {
             ("answerable", false) => Some("not_found_but_answerable"),
@@ -265,6 +324,8 @@ pub(crate) async fn run(a: &Args) {
                 "id": q.id, "kind": q.kind, "lang": q.lang, "why": why, "question": q.question,
                 "expected": q.answer,
                 "status": r.status, "answer": r.text, "removed_sentences": r.removed_sentences,
+                "gold_in_shown_passages": gold_shown, "passages_shown": shown.len(), "draft": draft,
+                "nearest": q.nearest.iter().map(|g| json!({"file": g.file, "quote": g.quote})).collect::<Vec<_>>(),
                 "gold": q.gold.iter().map(|g| json!({"file": g.file, "quote": g.quote})).collect::<Vec<_>>(),
                 "cited": r.citations.iter().map(|c| json!({
                     "file": c.file_name, "supports": supports(c, &q.gold), "passage": c.text,
@@ -300,7 +361,12 @@ pub(crate) async fn run(a: &Args) {
                 "citations_in_gold_file_pct": pct(t.right_file, t.citations),
             })
         } else {
-            json!({ "questions": t.n, "not_found_pct": pct(t.not_found, t.n) })
+            json!({
+                "questions": t.n,
+                "not_found_pct": pct(t.not_found, t.n),
+                "answered_citing_nearest_passage": t.cited_nearest,
+                "not_found_or_cited_correction_upper_bound_pct": pct(t.not_found + t.cited_nearest, t.n),
+            })
         };
         summary.insert(k.clone(), v);
     }

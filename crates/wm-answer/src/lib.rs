@@ -250,6 +250,24 @@ fn fold(c: char) -> char {
     }
 }
 
+/// The numbers in a text ("75", "30", "2.5"), thousands separators removed.
+fn figures(s: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let mut cur = String::new();
+    for c in s.chars().chain(std::iter::once(' ')) {
+        if c.is_ascii_digit() || ((c == '.' || c == ',') && !cur.is_empty()) {
+            cur.push(c);
+        } else if !cur.is_empty() {
+            let t = cur.trim_end_matches(['.', ',']).replace(',', "");
+            if !t.is_empty() {
+                out.push(t);
+            }
+            cur.clear();
+        }
+    }
+    out
+}
+
 fn words(s: &str) -> Vec<String> {
     s.to_lowercase()
         .chars()
@@ -368,6 +386,25 @@ pub fn verify(
     threshold: f32,
     strict: bool,
 ) -> Verified {
+    verify_for_question("", reply, passages, scorer, threshold, strict)
+}
+
+/// Fewer content words than this and a sentence says too little to judge alone ("$75 [1].", "No [1].").
+const TERSE_WORDS: usize = 4;
+
+/// `verify`, knowing the question. A very short answer is scored together with the question it answers
+/// ("Above what amount do I need a receipt? $75"), because on its own a bare number or "No" cannot be matched to
+/// a passage and a correct, cited answer would be removed. Longer sentences are scored as they are, and the
+/// citation is still checked against the passage, so nothing becomes easier to cite than before except these
+/// fragments.
+pub fn verify_for_question(
+    question: &str,
+    reply: &str,
+    passages: &[PassageRef],
+    scorer: &dyn Scorer,
+    threshold: f32,
+    strict: bool,
+) -> Verified {
     let reply = strip_thinking(reply);
     if reply.trim().is_empty() || reply.trim().trim_matches(['.', '"', '`', ' ']) == NOT_FOUND {
         return not_found(0);
@@ -382,17 +419,35 @@ pub fn verify(
             continue;
         }
         let plain = without_markers(&s.text);
+        let terse = !question.is_empty() && words(&plain).len() < TERSE_WORDS;
+        let scored = if terse {
+            format!("{question} {plain}")
+        } else {
+            plain.clone()
+        };
         let best = s
             .cites
             .iter()
             .map(|&n| {
-                (
-                    n,
-                    support_score(scorer, &plain, &passages[n - 1], threshold),
-                )
+                // The question can only help: a fragment keeps its own score if that is already enough.
+                let alone = support_score(scorer, &plain, &passages[n - 1], threshold);
+                let with_question = if terse && alone < threshold {
+                    support_score(scorer, &scored, &passages[n - 1], threshold)
+                } else {
+                    alone
+                };
+                (n, alone.max(with_question))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1));
-        let supported = best.is_some_and(|(_, sc)| sc >= threshold);
+        // A fragment is only as checkable as its figures: every number in it must be in the passage it cites (when that passage uses digits at all)
+        // (a bare "No" or "Yes" has nothing to check, so it rests on the passage being the right one).
+        let figures_ok = !terse
+            || best.is_none_or(|(n, _)| {
+                // A passage that writes its numbers as words ("twenty-five days") has no digits to compare.
+                let there = figures(&passages[n - 1].text);
+                there.is_empty() || figures(&plain).iter().all(|f| there.contains(f))
+            });
+        let supported = figures_ok && best.is_some_and(|(_, sc)| sc >= threshold);
         if supported {
             for &n in &s.cites {
                 if citations.iter().any(|c: &Citation| c.n == n) {
@@ -458,6 +513,55 @@ mod tests {
             p("p1", "/d/handbook.pdf", Some(2), "Employees receive twenty five days of annual leave. Remote work needs manager approval."),
             p("p2", "/d/contract.docx", None, "Either party may terminate with thirty days written notice."),
         ]
+    }
+
+    #[test]
+    fn a_terse_answer_is_judged_with_its_question_and_its_figures_must_be_in_the_passage() {
+        // A scorer that finds a passage about receipts relevant to anything that mentions receipts.
+        struct About;
+        impl Scorer for About {
+            fn support(&self, sentence: &str, _passage: &str) -> f32 {
+                if sentence.contains("receipt") {
+                    0.9
+                } else {
+                    0.0
+                }
+            }
+        }
+        let passage = p(
+            "1",
+            "h.md",
+            None,
+            "Receipts are required for purchases over $75.",
+        );
+        let q = "Above what amount do I need to upload a receipt?";
+        let ok = verify_for_question(
+            q,
+            "$75 [1].",
+            std::slice::from_ref(&passage),
+            &About,
+            0.5,
+            true,
+        );
+        assert_eq!(ok.status, Status::Complete, "{ok:?}");
+        let wrong = verify_for_question(
+            q,
+            "$500 [1].",
+            std::slice::from_ref(&passage),
+            &About,
+            0.5,
+            true,
+        );
+        assert_eq!(
+            wrong.status,
+            Status::NotFound,
+            "a figure that is not in the passage is removed"
+        );
+        // Without the question the fragment cannot be judged, as before.
+        assert_eq!(
+            verify("$75 [1].", &[passage], &About, 0.5, true).status,
+            Status::NotFound
+        );
     }
 
     #[test]

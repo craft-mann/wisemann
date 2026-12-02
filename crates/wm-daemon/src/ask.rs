@@ -242,6 +242,9 @@ pub async fn ask(
                 "passages": passages.len(),
                 "documents": files.len(),
                 "files": files.iter().take(4).collect::<Vec<_>>(),
+                // Ids only (never text): the evaluation harness looks the passages up to tell a retrieval
+                // miss from a generation or verification miss.
+                "passage_ids": passages.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
             }),
         );
     }
@@ -281,6 +284,7 @@ pub async fn ask(
         let stopped = hooks.cancelled();
         phase("verifying", serde_json::json!({}));
         let (ps, emb, rr) = (passages.clone(), embedder.clone(), reranker.clone());
+        let q = question.to_owned();
         let threshold = if rr.is_some() {
             RERANK_SUPPORT
         } else {
@@ -288,7 +292,14 @@ pub async fn ask(
         };
         let verified = tokio::task::spawn_blocking(move || {
             let scorer = SupportScorer::new(emb, rr);
-            wm_answer::verify(&reply.text, &ps, &scorer as &dyn Scorer, threshold, strict)
+            wm_answer::verify_for_question(
+                &q,
+                &reply.text,
+                &ps,
+                &scorer as &dyn Scorer,
+                threshold,
+                strict,
+            )
         })
         .await
         .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))?;

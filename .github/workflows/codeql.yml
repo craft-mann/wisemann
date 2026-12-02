@@ -1,0 +1,42 @@
+name: CodeQL
+
+# Code scanning for the Rust core, the build scripts (Python), the web pieces (JavaScript) and the workflows
+# themselves. Findings go to the Security tab. Rust is not offered by GitHub's one-click "default setup", so
+# this is the advanced setup. `cargo deny` and `cargo audit` in CI still gate licences and advisories.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 3 * * 1" # Mondays 03:41 UTC: new queries run without new commits
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [rust, actions, python, javascript-typescript]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:${{ matrix.language }}

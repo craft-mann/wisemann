@@ -159,8 +159,11 @@ fn AnswerView(
     collection: String,
     searched: u32,
     set_selected: WriteSignal<Option<u32>>,
+    turn_ix: usize,
+    focus: RwSignal<Option<usize>>,
     t: Memo<Strings>,
     on_compare: Callback<(String, String)>,
+    on_reword: Callback<String>,
     question: String,
 ) -> impl IntoView {
     let stopped = answer.status == "stopped";
@@ -201,6 +204,12 @@ fn AnswerView(
             <article class="wm-answer wm-answer--not-found">
                 <h2 class="wm-text-heading">{move || t.with(|t| t.get("ask-not-found-title"))}</h2>
                 <p>{move || t.with(|t| tr(t, "ask-not-found-body", &[("collection", &collection)]))}</p>
+                <div class="wm-btn-group">
+                    <button type="button" class="wm-btn wm-btn--sm" on:click=move |_| on_reword.run(question.clone())>
+                        <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Edit, 16)></span>
+                        {move || t.with(|t| t.get("ask-reword"))}
+                    </button>
+                </div>
             </article>
         }
         .into_any();
@@ -215,7 +224,7 @@ fn AnswerView(
                         Seg::Cite(n) => view! {
                             <a class="wm-citation" href=format!("#source-{n}")
                                 aria-label=move || t.with(|t| tr(t, "sources-title", &[]))
-                                on:click=move |_| set_selected.set(Some(n))>{n}</a>
+                                on:click=move |_| { focus.set(Some(turn_ix)); set_selected.set(Some(n)); }>{n}</a>
                         }.into_any(),
                     }).collect_view()}
                 </p>
@@ -289,6 +298,9 @@ pub fn AskScreen(
     let (thread, set_thread) = signal(None::<String>);
     let (text, set_text) = signal(String::new());
     let (selected, set_selected) = signal(None::<u32>);
+    // Which answer the sources panel shows: the one whose citation was clicked (by position in the thread);
+    // `None` follows the newest answer. Citation numbers start at 1 in every answer, as in the design.
+    let focus = RwSignal::new(None::<usize>);
     // Streaming (FR-ASK-02): the draft as it is written, whether sources are being checked, and which request
     // is live. Events carry the request id, so a late piece from an earlier question is ignored.
     let stream_text = RwSignal::new(String::new());
@@ -333,7 +345,7 @@ pub fn AskScreen(
     });
     let name = collection.name.clone();
     let searched = collection.stats.files;
-    let strict = collection.strict_citations;
+    let strict = RwSignal::new(collection.strict_citations);
     let id = collection.id.clone();
 
     // Load a saved conversation into this screen (from History, or from the panel's History tab).
@@ -376,6 +388,7 @@ pub fn AskScreen(
                 Outcome::Answer(a) => a.citations.first().map(|c| c.n),
                 _ => None,
             }));
+            focus.set(None);
             set_thread.set(Some(th.summary.id));
             set_turns.set(loaded);
         });
@@ -488,6 +501,7 @@ pub fn AskScreen(
                 let outcome = match res {
                     Ok(a) => {
                         set_thread.set(Some(a.thread_id.clone()));
+                        focus.set(None);
                         set_selected.set(a.citations.first().map(|c| c.n));
                         Outcome::Answer(a)
                     }
@@ -502,6 +516,11 @@ pub fn AskScreen(
             });
         }
     };
+    // "Try different words": the question goes back into the box to edit.
+    let on_reword = Callback::new(move |q: String| {
+        set_text.set(q);
+        core::focus_element("ask");
+    });
     let stop = Callback::new(move |()| {
         demo_stop.set(true);
         if let Some(r) = request.get_untracked() {
@@ -523,9 +542,19 @@ pub fn AskScreen(
         })
     };
 
-    // The sources panel follows the newest answer that has any.
+    // The sources panel shows the answer whose citation was clicked, else the newest answer that has any.
     let latest_sources = move || {
-        turns.get().iter().rev().find_map(|t| match &t.outcome {
+        let all = turns.get();
+        if let Some(Turn {
+            outcome: Outcome::Answer(a),
+            ..
+        }) = focus.get().and_then(|i| all.get(i))
+        {
+            if !a.citations.is_empty() {
+                return Some(a.citations.clone());
+            }
+        }
+        all.iter().rev().find_map(|t| match &t.outcome {
             Outcome::Answer(a) if !a.citations.is_empty() => Some(a.citations.clone()),
             _ => None,
         })
@@ -567,9 +596,11 @@ pub fn AskScreen(
         <div style="display: flex; flex: 1; min-height: 0">
             <section style="flex: 1; min-width: 0; display: flex; flex-direction: column">
                 <header class="wm-main__header">
-                    <h1 class="wm-text-title">{name.clone()}</h1>
-                    <div class="wm-btn-group" style="margin-left: auto; position: relative; align-items: center">
-                        <span class=if strict { "wm-badge wm-badge--accent" } else { "wm-badge wm-badge--warning" }>{move || t.with(|t| t.get(if strict { "ask-strict-on" } else { "ask-strict-off" }))}</span>
+                    <div>
+                        <div class="wm-text-caption">{move || t.with(|t| t.get("ask-caption"))}</div>
+                        <h1 class="wm-text-title" style="margin: var(--wm-space-1) 0 0">{name.clone()}</h1>
+                    </div>
+                    <div class="wm-btn-group" style="position: relative; align-items: center">
                         <button type="button" class="wm-btn wm-btn--sm" aria-haspopup="menu" aria-expanded=move || (menu.get() == 1).to_string()
                             aria-label=move || t.with(|t| t.get("ask-filter-menu"))
                             on:click=move |_| menu.update(|m| *m = if *m == 1 { 0 } else { 1 })>
@@ -605,6 +636,22 @@ pub fn AskScreen(
                                 }).collect_view()}
                             </div>
                         </Show>
+                    <button type="button" class="wm-btn wm-btn--sm" role="switch" aria-checked=move || strict.get().to_string()
+                        title=move || t.with(|t| t.get("col-strict-d"))
+                        on:click={
+                            let id = id.clone();
+                            move |_| {
+                                let on = !strict.get_untracked();
+                                strict.set(on);
+                                let id = id.clone();
+                                spawn_local(async move {
+                                    let _ = core::action("collection_strict", json!({ "collection": id, "strict": on })).await;
+                                });
+                            }
+                        }>
+                        <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::ShieldCheck, 16)></span>
+                        {move || t.with(|t| t.get(if strict.get() { "ask-strict-on" } else { "ask-strict-off" }))}
+                    </button>
                     <button type="button" class="wm-btn wm-btn--sm" on:click=move |_| on_manage.run(())>
                         <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Folder, 16)></span>
                         {move || t.with(|t| t.get("col-manage"))}
@@ -627,7 +674,7 @@ pub fn AskScreen(
                         let name = name.clone();
                         view! {
                             <div class="wm-thread">
-                                {turns.get().into_iter().map(|turn| {
+                                {turns.get().into_iter().enumerate().map(|(turn_ix, turn)| {
                                     let name = name.clone();
                                     view! {
                                         <div class="wm-question">{turn.question.clone()}</div>
@@ -641,7 +688,7 @@ pub fn AskScreen(
                                                     on_models=on_models />
                                             }.into_any(),
                                             Outcome::Answer(a) => view! {
-                                                <AnswerView answer=a collection=name searched=searched set_selected=set_selected t=t on_compare=on_compare question=turn.question.clone() />
+                                                <AnswerView answer=a collection=name searched=searched set_selected=set_selected turn_ix=turn_ix focus=focus t=t on_compare=on_compare on_reword=on_reword question=turn.question.clone() />
                                             }.into_any(),
                                             Outcome::Failed(e) => {
                                                 let (missing, oom) = (e.code == ErrorCode::ModelMissing, e.code == ErrorCode::ModelOom);

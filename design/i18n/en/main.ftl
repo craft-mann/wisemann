@@ -599,3 +599,6 @@ think-stop-aria = Stop (Esc)
 think-s1 = Search
 think-s2 = Read
 think-s3 = Write
+
+ask-caption = Collection
+ask-reword = Try different words

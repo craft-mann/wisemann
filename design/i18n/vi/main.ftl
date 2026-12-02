@@ -549,3 +549,6 @@ think-stop-aria = Dừng (Esc)
 think-s1 = Tìm
 think-s2 = Đọc
 think-s3 = Viết
+
+ask-caption = Bộ sưu tập
+ask-reword = Thử cách diễn đạt khác

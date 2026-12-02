@@ -79,3 +79,32 @@ Note on false-premise scoring: experiment 5b's 90.9% counts "not found" only. Ri
 silence. Whether to keep corrections is a product decision; if wanted, the check should exempt answers that cite the
 nearest passage and contradict the question's number, which needs a way to detect "contradicts the premise".
 
+
+## Held-out split, run once with the final setup (3 Dec 2026)
+
+60 questions nobody tuned on: 37 answerable (29 English, 8 Vietnamese), 8 false-premise, 15 off-topic.
+
+| | 0.1.0 pipeline | After experiments 2, 3, 4b, 5b | Target |
+| --- | --- | --- | --- |
+| Citation precision | 83.3% (30 of 36) | **87.1%** (27 of 31) | 95% |
+| Answerable questions answered | 91.9% | 78.4% | not set |
+| False-premise "not found" | 12.5% (1 of 8) | **62.5%** (5 of 8) | 90% |
+| Off-topic "not found" | 100% (15 of 15) | 100% (15 of 15) | 90% |
+| Latency, median / p95 | 6.5 s / 12.3 s | 12.1 s / 16.6 s | |
+
+What this says, plainly:
+- **The false-premise gain is real but smaller than the dev split showed** (90.9% there, 62.5% here, on 8 questions: one
+  question is 12.5 points). The target is not met.
+- **Citation precision rose about 4 points to 87.1%; the 95% target is not met.** English is 95.7% (22 of 23);
+  Vietnamese is 62.5% (5 of 8) on very few citations.
+- **Answered fell 13.5 points.** The final check turns doubtful answers into "not found". Right answers are lost with
+  the wrong ones; this is the price of silence over error and is a product decision, not a settled improvement.
+- **Latency nearly doubled** (median 6.5 s to 12.1 s): 10 passages instead of 8, extra scoring, and one more model
+  call per answer. This is a real cost for the 2.5 s time-to-first-token target (NFR-PERF-02) and must be reduced
+  (for example run the check only on answers the verifier scored near its threshold, or skip it when the first pass
+  was clearly supported).
+- Off-topic questions are answered "not found" every time on both splits.
+
+Open for the next round, in the order I would take them: cut the latency; keep right corrections ("no, it is 6%") from
+being turned into "not found"; defined terms in contracts ("Service Recipient" is "Fortrea") for the five retrieval
+misses; Vietnamese citations; then re-run the held-out split once more.

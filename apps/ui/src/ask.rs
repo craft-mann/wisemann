@@ -594,7 +594,7 @@ pub fn AskScreen(
 
     view! {
         <div style="display: flex; flex: 1; min-height: 0">
-            <section style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+            <section class="wm-chat" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
                 <header class="wm-main__header">
                     <div>
                         <div class="wm-text-caption">{move || t.with(|t| t.get("ask-caption"))}</div>
@@ -725,7 +725,7 @@ pub fn AskScreen(
                         }.into_any()
                     }}
                 </div>
-                <form class="wm-composer" style="margin: 0 var(--wm-space-8) var(--wm-space-6)"
+                <form class="wm-composer" style="margin-bottom: var(--wm-space-6)"
                     on:submit=move |ev| { ev.prevent_default(); submit2(); }>
                     <label for="ask" class="wm-sr-only">{
                         let n = name.clone();

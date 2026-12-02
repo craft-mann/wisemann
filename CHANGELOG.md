@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Big windows: pages keep a readable width and sit centred beside the sidebar (the chat column uses the design's 760 px reading width), and the comparison table is an even grid.
+- The sources panel shows the answer whose citation you click; "Try different words" on not-found answers; Strict citations is a toggle button in the Ask header.
 - The wait for an answer is now a card that shows what is really happening: waking the model (only when it was unloaded), searching, reading the passages (with the file names), then writing. Nothing shows for the first 300 ms, each step stays at least 600 ms, a calm note appears after 10 s (and a smaller-model hint after 30 s), Stop and Esc are always available, and the owl stays still with reduced motion. Per the design's Thinking states.
 
 ## 0.1.0 (2 Dec 2026)

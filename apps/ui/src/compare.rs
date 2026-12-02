@@ -244,7 +244,7 @@ fn Ready(c: Comparison, t: Memo<Strings>) -> impl IntoView {
             let cols = cols.clone();
             let cols2 = cols.clone();
             view! {
-                <div class="wm-table-wrap"><table class="wm-table">
+                <div class="wm-table-wrap"><table class="wm-table wm-table--grid">
                     <thead><tr>
                         <th>{t.with(|t| t.get("cmp-aspect"))}</th>
                         {cols.iter().map(|col| view! { <th>{stem(&col.file_name)}</th> }).collect_view()}

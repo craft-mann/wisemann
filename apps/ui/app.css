@@ -109,3 +109,15 @@ html.wm-quick, html.wm-quick body { background: transparent; overflow: hidden; }
   .wmt-card .wmt-dot { opacity: 1; }
   .wmt-card .wmt-load__bar { width: 100%; opacity: .5; }
 }
+
+/* Big windows. Pages keep a readable width and sit in the middle of the space beside the sidebar, so a
+   title and its buttons are never a screen apart. Chat uses the design's reading width (set on its section). */
+:root { --wm-page-max: 70rem; }
+.wm-main__header, .wm-main__body { width: 100%; max-width: var(--wm-page-max); margin-inline: auto; box-sizing: border-box; }
+.wm-thread { margin-inline: auto; width: 100%; }
+.wm-composer { margin-inline: auto; width: calc(100% - 2 * var(--wm-space-8)); box-sizing: border-box; }
+.wm-chat { --wm-page-max: calc(var(--wm-content-max) + 2 * var(--wm-space-8)); }
+/* Comparison table: an even grid, the aspect column a little narrower. */
+.wm-table--grid { table-layout: fixed; }
+.wm-table--grid th:first-child, .wm-table--grid td:first-child { width: 22%; }
+.wm-table--grid td { overflow-wrap: anywhere; }

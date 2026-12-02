@@ -251,6 +251,20 @@ fn fold(c: char) -> char {
 }
 
 /// The numbers in a text ("75", "30", "2.5"), thousands separators removed.
+/// `text` with its citation markers for `old` replaced by one marker for `new` ("... [2]. [3]" becomes "... [4].").
+fn retarget(text: &str, old: &[usize], new: usize) -> String {
+    let mut t = text.to_owned();
+    for k in old {
+        t = t.replace(&format!("[{k}]"), &format!("[{new}]"));
+    }
+    let one = format!("[{new}]");
+    let dup = format!("{one} {one}");
+    while t.contains(&dup) {
+        t = t.replace(&dup, &one);
+    }
+    t.replace(&format!("{one}{one}"), &one)
+}
+
 fn figures(s: &str) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let mut cur = String::new();
@@ -389,6 +403,11 @@ pub fn verify(
     verify_for_question("", reply, passages, scorer, threshold, strict)
 }
 
+/// Retargeting a citation scores every passage per sentence, so it is skipped for long answers (lists).
+const RETARGET_MAX_SENTENCES: usize = 6;
+/// The passage that supports a sentence must beat the one the model named by this much to replace it.
+const RETARGET_MARGIN: f32 = 0.15;
+
 /// Fewer content words than this and a sentence says too little to judge alone ("$75 [1].", "No [1].").
 const TERSE_WORDS: usize = 4;
 
@@ -412,8 +431,9 @@ pub fn verify_for_question(
     // A reply written as lines (a list of matches) stays one item per line; prose is joined with spaces.
     let multiline = reply.trim().contains('\n');
     let sentences = split_sentences(&reply, passages.len());
+    let many = sentences.len() > RETARGET_MAX_SENTENCES;
     let (mut kept, mut citations, mut removed) = (vec![], vec![], 0usize);
-    for s in sentences {
+    for mut s in sentences {
         if s.text.contains(NOT_FOUND) {
             removed += 1;
             continue;
@@ -425,7 +445,7 @@ pub fn verify_for_question(
         } else {
             plain.clone()
         };
-        let best = s
+        let mut best = s
             .cites
             .iter()
             .map(|&n| {
@@ -439,6 +459,29 @@ pub fn verify_for_question(
                 (n, alone.max(with_question))
             })
             .max_by(|a, b| a.1.total_cmp(&b.1));
+        // The model sometimes writes the right sentence under the wrong number. When the passage it named does
+        // not support the sentence but another passage it was shown does, cite that one instead of dropping a
+        // right answer. (A citation that already passes is never replaced: the scorer is too loose to prefer
+        // one passing passage over another, and the first try at that picked unrelated passages.)
+        if !many {
+            if let Some((cur, cur_score)) = best {
+                let alt = passages
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| !s.cites.contains(&(i + 1)))
+                    .map(|(i, p)| (i + 1, support_score(scorer, &scored, p, threshold)))
+                    .max_by(|a, b| a.1.total_cmp(&b.1));
+                if let Some((n, sc)) = alt {
+                    if cur_score < threshold && sc >= threshold && sc >= cur_score + RETARGET_MARGIN
+                    {
+                        s.text = retarget(&s.text, &s.cites, n);
+                        s.cites = vec![n];
+                        best = Some((n, sc));
+                        let _ = cur;
+                    }
+                }
+            }
+        }
         // A fragment is only as checkable as its figures: every number in it must be in the passage it cites (when that passage uses digits at all)
         // (a bare "No" or "Yes" has nothing to check, so it rests on the passage being the right one).
         let figures_ok = !terse
@@ -513,6 +556,92 @@ mod tests {
             p("p1", "/d/handbook.pdf", Some(2), "Employees receive twenty five days of annual leave. Remote work needs manager approval."),
             p("p2", "/d/contract.docx", None, "Either party may terminate with thirty days written notice."),
         ]
+    }
+
+    #[test]
+    fn a_sentence_is_cited_to_the_passage_that_supports_it_best() {
+        let passages = vec![
+            p("1", "a.md", None, "Parking is free on Fridays."),
+            p(
+                "2",
+                "a.md",
+                None,
+                "Employees receive twelve days of paid leave each year.",
+            ),
+        ];
+        // The model wrote the right sentence but named passage 1, which says nothing about leave.
+        let v = verify(
+            "Employees receive twelve days of paid leave each year [1].",
+            &passages,
+            &Lexical,
+            0.5,
+            true,
+        );
+        assert_eq!(v.status, Status::Complete);
+        assert_eq!(
+            v.citations[0].n, 2,
+            "re-pointed to the passage that supports it"
+        );
+        // A sentence no shown passage supports is still removed.
+        let v = verify(
+            "The office has a rooftop pool [1].",
+            &passages,
+            &Lexical,
+            0.5,
+            true,
+        );
+        assert_eq!(v.status, Status::NotFound);
+        let both = vec![
+            p("1", "a.md", None, "Employees receive training."),
+            p(
+                "2",
+                "a.md",
+                None,
+                "Employees receive twelve days of paid leave each year.",
+            ),
+        ];
+        let v = verify(
+            "Employees receive twelve days of paid leave each year [1].",
+            &both,
+            &Lexical,
+            0.5,
+            true,
+        );
+        assert_eq!(v.status, Status::Complete);
+        assert_eq!(v.citations.len(), 1);
+        assert_eq!(
+            v.citations[0].n, 2,
+            "re-pointed to the passage that holds the figure"
+        );
+        assert!(
+            v.text.contains("[2]") && !v.text.contains("[1]"),
+            "{}",
+            v.text
+        );
+    }
+
+    #[test]
+    fn a_citation_that_already_passes_is_not_replaced() {
+        let passages = vec![
+            p("1", "a.md", None, "Employees receive paid leave each year."),
+            p(
+                "2",
+                "a.md",
+                None,
+                "Employees receive twelve days of paid leave each year.",
+            ),
+        ];
+        let v = verify(
+            "Employees receive twelve days of paid leave each year [1].",
+            &passages,
+            &Lexical,
+            0.5,
+            true,
+        );
+        assert_eq!(
+            v.citations[0].n, 1,
+            "passage 1 already supports the sentence"
+        );
     }
 
     #[test]

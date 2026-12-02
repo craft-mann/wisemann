@@ -69,3 +69,6 @@ Retrieval misses left after experiment 3 (gold passage ranked 24th to 31st of 40
 `ct-005`, `ct-015`, `ct-024`, `ct-056`, `ct-074`): the question names parties ("Fortrea", "Labcorp") while the
 contract calls them "Service Recipient" and "Service Provider", and a reranker reading one passage cannot know that.
 Needs the document's definitions near the passage; not tried yet.
+| 4 | Re-point a sentence to the shown passage that supports it better, even when the named one passes | 96.9% | 81.5% | 54.5% | **Rejected**: the sentence-vs-passage scorer is too loose to rank passing passages; it re-pointed correct citations to unrelated text (a privacy-law passage, a sabbatical policy) |
+| 4b | Same, but only when the passage the model named fails the check (rescue a right answer instead of dropping it) | 96.9% | 84.1% | 54.5% | **Kept**: rescues `ct-041` and `vi-013`; one new questionable citation (`vi-020`, an English passage for a Vietnamese answer). Median latency is now 10.7 s (baseline 6.3 s): the 10 passages and extra scoring cost time, to be watched |
+

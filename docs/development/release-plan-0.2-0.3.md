@@ -103,7 +103,7 @@ About 24 working days. If B's steps 1 to 4 reach the targets, step 5 is skipped.
 
 **E. Measure and publish performance (NFR-PERF-02/04/07, floor machine).**
 - Scripted run (`tests/manual/perf/`): cold start, time to first token with the model loaded and unloaded, indexing pages per second on a mixed 1,000-file collection, frame time during streaming and indexing (WebView performance trace, 60 s).
-- Run on the reference Mac and on an 8 GB Mac (borrowed or an external volume with a small RAM limit is not equivalent; the real machine is needed). If none is available, the release notes say "not measured on a floor machine" instead of guessing.
+- Run on the reference Mac and on the owner's 8 GB Mac (a real machine; limiting memory on a bigger one is not equivalent). The owner confirmed one is available on 2 Dec 2026; the 0.3 work asks for it when the scripts are ready.
 - Fix what misses by a wide margin; document what misses narrowly. The spec is amended where a target proves unrealistic, with the measurement as the reason.
 
 **F. Accessibility pass (NFR-A11Y-01).**
@@ -111,10 +111,10 @@ About 24 working days. If B's steps 1 to 4 reach the targets, step 5 is skipped.
 - Focus order, focus return after dialogs and the viewer, live-region announcements for the thinking states and for "not found", reduced motion, increased contrast, text size.
 - Add the findings that can be automated (labels, roles, focus traps) to the UI sweep so they stay fixed.
 
-**G. Opt-in update check (needs the owner's confirmation).**
+**G. Opt-in update check (confirmed in by the owner, 2 Dec 2026).**
 - Settings > General: "Check for updates" switch, **off by default**. When on, at most once a day, one request to the GitHub releases API for this repository, no identifiers, no version or system data beyond what the HTTPS request itself carries. Shows "WiseMann X is available" with a link; never downloads or installs by itself.
 - The host goes into the `net` allow-list with a comment; the network guard test is updated so it still fails on any other request. Spec amended (NFR-PRIV-01 names this exception) and the privacy text in the README, Settings > Privacy and `SECURITY.md` updated.
-- Homebrew users are told to use `brew upgrade` instead. If the owner decides this does not fit "no telemetry", the item is dropped and the website roadmap says so.
+- Homebrew users are told to use `brew upgrade` instead.
 
 **H. Scanned documents and more file types (OCR).**
 - Use Apple's Vision framework text recognition through a small, separate FFI crate (the workspace forbids `unsafe` elsewhere; this crate opts out with a documented reason), so no model download or extra size is needed and recognition stays on the device. Which languages Vision recognises on macOS 14 (English for certain, Vietnamese to be confirmed) is the first thing the work checks, before anything else is built.
@@ -130,16 +130,16 @@ About 24 working days. If B's steps 1 to 4 reach the targets, step 5 is skipped.
 | 1 | E. Measurement scripts and first run | 4 |
 | 2 | H. OCR crate, pipeline, cards, eval | 8 |
 | 3 | F. Accessibility pass and fixes | 5 |
-| 4 | G. Update check (after the owner confirms) | 2 |
+| 4 | G. Update check | 2 |
 | 5 | E. Fix what missed, rerun, publish; release `0.3.0` | 4 |
 
 About 23 working days.
 
 ### 0.3 risks
 
-- **No floor machine to test on.** The release notes say so plainly; the spec's 8 GB claim is then "supported with the small model, not measured in 0.3".
+- **The 8 GB Mac may be slower than the spec assumes.** The small model is the supported one there; if a target is missed, the release notes say by how much and the spec is amended with the measurement.
 - **OCR quality on Vietnamese.** If Vision's accuracy is too low on diacritics, the card warning stays and the limit is documented; a model-based recogniser is a later option, not a 0.3 promise.
-- **Update check versus the privacy promise.** It is the only item that touches it; it stays off by default and is the first to be cut.
+- **Update check versus the privacy promise.** It is the only item that touches it; it stays off by default, and the privacy text and the network guard test change in the same commit.
 
 ---
 

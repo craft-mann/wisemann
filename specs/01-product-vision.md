@@ -1,6 +1,6 @@
 # WiseMann — Product vision
 
-Version 0.1 · 30 Nov 2026 · Owner: Trung Tran · Source: https://claude.ai/artifact/5uMV7h61zYrRw7pvPyctAL
+Version 0.1 · 30 Nov 2026 · Owner: Trung Tran
 
 > Read this for the *why*. For anything about *what to build and how*, `02-mvp-functional-technical-spec.md` wins. The original vision doc's architecture table and roadmap were written before the MVP spec and are left out here on purpose.
 

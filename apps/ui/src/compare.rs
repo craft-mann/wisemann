@@ -36,9 +36,9 @@ fn demo() -> Comparison {
         title: "Compare liability clauses".into(),
         summary: "Both remove the liability cap, for different reasons: Acme excludes data-protection losses [1]; Northwind deleted its only cap in 2025 [2][3].".into(),
         columns: vec![
-            col(1, "Acme_Supply_2024.pdf", Some(14), "9.2 The limitations in clause 9.1 shall not apply to losses arising from a breach of the data protection obligations, which shall be recoverable in full.", 51, 118, None),
+            col(1, "Acme_Supply_2024.pdf", Some(14), "9.2 The limitations in clause 9.1 shall not apply to losses arising from a breach of the data protection obligations, which shall be recoverable in full.", 50, 117, None),
             col(2, "Northwind_SaaS_Terms.docx", None, "12.4 Each party's total liability shall not exceed the fees paid in the 12 months before the claim.", 0, 0, Some(3)),
-            col(3, "Northwind_Amendment_2025.pdf", Some(1), "Amendment, March 2025. Clause 12.4 of the Terms is deleted in its entirety.", 29, 72, None),
+            col(3, "Northwind_Amendment_2025.pdf", Some(1), "Amendment, March 2025. Clause 12.4 of the Terms is deleted in its entirety.", 30, 74, None),
         ],
         rows: vec![
             CompareRow { aspect: "General cap".into(), cells: vec![cell(1, "12 months' fees"), cell(2, "Fees paid in the 12 months before the claim")] },

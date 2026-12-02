@@ -12,7 +12,7 @@ Drop this folder into the repo as `specs/`, next to `design/`. Claude Code shoul
 ## Source of truth, in order
 
 1. `04-agent-interface.md` for the CLI, MCP, action layer and agent privacy; then `02-mvp-functional-technical-spec.md` for behaviour and technical choices.
-2. The design canvas (https://claude.ai/artifact/9UuZoZE88JWr9AxqmTypq7) for layout and copy.
+2. The design canvas (the `*.dc.html` names in `03-screen-inventory.md`) for layout and copy. Its renders are in `docs/images/` and the exported tokens and CSS are in `design/`.
 3. `design/DESIGN.md` and `design/CLAUDE.design.md` for tokens, components and UI rules.
 4. `01-product-vision.md` for intent when something above is silent.
 
@@ -24,10 +24,6 @@ If two sources disagree, follow the higher one and note the conflict in the pull
 - One pull request per numbered task in the build plan; a milestone is done when its done criteria pass in CI.
 - Don't change these files to make a test pass; propose the change in the pull request description instead.
 
-## Live versions
+## About these files
 
-- MVP spec (editable doc): https://claude.ai/artifact/NxWDixdLpv24LdE5dDX5W4
-- Product vision (editable doc): https://claude.ai/artifact/5uMV7h61zYrRw7pvPyctAL
-- Design system: https://claude.ai/artifact/LBGWRKSrQExC3p9gq1bow7
-
-These Markdown files are a snapshot from 30 Nov 2026; the docs above may move on. Re-export when they change.
+These Markdown files are the specification. They were first written on 30 Nov 2026 and are kept in step with the code.

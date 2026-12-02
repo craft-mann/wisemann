@@ -1,6 +1,6 @@
 # WiseMann MVP — Functional & Technical Spec
 
-Version 0.1 · 30 Nov 2026 · Owner: Trung Tran · Source: https://claude.ai/artifact/NxWDixdLpv24LdE5dDX5W4
+Version 0.1 · 30 Nov 2026 · Owner: Trung Tran
 
 ## Scope
 
@@ -8,7 +8,7 @@ MVP 0.1.0 is a signed, notarized macOS app for Apple Silicon. One person adds fo
 
 **Platform.** macOS 14 Sonoma or later, Apple Silicon (M1 or newer) only, at least 16 GB of memory recommended and 8 GB supported with the small model. No Intel build, no Windows or Linux in the MVP.
 
-**Inputs for Claude Code.** Build the UI from the design canvas [WiseMann — App Designs](https://claude.ai/artifact/9UuZoZE88JWr9AxqmTypq7) and the [WiseMann design system](https://claude.ai/artifact/LBGWRKSrQExC3p9gq1bow7). The code package `wisemann-design.zip` goes into the repo as `design/`, with its `CLAUDE.md` at the root. This spec is the source of truth for behaviour; the canvas is the source of truth for layout and copy.
+**Inputs for Claude Code.** Build the UI from the design canvas WiseMann — App Designs and the WiseMann design system. The code package `wisemann-design.zip` goes into the repo as `design/`, with its `CLAUDE.md` at the root. This spec is the source of truth for behaviour; the canvas is the source of truth for layout and copy.
 
 | In the MVP | Not in the MVP |
 | --- | --- |
@@ -565,4 +565,4 @@ Every task adds its action, CLI command, MCP tool and UI together (FR-AGT-01). W
 - [llama-cpp-2 crate](https://docs.rs/crate/llama-cpp-2/0.1.150/source/Cargo.toml.orig) (Metal enabled by default on Apple Silicon)
 - [LanceDB Rust crate](https://docs.rs/lancedb/=0.40.0/) and [LanceDB search docs](https://docs.lancedb.com/search) (vector, full-text and hybrid search)
 - [CraftMann](https://www.craftmann.app/) (studio principles and licence)
-- [WiseMann — App Designs](https://claude.ai/artifact/9UuZoZE88JWr9AxqmTypq7) and [WiseMann design system](https://claude.ai/artifact/LBGWRKSrQExC3p9gq1bow7)
+- WiseMann — App Designs and WiseMann design system

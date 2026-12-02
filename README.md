@@ -58,7 +58,7 @@ It is made for back-office people (finance, HR, legal assistants, operations, ad
 
 ## Screens
 
-The screens come from the design canvas (these images are design renders; the app follows them) and the [design system](design/DESIGN.md). English and Vietnamese, light and dark.
+Screenshots of the app with sample data, built from the [design system](design/DESIGN.md). English and Vietnamese, light and dark.
 
 <table>
   <tr>

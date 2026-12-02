@@ -870,7 +870,7 @@ fn demo_answer(question: &str) -> serde_json::Value {
         "model_id": "demo", "latency_ms": 0, "citations": [
         { "n": 1, "passage_id": "p1", "path": "/docs/handbook.pdf", "file_name": "handbook.pdf", "page": 12,
           "section": null, "text": "3.2 Leave. Full-time employees receive 25 days of paid annual leave per year, in addition to public holidays.",
-          "span_start": 13, "span_end": 78, "verified": true, "file_changed": false },
+          "span_start": 11, "span_end": 77, "verified": true, "file_changed": false },
         { "n": 2, "passage_id": "p2", "path": "/docs/handbook.pdf", "file_name": "handbook.pdf", "page": 13,
           "section": null, "text": "Up to five unused days may be carried over into the following calendar year.",
           "span_start": 0, "span_end": 76, "verified": true, "file_changed": false } ] })

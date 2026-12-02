@@ -117,7 +117,8 @@ About 24 working days. If B's steps 1 to 4 reach the targets, step 5 is skipped.
 - Homebrew users are told to use `brew upgrade` instead.
 
 **H. Scanned documents and more file types (OCR).**
-- Use Apple's Vision framework text recognition through a small, separate FFI crate (the workspace forbids `unsafe` elsewhere; this crate opts out with a documented reason), so no model download or extra size is needed and recognition stays on the device. Which languages Vision recognises on macOS 14 (English for certain, Vietnamese to be confirmed) is the first thing the work checks, before anything else is built.
+- Use Apple's Vision framework, so no model download or extra size is needed and recognition stays on the device. CaptureMann already has this (`crates/cm-render/src/ocr/apple.rs` in `craft-mann/capturemann`: `VNRecognizeTextRequest` at the accurate level through `objc2` messages, Vision loaded with `dlopen`, language correction off, automatic language detection on). Reuse its approach in a small separate FFI crate here (the workspace forbids `unsafe` elsewhere; this crate opts out with a documented reason, as CaptureMann's does); copying the file keeps its Apache-2.0 notice.
+- **Vietnamese, checked 2 Dec 2026** on this Mac (macOS 26.6.2, Vision request revision 3): the supported-languages list includes `vi-VT`, and a synthetic line with full tone marks was read back exactly with automatic detection, with `vi-VN` and with `en-US`. Limits of that check: clean rendered text, not scans, and not macOS 14. The work therefore (1) runs the same check on macOS 14 and on real scans and photos, with a character-error rate on the new eval set's scanned files, and (2) keeps the card warning "recognised from a scan" until those numbers are in the release notes. CaptureMann had not measured Vietnamese either (its 0.3.2 plan lists it as a question to settle).
 - Pipeline: a PDF page with no text layer, or an image file (PNG, JPEG, HEIC, TIFF), is rendered and recognised; the recognised text is chunked like any other, and cards say "recognised from a scan" so the reader knows the text may contain mistakes. The viewer from 0.2 shows the page image with the text selected where it can.
 - Indexing time goes up; scans are processed in the background after text documents, with progress and a per-file skip if recognition fails.
 - Evaluation: add 10 scanned documents to the set and report precision on them separately.
@@ -138,7 +139,7 @@ About 23 working days.
 ### 0.3 risks
 
 - **The 8 GB Mac may be slower than the spec assumes.** The small model is the supported one there; if a target is missed, the release notes say by how much and the spec is amended with the measurement.
-- **OCR quality on Vietnamese.** If Vision's accuracy is too low on diacritics, the card warning stays and the limit is documented; a model-based recogniser is a later option, not a 0.3 promise.
+- **OCR quality on real Vietnamese scans.** Clean text reads perfectly; skewed, low-resolution or photographed pages are the open question. If the character-error rate is too high, the card warning stays and the limit is documented; a model-based recogniser is a later option, not a 0.3 promise.
 - **Update check versus the privacy promise.** It is the only item that touches it; it stays off by default, and the privacy text and the network guard test change in the same commit.
 
 ---

@@ -15,6 +15,8 @@ use wm_types::Settings;
 
 const QUICK: &str = "quick";
 const TRAY: &str = "main";
+/// `design/logo/wisemann-menubar-template.svg` at 44 px (22 pt at 2x).
+const TRAY_ICON: &[u8] = include_bytes!("../icons/tray.png");
 
 /// The quick-ask window, created hidden the first time it is needed: small, undecorated, floating, with a
 /// transparent page so its own rounded card is all that shows. It hides itself when it loses focus.
@@ -127,18 +129,25 @@ fn set_tray(app: &AppHandle, show: bool, locale: wm_types::Locale) {
             app,
             &[&ask, &open, &PredefinedMenuItem::separator(app)?, &quit],
         )?;
+        // The menu-bar icon is the owl as a template image (black on transparent: macOS tints it for light, dark and
+        // the highlighted state). The app icon cannot be used for this: it is an opaque square, and a template is drawn
+        // from its alpha only, so it showed as a solid block. If the PNG fails to decode, use the app icon as it is.
+        let (icon, template) = match tauri::image::Image::from_bytes(TRAY_ICON) {
+            Ok(i) => (Some(i), true),
+            Err(_) => (app.default_window_icon().cloned(), false),
+        };
         let mut tray = TrayIconBuilder::with_id(TRAY)
             .menu(&menu)
             .tooltip("WiseMann")
-            .icon_as_template(true)
+            .icon_as_template(template)
             .on_menu_event(|app, event| match event.id().as_ref() {
                 "ask" => toggle_quick(app),
                 "open" => open_main(app, None, None, None),
                 "quit" => app.exit(0),
                 _ => {}
             });
-        if let Some(icon) = app.default_window_icon() {
-            tray = tray.icon(icon.clone());
+        if let Some(icon) = icon {
+            tray = tray.icon(icon);
         }
         tray.build(app)?;
         Ok(())

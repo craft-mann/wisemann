@@ -15,6 +15,9 @@ llama.cpp and ggml (MIT)
   The built-in inference engine, compiled into the app through the llama-cpp-2 crate.
   Copyright (c) 2023-2026 The ggml authors. https://github.com/ggml-org/llama.cpp
 
+PDF.js (Apache-2.0), bundled in the app for the in-app document viewer, licence text in apps/ui/viewer/LICENSE-pdfjs
+  Copyright Mozilla Foundation and contributors. https://github.com/mozilla/pdf.js
+
 Fonts (SIL Open Font License 1.1), bundled in the app, licence texts in design/fonts/
   Nunito: Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
   Nunito Sans: Copyright 2016 The Nunito Sans Project Authors (https://github.com/Fonthausen/NunitoSans)

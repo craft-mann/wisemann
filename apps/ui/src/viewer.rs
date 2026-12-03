@@ -1,0 +1,270 @@
+//! The in-app document viewer (0.2): a large overlay over the Ask screen that opens a cited file at the cited
+//! page with the passage marked. PDFs are drawn by PDF.js (`viewer/viewer.js`, offline, bytes from the app);
+//! every other file type shows the cited passage with its location. See `docs/development/viewer-spike.md`.
+
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen::JsCast;
+use wm_i18n::Strings;
+use wm_types::ErrorCode;
+
+use crate::ask::tr;
+use crate::core;
+use crate::icons::{icon_svg, Icon};
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = ["window", "wmViewer"], js_name = open, catch)]
+    async fn pdf_open(
+        host: &web_sys::HtmlElement,
+        bytes: &js_sys::Uint8Array,
+        page: u32,
+        quote: &str,
+        scale: f64,
+    ) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = ["window", "wmViewer"], js_name = show, catch)]
+    async fn pdf_show(
+        host: &web_sys::HtmlElement,
+        page: u32,
+        quote: &str,
+        scale: f64,
+    ) -> Result<JsValue, JsValue>;
+    #[wasm_bindgen(js_namespace = ["window", "wmViewer"], js_name = close, catch)]
+    async fn pdf_close() -> Result<JsValue, JsValue>;
+}
+
+/// What to show: one cited passage in one file.
+#[derive(Clone, PartialEq)]
+pub struct ViewTarget {
+    pub path: String,
+    pub file_name: String,
+    pub page: Option<u32>,
+    pub section: Option<String>,
+    /// The whole passage, shown for files the viewer cannot draw.
+    pub passage: String,
+    /// The cited part of the passage: what gets marked on the page.
+    pub quote: String,
+    pub file_changed: bool,
+}
+
+#[derive(Clone, PartialEq)]
+enum State {
+    Loading,
+    Pdf {
+        pages: u32,
+        marked: bool,
+        has_text: bool,
+    },
+    /// A file the viewer does not draw: the passage and its location.
+    Text,
+    Failed(&'static str),
+}
+
+const ZOOM_STEP: f64 = 0.25;
+
+fn field(v: &JsValue, name: &str) -> Option<JsValue> {
+    js_sys::Reflect::get(v, &JsValue::from_str(name)).ok()
+}
+
+fn summary(v: &JsValue) -> State {
+    State::Pdf {
+        pages: field(v, "pages").and_then(|x| x.as_f64()).unwrap_or(1.0) as u32,
+        marked: field(v, "found").and_then(|x| x.as_bool()).unwrap_or(false),
+        has_text: field(v, "has_text")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(true),
+    }
+}
+
+fn is_pdf(name: &str) -> bool {
+    name.to_lowercase().ends_with(".pdf")
+}
+
+#[component]
+pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl IntoView {
+    let host = NodeRef::<leptos::html::Div>::new();
+    let state = RwSignal::new(State::Loading);
+    let page = RwSignal::new(1u32);
+    let zoom = RwSignal::new(1.0f64);
+    // The element that had focus before the viewer opened: it gets focus back on close.
+    let opener = StoredValue::new_local(None::<web_sys::HtmlElement>);
+
+    let quote =
+        move || target.with_untracked(|t| t.as_ref().map(|t| t.quote.clone()).unwrap_or_default());
+
+    // A new target: reset, then load.
+    Effect::new(move |_| {
+        let Some(tg) = target.get() else { return };
+        opener.set_value(
+            web_sys::window()
+                .and_then(|w| w.document())
+                .and_then(|d| d.active_element())
+                .and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()),
+        );
+        state.set(State::Loading);
+        page.set(tg.page.unwrap_or(1));
+        zoom.set(1.0);
+        if tg.file_changed || !is_pdf(&tg.file_name) {
+            state.set(State::Text);
+            return;
+        }
+        spawn_local(async move {
+            // Let the overlay mount so the page host exists.
+            core::sleep(30).await;
+            let Some(el) = host.get_untracked() else {
+                return;
+            };
+            let bytes = match core::document_bytes(&tg.path).await {
+                Ok(b) => b,
+                Err(e) => {
+                    state.set(State::Failed(match e.code {
+                        ErrorCode::NotFound => "view-error-missing",
+                        ErrorCode::InvalidInput => "view-error-large",
+                        _ => "view-error",
+                    }));
+                    return;
+                }
+            };
+            match pdf_open(&el, &bytes, tg.page.unwrap_or(1), &tg.quote, 1.0).await {
+                Ok(v) => state.set(summary(&v)),
+                Err(_) => state.set(State::Failed("view-error")),
+            }
+        });
+    });
+
+    // Another page or zoom of the loaded PDF.
+    Effect::new(move |_| {
+        let (p, z) = (page.get(), zoom.get());
+        if !matches!(state.get_untracked(), State::Pdf { .. }) {
+            return;
+        }
+        let q = quote();
+        spawn_local(async move {
+            let Some(el) = host.get_untracked() else {
+                return;
+            };
+            // The mark belongs to the cited page only.
+            let on_cited = target.with_untracked(|t| t.as_ref().and_then(|t| t.page)) == Some(p);
+            if let Ok(v) = pdf_show(&el, p, if on_cited { &q } else { "" }, z).await {
+                state.set(summary(&v));
+            }
+        });
+    });
+
+    let close = move || {
+        target.set(None);
+        spawn_local(async {
+            let _ = pdf_close().await;
+        });
+        if let Some(el) = opener.get_value() {
+            let _ = el.focus();
+        }
+    };
+    let pages = move || match state.get() {
+        State::Pdf { pages, .. } => pages,
+        _ => 1,
+    };
+    let go = move |delta: i32| {
+        let n = (page.get_untracked() as i32 + delta).clamp(1, pages() as i32) as u32;
+        page.set(n);
+    };
+    window_event_listener(leptos::ev::keydown, move |ev| {
+        if target.with_untracked(|t| t.is_none()) {
+            return;
+        }
+        match ev.key().as_str() {
+            "Escape" => close(),
+            "ArrowLeft" | "PageUp" => go(-1),
+            "ArrowRight" | "PageDown" => go(1),
+            _ => {}
+        }
+    });
+
+    move || {
+        let tg = target.get()?;
+        let loc = match (tg.page, tg.section.clone()) {
+            (Some(p), _) => t.with(|t| tr(t, "source-page", &[("page", &p.to_string())])),
+            (None, Some(s)) => s,
+            _ => String::new(),
+        };
+        let path = tg.path.clone();
+        let passage = tg.passage.clone();
+        let file_name = tg.file_name.clone();
+        let status = move || match state.get() {
+            State::Loading => t.with(|t| t.get("view-loading")),
+            State::Pdf { marked: true, .. } => t.with(|t| t.get("view-marked")),
+            State::Pdf {
+                has_text: false, ..
+            } => t.with(|t| t.get("view-picture")),
+            State::Pdf { .. } => t.with(|t| t.get("view-not-marked")),
+            State::Text => String::new(),
+            State::Failed(key) => t.with(|t| t.get(key)),
+        };
+        Some(view! {
+            <div class="wm-scrim wm-viewer-scrim" on:click=move |_| close()>
+                <section class="wm-viewer" role="dialog" aria-modal="true" aria-label=move || t.with(|t| t.get("view-aria"))
+                    on:click=|ev| ev.stop_propagation()>
+                    <header class="wm-viewer__bar">
+                        <div class="wm-viewer__title">
+                            <strong>{file_name}</strong>
+                            <span class="wm-text-small" style="color: var(--wm-text-secondary)">{loc}</span>
+                        </div>
+                        <div class="wm-btn-group" style="align-items: center">
+                            {move || matches!(state.get(), State::Pdf { .. }).then(|| view! {
+                                <button type="button" class="wm-btn wm-btn--sm" disabled=move || page.get() <= 1
+                                    aria-label=move || t.with(|t| t.get("view-prev")) on:click=move |_| go(-1)>
+                                    <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::ChevronLeft, 16)></span>
+                                </button>
+                                <span class="wm-text-small" aria-live="polite">
+                                    {move || t.with(|t| tr(t, "view-page", &[("page", &page.get().to_string()), ("pages", &pages().to_string())]))}
+                                </span>
+                                <button type="button" class="wm-btn wm-btn--sm" disabled=move || page.get() >= pages()
+                                    aria-label=move || t.with(|t| t.get("view-next")) on:click=move |_| go(1)>
+                                    <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::ChevronRight, 16)></span>
+                                </button>
+                                <button type="button" class="wm-btn wm-btn--sm" disabled=move || zoom.get() <= 0.5
+                                    aria-label=move || t.with(|t| t.get("view-zoom-out")) on:click=move |_| zoom.update(|z| *z = (*z - ZOOM_STEP).max(0.5))>
+                                    <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Minus, 16)></span>
+                                </button>
+                                <button type="button" class="wm-btn wm-btn--sm" disabled=move || zoom.get() >= 3.0
+                                    aria-label=move || t.with(|t| t.get("view-zoom-in")) on:click=move |_| zoom.update(|z| *z = (*z + ZOOM_STEP).min(3.0))>
+                                    <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Plus, 16)></span>
+                                </button>
+                            })}
+                            <button type="button" class="wm-btn wm-btn--sm" on:click={
+                                let path = path.clone();
+                                move |_| {
+                                    let path = path.clone();
+                                    spawn_local(async move {
+                                        let _ = core::command("open_path", serde_json::json!({ "path": path })).await;
+                                    });
+                                }
+                            }>
+                                <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::ExternalLink, 16)></span>
+                                {move || t.with(|t| t.get("view-open-default"))}
+                            </button>
+                            <button type="button" class="wm-btn wm-btn--sm" aria-label=move || t.with(|t| t.get("view-close")) on:click=move |_| close()>
+                                <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::X, 16)></span>
+                            </button>
+                        </div>
+                    </header>
+                    <div class="wm-viewer__status wm-text-small" role="status">{status}</div>
+                    <div class="wm-viewer__body">
+                        {move || matches!(state.get(), State::Text | State::Failed(_)).then(|| view! {
+                            <div class="wm-viewer__text">
+                                {if crate::md::is_markdown(&tg.file_name) {
+                                    view! { <div class="wm-md" inner_html=crate::md::render(&passage, (0, 0))></div> }.into_any()
+                                } else {
+                                    view! { <p><mark>{passage.clone()}</mark></p> }.into_any()
+                                }}
+                                {tg.file_changed.then(|| view! { <p class="wm-text-small">{move || t.with(|t| t.get("source-file-changed"))}</p> })}
+                            </div>
+                        })}
+                        <div node_ref=host class="wm-viewer__pages"></div>
+                    </div>
+                </section>
+            </div>
+        })
+    }
+}

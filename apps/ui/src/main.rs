@@ -15,6 +15,7 @@ mod onboarding;
 mod quick;
 mod settings;
 mod thinking;
+mod viewer;
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;

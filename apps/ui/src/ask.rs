@@ -106,6 +106,7 @@ fn Sources(
     cards: Vec<SourceCard>,
     selected: ReadSignal<Option<u32>>,
     set_selected: WriteSignal<Option<u32>>,
+    viewing: RwSignal<Option<crate::viewer::ViewTarget>>,
     t: Memo<Strings>,
 ) -> impl IntoView {
     view! {
@@ -119,6 +120,15 @@ fn Sources(
                     _ => String::new(),
                 };
                 let (path, changed) = (c.path.clone(), c.file_changed);
+                let target = crate::viewer::ViewTarget {
+                    path: c.path.clone(),
+                    file_name: c.file_name.clone(),
+                    page: c.page,
+                    section: c.section.clone(),
+                    passage: c.text.clone(),
+                    quote: cited.clone(),
+                    file_changed: c.file_changed,
+                };
                 view! {
                     <li id=format!("source-{n}") class="wm-source"
                         aria-selected=move || (selected.get() == Some(n)).to_string()
@@ -138,10 +148,10 @@ fn Sources(
                         }}
                         // On the selected card: open the file in its default app (FR-ASK-06).
                         {move || (selected.get() == Some(n) && !changed && !path.is_empty()).then(|| {
-                            let path = path.clone();
+                            let target = target.clone();
                             view! {
                                 <a href="#" class="wm-text-small" style="font-weight: 500"
-                                    on:click=move |ev| { ev.prevent_default(); ev.stop_propagation(); open_source(path.clone()); }>
+                                    on:click=move |ev| { ev.prevent_default(); ev.stop_propagation(); viewing.set(Some(target.clone())); }>
                                     {t.with(|t| t.get("ask-open-at"))}
                                 </a>
                             }
@@ -409,6 +419,8 @@ pub fn AskScreen(
 
     // The panel's History tab: this collection's past questions, filtered as you type.
     let panel = RwSignal::new(Panel::Sources);
+    // The document viewer: set to open a cited file at its page.
+    let viewing = RwSignal::new(None::<crate::viewer::ViewTarget>);
     let threads = RwSignal::new(Vec::<ThreadSummary>::new());
     let hist_filter = RwSignal::new(String::new());
     let collection_id = StoredValue::new(id.clone());
@@ -604,6 +616,7 @@ pub fn AskScreen(
 
     view! {
         <div style="display: flex; flex: 1; min-height: 0">
+            <crate::viewer::Viewer target=viewing t=t />
             <section class="wm-chat" style="flex: 1; min-width: 0; display: flex; flex-direction: column">
                 <header class="wm-main__header">
                     <div>
@@ -806,7 +819,7 @@ pub fn AskScreen(
                     Panel::Sources => view! {
                         <div role="tabpanel" id="panel-sources" aria-labelledby="tab-sources" style="display: flex; flex-direction: column; gap: var(--wm-space-4)">
                             {move || match latest_sources() {
-                                Some(cards) => view! { <Sources cards=cards selected=selected set_selected=set_selected t=t /> }.into_any(),
+                                Some(cards) => view! { <Sources cards=cards selected=selected set_selected=set_selected viewing=viewing t=t /> }.into_any(),
                                 None if busy.get() => view! {
                                     <p class="wm-text-small" style="margin: 0; color: var(--wm-text-secondary)">{move || t.with(|t| t.get("ask-finding"))}</p>
                                     {(0..3).map(|_| view! {

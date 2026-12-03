@@ -197,3 +197,18 @@ pub async fn save_text(name: &str, content: &str) -> bool {
         None => false,
     }
 }
+
+/// The bytes of an indexed file for the in-app viewer (the app-only `document_bytes` command; agents cannot call it).
+pub async fn document_bytes(path: &str) -> AppResult<js_sys::Uint8Array> {
+    if !available() {
+        return Err(AppError::new(
+            ErrorCode::Internal,
+            "no core in this browser",
+        ));
+    }
+    match tauri_invoke("document_bytes", to_js(&json!({ "path": path }))).await {
+        Ok(v) => Ok(js_sys::Uint8Array::new(&v)),
+        Err(e) => Err(serde_json::from_value(from_js(e))
+            .unwrap_or_else(|_| AppError::new(ErrorCode::Internal, "core call failed"))),
+    }
+}

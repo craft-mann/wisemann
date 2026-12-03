@@ -562,3 +562,19 @@ ask-caption = Bộ sưu tập
 ask-reword = Thử cách diễn đạt khác
 
 set-about-licences = Giấy phép mã nguồn mở
+
+view-aria = Trình xem tài liệu
+view-loading = Đang mở tệp…
+view-marked = Đoạn được trích dẫn đã được đánh dấu trên trang này.
+view-not-marked = Trang được hiển thị nhưng không thể đánh dấu đoạn trích dẫn.
+view-picture = Trang này là hình ảnh nên chưa thể đánh dấu đoạn trích dẫn.
+view-page = Trang { $page } / { $pages }
+view-prev = Trang trước
+view-next = Trang sau
+view-zoom-in = Phóng to
+view-zoom-out = Thu nhỏ
+view-close = Đóng trình xem
+view-open-default = Mở bằng ứng dụng mặc định
+view-error-missing = Tệp không còn ở vị trí đã lập chỉ mục.
+view-error-large = Tệp quá lớn để hiển thị ở đây. Hãy mở bằng ứng dụng mặc định.
+view-error = Không thể hiển thị tệp. Hãy mở bằng ứng dụng mặc định.

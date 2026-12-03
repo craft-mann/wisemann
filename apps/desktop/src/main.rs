@@ -147,6 +147,34 @@ async fn open_path(daemon: State<'_, Arc<Daemon>>, path: String) -> Result<(), A
     Ok(())
 }
 
+/// The largest file the in-app viewer will load (it is read into memory and handed to the page).
+const VIEWER_MAX_BYTES: u64 = 200 * 1024 * 1024;
+
+/// The bytes of an indexed file for the in-app viewer. Like `open_path` it only serves files WiseMann has
+/// indexed, whatever the window asks for, and it is not an action: agents get a passage's location and text from
+/// `document_view`, never a whole file.
+#[tauri::command]
+async fn document_bytes(
+    daemon: State<'_, Arc<Daemon>>,
+    path: String,
+) -> Result<tauri::ipc::Response, AppError> {
+    if !daemon.store().file_known(&path).await? {
+        return Err(AppError::new(wm_types::ErrorCode::NotFound, "file"));
+    }
+    let size = std::fs::metadata(&path)
+        .map_err(|_| AppError::new(wm_types::ErrorCode::NotFound, "file"))?
+        .len();
+    if size > VIEWER_MAX_BYTES {
+        return Err(AppError::new(
+            wm_types::ErrorCode::InvalidInput,
+            "file too large",
+        ));
+    }
+    let bytes = std::fs::read(&path)
+        .map_err(|e| AppError::new(wm_types::ErrorCode::Internal, e.to_string()))?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// Show the licence files that ship inside the app (WiseMann's own, NOTICE, and every shipped crate's notice)
 /// in Finder. Only that folder, never a path the window picks.
 #[tauri::command]
@@ -258,6 +286,7 @@ fn main() {
             hide_quick,
             save_text_file,
             open_path,
+            document_bytes,
             open_licenses,
             open_main,
             apply_system_settings

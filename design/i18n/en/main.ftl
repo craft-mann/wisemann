@@ -612,3 +612,19 @@ ask-caption = Collection
 ask-reword = Try different words
 
 set-about-licences = Open source licences
+
+view-aria = Document viewer
+view-loading = Opening the file…
+view-marked = The cited passage is marked on this page.
+view-not-marked = This page is shown, but the passage could not be marked.
+view-picture = This page is a picture, so the passage cannot be marked yet.
+view-page = Page { $page } of { $pages }
+view-prev = Previous page
+view-next = Next page
+view-zoom-in = Zoom in
+view-zoom-out = Zoom out
+view-close = Close the viewer
+view-open-default = Open in default app
+view-error-missing = The file is no longer where it was indexed.
+view-error-large = This file is too large to show here. Open it in the default app.
+view-error = The file could not be shown. Open it in the default app.

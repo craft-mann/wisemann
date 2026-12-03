@@ -382,6 +382,8 @@ fn App() -> impl IntoView {
     });
     // The answer being compared: (thread id, message id). Back returns to that conversation.
     let comparing = RwSignal::new(None::<(String, String)>);
+    // The Settings tab to show; the version text beside the logo opens it on About.
+    let settings_tab = RwSignal::new(settings::Tab::General);
     let label = move |k: &'static str| t.with(|t| t.get(k));
     let sig = move |k: &'static str| Signal::derive(move || t.with(|t| t.get(k)));
 
@@ -392,10 +394,12 @@ fn App() -> impl IntoView {
                     <span class="wm-sidebar__mark" aria-hidden="true" inner_html=OWL></span>
                     <span class="wm-sidebar__brand-name">"Wise"<b>"Mann"</b></span>
                     // The version sits beside the wordmark, small and muted (design: sidebar brand).
-                    <span class="wm-mono wm-text-caption" style="align-self: flex-end; margin-bottom: 3px; color: var(--wm-text-on-sidebar-muted)"
-                        aria-label=move || t.with(|t| ask::tr(t, "set-about-ver", &[("v", env!("CARGO_PKG_VERSION"))]))>
+                    // It opens Settings on the About tab.
+                    <a href="#" class="wm-mono wm-text-caption" style="align-self: flex-end; margin-bottom: 3px; color: var(--wm-text-on-sidebar-muted); text-decoration: none"
+                        aria-label=move || t.with(|t| ask::tr(t, "set-about-ver", &[("v", env!("CARGO_PKG_VERSION"))]))
+                        on:click=move |ev| { ev.prevent_default(); settings_tab.set(settings::Tab::About); set_view.set(View::Settings); }>
                         {env!("CARGO_PKG_VERSION")}
-                    </span>
+                    </a>
                 </div>
                 <div class="wm-sidebar__label">{move || label("nav-collections")}</div>
                 {move || collections.get().into_iter().map(|c| {
@@ -421,7 +425,7 @@ fn App() -> impl IntoView {
                 <NavItem icon=Icon::Chip label=sig("nav-models") current=Signal::derive(move || view_.get() == View::Models)
                     on_click=Callback::new(move |_| set_view.set(View::Models)) />
                 <NavItem icon=Icon::Settings label=sig("nav-settings") current=Signal::derive(move || view_.get() == View::Settings)
-                    on_click=Callback::new(move |_| set_view.set(View::Settings)) />
+                    on_click=Callback::new(move |_| { settings_tab.set(settings::Tab::General); set_view.set(View::Settings); }) />
                 <div class="wm-sidebar__footer">
                     <div style="display: flex; justify-content: space-between; gap: var(--wm-space-2)">
                         <span>{move || label("sb-model")}</span>
@@ -469,7 +473,7 @@ fn App() -> impl IntoView {
                         }.into_any(),
                         None => ().into_any(),
                     },
-                    View::Settings => view! { <settings::SettingsScreen store=store t=t on_wiped=Callback::new(move |_| { collections.set(vec![]); current.set(None); open_thread.set(None); set_view.set(View::Home); }) /> }.into_any(),
+                    View::Settings => view! { <settings::SettingsScreen store=store t=t tab=settings_tab on_wiped=Callback::new(move |_| { collections.set(vec![]); current.set(None); open_thread.set(None); set_view.set(View::Home); }) /> }.into_any(),
                     View::Home => match selected_collection_fresh() {
                         Some(c) => view! { <ask::AskScreen collection=c t=t open_thread=open_thread.get_untracked() on_manage=Callback::new(move |_| set_view.set(View::Manage)) on_history=Callback::new(move |_| set_view.set(View::History)) on_models=Callback::new(move |_| set_view.set(View::Models)) on_compare=Callback::new(move |ids: (String, String)| { comparing.set(Some(ids)); set_view.set(View::Compare); }) /> }.into_any(),
                         None => view! {

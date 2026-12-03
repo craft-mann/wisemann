@@ -239,9 +239,13 @@ fn Agents(store: Store, t: Memo<Strings>) -> impl IntoView {
 }
 
 #[component]
-pub fn SettingsScreen(store: Store, t: Memo<Strings>, on_wiped: Callback<()>) -> impl IntoView {
+pub fn SettingsScreen(
+    store: Store,
+    t: Memo<Strings>,
+    tab: RwSignal<Tab>,
+    on_wiped: Callback<()>,
+) -> impl IntoView {
     let confirm_wipe = RwSignal::new(false);
-    let tab = RwSignal::new(Tab::General);
     let status = RwSignal::new(None::<AgentStatus>);
     if core::available() {
         spawn_local(async move {

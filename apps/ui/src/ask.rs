@@ -159,6 +159,7 @@ fn AnswerView(
     collection: String,
     searched: u32,
     set_selected: WriteSignal<Option<u32>>,
+    panel: RwSignal<Panel>,
     turn_ix: usize,
     focus: RwSignal<Option<usize>>,
     t: Memo<Strings>,
@@ -224,7 +225,7 @@ fn AnswerView(
                         Seg::Cite(n) => view! {
                             <a class="wm-citation" href=format!("#source-{n}")
                                 aria-label=move || t.with(|t| tr(t, "sources-title", &[]))
-                                on:click=move |_| { focus.set(Some(turn_ix)); set_selected.set(Some(n)); }>{n}</a>
+                                on:click=move |_| { focus.set(Some(turn_ix)); set_selected.set(Some(n)); panel.set(Panel::Sources); }>{n}</a>
                         }.into_any(),
                     }).collect_view()}
                 </p>
@@ -709,7 +710,7 @@ pub fn AskScreen(
                                                     on_models=on_models />
                                             }.into_any(),
                                             Outcome::Answer(a) => view! {
-                                                <AnswerView answer=a collection=name searched=searched set_selected=set_selected turn_ix=turn_ix focus=focus t=t on_compare=on_compare on_reword=on_reword question=turn.question.clone() />
+                                                <AnswerView answer=a collection=name searched=searched set_selected=set_selected panel=panel turn_ix=turn_ix focus=focus t=t on_compare=on_compare on_reword=on_reword question=turn.question.clone() />
                                             }.into_any(),
                                             Outcome::Failed(e) => {
                                                 let (missing, oom) = (e.code == ErrorCode::ModelMissing, e.code == ErrorCode::ModelOom);

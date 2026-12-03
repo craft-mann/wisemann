@@ -18,13 +18,13 @@ status-model = Mô hình
 status-indexed = Đã lập chỉ mục { $count } tệp
 
 ## Hỏi
-ask-placeholder = Hỏi về { $collection }
+ask-placeholder = Hỏi về các tệp trong { $collection }
 ask-send = Hỏi
 ask-stop = Dừng
 ask-searched = Đã tìm trong { $count } tài liệu
 ask-thinking = Đang đọc tài liệu của bạn…
 ask-not-found-title = Không tìm thấy trong tài liệu của bạn
-ask-not-found-body = Không có đoạn nào trong { $collection } trả lời câu này. Hãy thử từ khác, hoặc thêm tệp có liên quan.
+ask-not-found-body = Không có đoạn nào trong { $collection } trả lời câu này. WiseMann chỉ trả lời từ các tệp của bạn. Hãy thử từ khác, hoặc thêm tệp có liên quan.
 ask-strict-on = Trích dẫn nghiêm ngặt: bật
 ask-careful-on = Kỹ lưỡng: bật
 ask-careful-off = Kỹ lưỡng: tắt

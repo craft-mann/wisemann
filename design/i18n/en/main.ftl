@@ -20,13 +20,13 @@ status-indexed = { $count ->
 }
 
 ## Ask
-ask-placeholder = Ask about { $collection }
+ask-placeholder = Ask about the files in { $collection }
 ask-send = Ask
 ask-stop = Stop
 ask-searched = Searched { $count } documents
 ask-thinking = Reading your documents…
 ask-not-found-title = Not found in your documents
-ask-not-found-body = No passage in { $collection } answers this. Try different words, or add the files that would.
+ask-not-found-body = No passage in { $collection } answers this. WiseMann answers only from your files. Try different words, or add the files that would.
 ask-strict-on = Strict citations: on
 ask-careful-on = Careful: on
 ask-careful-off = Careful: off

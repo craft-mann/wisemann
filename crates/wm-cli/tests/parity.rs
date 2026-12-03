@@ -61,6 +61,11 @@ fn commands_map_to_the_right_action_and_parameters() {
         serde_json::json!({"network_allowed": false}),
         "JSON values keep their type"
     );
+    let (a, p) = parse(&["wisemann", "document", "view", "p-1"]).unwrap();
+    assert_eq!(
+        (a, p),
+        ("document_view", serde_json::json!({"passage": "p-1"}))
+    );
     let (a, p) = parse(&["wisemann", "agent", "activity", "--limit", "5"]).unwrap();
     assert_eq!(
         (a, p),

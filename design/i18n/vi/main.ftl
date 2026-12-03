@@ -193,6 +193,9 @@ cli-download-started = Đang tải ở chế độ nền; theo dõi bằng `wise
 # M4: đặt câu hỏi
 action-ask-desc = Đặt câu hỏi về một bộ sưu tập. Câu trả lời trích dẫn các đoạn mà nó dựa vào; nếu tài liệu của bạn không trả lời được, bạn nhận "không tìm thấy", không bao giờ là phỏng đoán.
 action-thread_list-desc = Liệt kê các câu hỏi đã hỏi (cuộc trò chuyện), hoặc tìm kiếm theo nội dung đã hỏi hay đã trả lời.
+action-document_view-desc = Vị trí của đoạn trích dẫn trong tệp (trang, mục) và nội dung đoạn. Dùng mã đoạn từ nguồn của một câu trả lời.
+cli-document-page = trang { $page }
+cli-document-missing = Tệp không còn ở vị trí đã lập chỉ mục.
 action-thread_get-desc = Hiển thị một cuộc trò chuyện: mọi câu hỏi, câu trả lời và các nguồn được trích dẫn.
 action-thread_delete-desc = Xóa một cuộc trò chuyện khỏi lịch sử.
 cli-not-found = Không tìm thấy trong tài liệu của bạn.

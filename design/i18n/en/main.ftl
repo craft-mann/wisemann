@@ -204,6 +204,9 @@ cli-download-started = Downloading in the background; watch it with `wisemann mo
 # M4: asking
 action-ask-desc = Ask a question about a collection. The answer cites the passages it rests on; if your documents don't answer it, you get "not found", never a guess.
 action-thread_list-desc = List past questions (threads), or search them by what was asked or answered.
+action-document_view-desc = Where a cited passage is in its file (page, section) and the passage text. Use the passage id from an answer's sources.
+cli-document-page = page { $page }
+cli-document-missing = The file is no longer where it was indexed.
 action-thread_get-desc = Show one thread: every question, answer and its cited sources.
 action-thread_delete-desc = Delete a thread from the history.
 cli-not-found = Not found in your documents.

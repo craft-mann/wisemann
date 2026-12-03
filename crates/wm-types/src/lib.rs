@@ -548,6 +548,26 @@ pub struct SourceCard {
     pub file_changed: bool,
 }
 
+/// `document_view` result: where a cited passage sits in its file, and its text. The viewer in the app shows the
+/// file itself at `page` with the passage marked; agents get this location and text, never the file's bytes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DocumentView {
+    pub passage_id: String,
+    pub path: String,
+    pub file_name: String,
+    /// The file's extension in lower case (`pdf`, `docx`, ...): what kind of viewer it needs.
+    pub kind: String,
+    /// 1-based page, slide or sheet number, when the parser knows it.
+    pub page: Option<u32>,
+    /// How many pages the file has, when known.
+    pub pages: Option<i64>,
+    pub section: Option<String>,
+    /// The whole passage text.
+    pub text: String,
+    /// The file is still where it was indexed. False when it was moved or deleted.
+    pub file_exists: bool,
+}
+
 /// `status` is `complete` or `not_found`. Not found carries no text: WiseMann never invents one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Answer {

@@ -72,6 +72,11 @@ pub enum Command {
         #[command(subcommand)]
         what: ThreadCmd,
     },
+    /// Where a cited passage is in its file.
+    Document {
+        #[command(subcommand)]
+        what: DocumentCmd,
+    },
     /// Models on this Mac.
     Model {
         #[command(subcommand)]
@@ -168,6 +173,12 @@ pub enum ThreadCmd {
     Show { id: String },
     /// Delete a thread.
     Delete { id: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum DocumentCmd {
+    /// Where a cited passage is in its file (page, section) and its text.
+    View { passage: String },
 }
 
 #[derive(Subcommand, Debug)]
@@ -292,6 +303,9 @@ impl Command {
                 }
                 ("ask", p)
             }
+            Command::Document { what } => match what {
+                DocumentCmd::View { passage } => ("document_view", json!({ "passage": passage })),
+            },
             Command::Thread { what } => match what {
                 ThreadCmd::List {
                     collection,
@@ -455,6 +469,26 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
         }
         "ask" => render_answer(v, s),
         "compare" => render_comparison(v, s),
+        "document_view" => {
+            let page = match (v["page"].as_u64(), v["pages"].as_u64()) {
+                (Some(p), Some(n)) => format!("{p} / {n}"),
+                (Some(p), None) => p.to_string(),
+                _ => String::new(),
+            };
+            let mut head = text(&v["file_name"]);
+            if !page.is_empty() {
+                let mut a = wm_i18n::FluentArgs::new();
+                a.set("page", page);
+                head = format!("{head}  {}", s.get_args("cli-document-page", Some(&a)));
+            }
+            if let Some(sec) = v["section"].as_str() {
+                head = format!("{head}  {sec}");
+            }
+            if v["file_exists"] == false {
+                head = format!("{head}\n{}", s.get("cli-document-missing"));
+            }
+            format!("{head}\n\n{}", text(&v["text"]))
+        }
         "thread_list" => match v.as_array() {
             Some(a) if !a.is_empty() => a
                 .iter()

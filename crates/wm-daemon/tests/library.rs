@@ -511,3 +511,48 @@ async fn a_crash_mid_indexing_keeps_the_index_intact_and_the_restart_finishes() 
         assert!(n > 0, "{name} has passages after the restart");
     }
 }
+
+/// The viewer and `document_view` need, from a cited passage id, the file, its page and the passage text.
+#[tokio::test]
+async fn document_view_says_where_a_passage_is_and_whether_the_file_is_still_there() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_corpus(docs.path());
+    let d = daemon(data.path(), 2000).await;
+    let c = d.collection_create("Work").await.unwrap();
+    d.source_add("work", docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    idle(&d).await;
+    let files = d.collection_files(&c.id, None).await.unwrap();
+    let file = files
+        .iter()
+        .find(|f| f.path.ends_with("handbook.pdf"))
+        .unwrap()
+        .clone();
+    let fid = file.id.clone();
+    let pid: String = d
+        .store()
+        .run(move |conn| {
+            conn.query_row(
+                "SELECT id FROM passage WHERE file_id = ? AND page = 2 AND text LIKE '%Remote%'",
+                [fid],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+
+    let v = d.document_view(&pid).await.unwrap();
+    assert_eq!(
+        (v.kind.as_str(), v.file_name.as_str()),
+        ("pdf", "handbook.pdf")
+    );
+    assert_eq!((v.page, v.pages), (Some(2), Some(2)));
+    assert!(v.text.contains("Remote") && v.file_exists);
+
+    std::fs::remove_file(&file.path).unwrap();
+    assert!(!d.document_view(&pid).await.unwrap().file_exists);
+
+    let e = d.document_view("no-such-passage").await.unwrap_err();
+    assert_eq!(e.code, wm_types::ErrorCode::NotFound);
+}

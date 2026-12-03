@@ -495,6 +495,17 @@ impl Store {
         .map(|n| n > 0)
     }
 
+    /// How many pages the file has, when the parser knew.
+    pub async fn file_pages(&self, file_id: &str) -> AppResult<Option<i64>> {
+        let id = file_id.to_owned();
+        self.run(move |c| {
+            c.query_row("SELECT pages FROM file WHERE id = ?", params![id], |r| {
+                r.get(0)
+            })
+        })
+        .await
+    }
+
     pub async fn passages_of(
         &self,
         file_id: &str,

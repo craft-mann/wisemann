@@ -495,6 +495,32 @@ impl Backend for Daemon {
         ask::thread_get(&self.store, id).await
     }
 
+    async fn document_view(&self, passage: &str) -> AppResult<wm_types::DocumentView> {
+        let refs = self.store.passage_refs(&[passage.to_owned()]).await?;
+        // A file that was indexed again has new passage ids: the old one is gone, and that is "not found".
+        let Some(p) = refs.into_iter().next() else {
+            return Err(AppError::new(ErrorCode::NotFound, "passage"));
+        };
+        let path = std::path::Path::new(&p.path);
+        Ok(wm_types::DocumentView {
+            passage_id: p.id,
+            file_name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            kind: path
+                .extension()
+                .map(|e| e.to_string_lossy().to_lowercase())
+                .unwrap_or_default(),
+            file_exists: path.is_file(),
+            pages: self.store.file_pages(&p.file_id).await?,
+            page: p.page,
+            section: p.section,
+            text: p.text,
+            path: p.path,
+        })
+    }
+
     async fn thread_delete(&self, id: &str) -> AppResult<()> {
         self.store.delete_thread(id).await
     }

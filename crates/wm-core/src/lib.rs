@@ -6,8 +6,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use wm_types::{
     ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, AskFilter, CatalogModel,
-    Collection, Comparison, Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings,
-    Source, SystemInfo, Thread, ThreadSummary, Tier, ToolPolicy,
+    Collection, Comparison, Confirmation, DocumentView, ErrorCode, FileInfo, InstalledModel,
+    Origin, Settings, Source, SystemInfo, Thread, ThreadSummary, Tier, ToolPolicy,
 };
 
 /// One action. `cli` is the command path under `wisemann` (empty for Blocked actions, which exist only in
@@ -44,6 +44,9 @@ fn compare_param() -> Value {
 }
 fn id_param() -> Value {
     json!({ "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"], "additionalProperties": false })
+}
+fn passage_param() -> Value {
+    json!({ "type": "object", "properties": { "passage": { "type": "string", "description": "Id of a cited passage (from `thread_get`, `ask` or `search`)" } }, "required": ["passage"], "additionalProperties": false })
 }
 fn approve_param() -> Value {
     json!({ "type": "object", "properties": { "id": { "type": "string" }, "allow_read": { "type": "boolean" } }, "required": ["id"], "additionalProperties": false })
@@ -290,6 +293,13 @@ pub const ACTIONS: &[ActionDef] = &[
         compare_param,
     ),
     def(
+        "document_view",
+        Tier::ReadContent,
+        "action-document_view-desc",
+        &["document", "view"],
+        passage_param,
+    ),
+    def(
         "thread_get",
         Tier::ReadContent,
         "action-thread_get-desc",
@@ -419,6 +429,8 @@ pub trait Backend: Send + Sync {
         limit: u32,
     ) -> AppResult<Vec<ThreadSummary>>;
     async fn thread_get(&self, id: &str) -> AppResult<Thread>;
+    /// Where a cited passage sits in its file (page, section, text), for the viewer, the CLI and MCP.
+    async fn document_view(&self, passage: &str) -> AppResult<DocumentView>;
     /// Put the passages an answer cited side by side with a summary and an aspect table, every cell checked
     /// against its passage (FR-CMP-01/02).
     async fn compare(&self, message: &str) -> AppResult<Comparison>;
@@ -527,6 +539,10 @@ async fn call_from_socket<B: Backend + ?Sized>(
 #[derive(Deserialize)]
 struct MessageParams {
     message: String,
+}
+#[derive(Deserialize)]
+struct PassageParams {
+    passage: String,
 }
 #[derive(Deserialize)]
 struct IdParams {
@@ -747,6 +763,10 @@ pub async fn dispatch<B: Backend + ?Sized>(
         "thread_get" => {
             let p: IdParams = parse(params)?;
             to_value(b.thread_get(&p.id).await?)
+        }
+        "document_view" => {
+            let p: PassageParams = parse(params)?;
+            to_value(b.document_view(&p.passage).await?)
         }
         "data_wipe" => to_value(b.data_wipe().await?),
         "thread_delete" => {

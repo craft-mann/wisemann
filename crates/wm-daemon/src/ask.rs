@@ -27,6 +27,8 @@ pub const RERANK_SUPPORT: f32 = 0.30;
 
 /// Passages shown to the model; more for a question that asks for a list of matches ("which candidates...").
 const TOP: usize = 6;
+/// Ask the model for a last check of each verified answer (see `check_answer`).
+const FINAL_CHECK: bool = true;
 const TOP_LIST: usize = 12;
 /// A sentence needs at least this support from a passage it cites (tuned on the fixture questions;
 /// `docs/development/m4-notes.md`).
@@ -362,7 +364,8 @@ pub async fn ask(
             Status::Complete => {
                 // The last look: a second, short question to the model about the finished answer and the passages
                 // it cites. It can only remove an answer (on a clear NO), never add one.
-                if strict
+                if FINAL_CHECK
+                    && strict
                     && !stopped
                     && !check_answer(&generator, question, &verified, &passages).await
                 {

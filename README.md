@@ -160,16 +160,17 @@ flowchart TB
     CLI["wisemann (CLI)"]
     MCP["wm-mcp (MCP)"]
   end
-  UI -->|in-process| D
-  CLI -->|Unix socket| D
-  MCP -->|Unix socket| D
   subgraph D["wm-daemon: the one owner of data and models"]
     CORE["wm-core: actions, tiers, errors"]
-    SVC["store · ingest · models · retrieve · answer"]
+    SVC["store, ingest, models, retrieve, answer"]
+    CORE --> SVC
   end
-  D --> DATA[("SQLite + LanceDB<br/>on this Mac")]
-  D --> ENG["llama.cpp (Metal)<br/>LM Studio / Ollama on localhost"]
-  FILES["Your folders<br/>read-only"] --> D
+  UI -->|in-process| CORE
+  CLI -->|Unix socket| CORE
+  MCP -->|Unix socket| CORE
+  SVC --> DATA[("SQLite + LanceDB<br/>on this Mac")]
+  SVC --> ENG["llama.cpp (Metal)<br/>LM Studio / Ollama on localhost"]
+  FILES["Your folders<br/>read-only"] --> SVC
 ```
 
 ```

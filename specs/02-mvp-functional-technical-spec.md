@@ -418,7 +418,7 @@ The Leptos UI talks to the Rust core only through Tauri commands (request, respo
 | Command | Input | Returns |
 | --- | --- | --- |
 | `system_info` | – | `SystemInfo { chip, memory_bytes, metal_budget_bytes, disk_free_bytes, macos_version }` |
-| `settings_get` / `settings_set` | – / `Settings` | `Settings { theme, locale, open_at_login, menu_bar, global_shortcut, network_allowed, strict_default }` |
+| `settings_get` / `settings_set` | – / `Settings` | `Settings { theme, locale, open_at_login, menu_bar, global_shortcut, network_allowed, strict_default, careful }` |
 | `catalog_list` | – | `Vec<CatalogModel { id, role, size_bytes, estimate_bytes, fit: Fits\|Slow\|WontFit, recommended }>` |
 | `model_list` | – | `Vec<InstalledModel>` (engine, role, status, measured\_tps) |
 | `model_download` / `model_pause` / `model_remove` | `model_id` | `JobId` / `()` / `()` |

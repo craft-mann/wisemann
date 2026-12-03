@@ -116,6 +116,17 @@ mod tests {
     }
 
     #[test]
+    fn careful_mode_is_on_by_default_and_can_be_switched_off_by_anyone() {
+        let (_d, f) = file();
+        assert!(f.load().careful);
+        // Not an agent-only key: the CLI and MCP can change it like the app.
+        f.update(&json!({"careful": false}), false).unwrap();
+        assert!(!f.load().careful);
+        f.update(&json!({"careful": true}), false).unwrap();
+        assert!(f.load().careful);
+    }
+
+    #[test]
     fn theme_and_locale_persist() {
         let (_d, f) = file();
         f.update(&json!({"theme": "dark", "locale": "vi"}), false)

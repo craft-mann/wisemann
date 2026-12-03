@@ -188,6 +188,10 @@ pub struct Settings {
     pub network_allowed: bool,
     /// Default for new collections (FR-ASK-04).
     pub strict_default: bool,
+    /// Careful mode: the model reads each cited answer once more against its passages and the answer is dropped
+    /// when it does not hold. A couple of seconds slower; turn it off for faster answers that may accept a
+    /// wrong premise in the question. On by default.
+    pub careful: bool,
     /// The answer model to use when a question names none (the Models screen's "Use this model"). `None`
     /// means the built-in preference: Qwen3 8B, then 4B, then whatever is installed.
     pub answer_model: Option<String>,
@@ -207,6 +211,7 @@ impl Default for Settings {
             global_shortcut: "Alt+Space".into(),
             network_allowed: true,
             strict_default: true,
+            careful: true,
             answer_model: None,
             agent_access: false,
             tool_policy: BTreeMap::new(),
@@ -298,6 +303,7 @@ mod tests {
         let s = Settings::default();
         assert!(!s.agent_access, "FR-AGT-04: agent access is off by default");
         assert!(s.strict_default);
+        assert!(s.careful, "careful mode is on by default");
     }
 
     #[test]

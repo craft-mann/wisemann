@@ -138,6 +138,7 @@ impl Daemon {
                 filter,
             },
             settings.strict_default,
+            settings.careful,
             hooks,
         )
         .await

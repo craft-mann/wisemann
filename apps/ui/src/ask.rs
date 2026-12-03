@@ -346,6 +346,15 @@ pub fn AskScreen(
     let name = collection.name.clone();
     let searched = collection.stats.files;
     let strict = RwSignal::new(collection.strict_citations);
+    // Careful mode is a global setting (on unless the saved settings say otherwise).
+    let careful = RwSignal::new(true);
+    spawn_local(async move {
+        if let Ok(s) = core::action("settings_get", json!({})).await {
+            if let Some(v) = s.get("careful").and_then(|v| v.as_bool()) {
+                careful.set(v);
+            }
+        }
+    });
     let id = collection.id.clone();
 
     // Load a saved conversation into this screen (from History, or from the panel's History tab).
@@ -651,6 +660,18 @@ pub fn AskScreen(
                         }>
                         <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::ShieldCheck, 16)></span>
                         {move || t.with(|t| t.get(if strict.get() { "ask-strict-on" } else { "ask-strict-off" }))}
+                    </button>
+                    <button type="button" class="wm-btn wm-btn--sm" role="switch" aria-checked=move || careful.get().to_string()
+                        title=move || t.with(|t| t.get("ask-careful-d"))
+                        on:click=move |_| {
+                            let on = !careful.get_untracked();
+                            careful.set(on);
+                            spawn_local(async move {
+                                let _ = core::action("settings_set", json!({ "careful": on })).await;
+                            });
+                        }>
+                        <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Check, 16)></span>
+                        {move || t.with(|t| t.get(if careful.get() { "ask-careful-on" } else { "ask-careful-off" }))}
                     </button>
                     <button type="button" class="wm-btn wm-btn--sm" on:click=move |_| on_manage.run(())>
                         <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Folder, 16)></span>

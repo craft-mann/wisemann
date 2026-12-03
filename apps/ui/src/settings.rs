@@ -313,6 +313,10 @@ pub fn SettingsScreen(store: Store, t: Memo<Strings>, on_wiped: Callback<()>) ->
                                 <Switch label=s("set-strict") on=Signal::derive(move || store.settings.get().strict_default)
                                     on_toggle=Callback::new(move |v| store.change(json!({ "strict_default": v }))) />
                             </Setting>
+                            <Setting title=s("set-careful") desc=s("set-careful-d")>
+                                <Switch label=s("set-careful") on=Signal::derive(move || store.settings.get().careful)
+                                    on_toggle=Callback::new(move |v| store.change(json!({ "careful": v }))) />
+                            </Setting>
                             <Setting title=s("set-net") desc=s("set-net-d")>
                                 <Switch label=s("set-net") on=Signal::derive(move || store.settings.get().network_allowed)
                                     on_toggle=Callback::new(move |v| store.change(json!({ "network_allowed": v }))) />

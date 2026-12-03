@@ -26,7 +26,7 @@ const RERANK_KEEP: f32 = 0.005;
 pub const RERANK_SUPPORT: f32 = 0.30;
 
 /// Passages shown to the model; more for a question that asks for a list of matches ("which candidates...").
-const TOP: usize = 10;
+const TOP: usize = 6;
 const TOP_LIST: usize = 12;
 /// A sentence needs at least this support from a passage it cites (tuned on the fixture questions;
 /// `docs/development/m4-notes.md`).

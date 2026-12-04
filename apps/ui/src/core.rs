@@ -212,3 +212,19 @@ pub async fn document_bytes(path: &str) -> AppResult<js_sys::Uint8Array> {
             .unwrap_or_else(|_| AppError::new(ErrorCode::Internal, "core call failed"))),
     }
 }
+
+/// The whole text of the file a passage came from, with the passage's place in it (non-PDF viewer).
+pub async fn document_text(passage: &str) -> AppResult<wm_types::DocumentText> {
+    if !available() {
+        return Err(AppError::new(
+            ErrorCode::Internal,
+            "no core in this browser",
+        ));
+    }
+    match tauri_invoke("document_text", to_js(&json!({ "passage": passage }))).await {
+        Ok(v) => serde_json::from_value(from_js(v))
+            .map_err(|_| AppError::new(ErrorCode::Internal, "bad reply")),
+        Err(e) => Err(serde_json::from_value(from_js(e))
+            .unwrap_or_else(|_| AppError::new(ErrorCode::Internal, "core call failed"))),
+    }
+}

@@ -556,3 +556,59 @@ async fn document_view_says_where_a_passage_is_and_whether_the_file_is_still_the
     let e = d.document_view("no-such-passage").await.unwrap_err();
     assert_eq!(e.code, wm_types::ErrorCode::NotFound);
 }
+
+/// The viewer's whole-file view of a non-PDF file: every block of the file, and the cited passage's place in it
+/// (the text at the offsets is the passage). A file changed since indexing gives no blocks, because the offsets
+/// would point at other words.
+#[tokio::test]
+async fn document_text_gives_the_whole_file_and_where_the_passage_is() {
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_corpus(docs.path());
+    let d = daemon(data.path(), 2000).await;
+    let c = d.collection_create("Work").await.unwrap();
+    d.source_add("work", docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    idle(&d).await;
+    let files = d.collection_files(&c.id, None).await.unwrap();
+    let file = files
+        .iter()
+        .find(|f| f.path.ends_with("notes.md"))
+        .unwrap()
+        .clone();
+    let fid = file.id.clone();
+    let (pid, text): (String, String) = d
+        .store()
+        .run(move |conn| {
+            conn.query_row(
+                "SELECT id, text FROM passage WHERE file_id = ? ORDER BY char_start DESC LIMIT 1",
+                [fid],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+        })
+        .await
+        .unwrap();
+
+    let t = d.document_text(&pid).await.unwrap();
+    assert!(!t.changed && !t.blocks.is_empty());
+    let whole: String = t
+        .blocks
+        .iter()
+        .map(|b| b.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let marked: String = whole
+        .chars()
+        .skip(t.mark_start)
+        .take(t.mark_end - t.mark_start)
+        .collect();
+    let squash = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(squash(&marked), squash(&text));
+
+    std::fs::write(&file.path, "something else entirely").unwrap();
+    let t = d.document_text(&pid).await.unwrap();
+    assert!(t.changed && t.blocks.is_empty());
+
+    let e = d.document_text("no-such-passage").await.unwrap_err();
+    assert_eq!(e.code, wm_types::ErrorCode::NotFound);
+}

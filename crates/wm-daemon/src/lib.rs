@@ -236,6 +236,50 @@ impl Daemon {
         &self.store
     }
 
+    /// The viewer's whole-file view of a file that is not a PDF: the file read again with the same parser that
+    /// indexed it, plus where the cited passage sits in it. App-only, like `document_bytes`: it is not an action,
+    /// and agents get a passage's text from `document_view`, never a whole file. If the file changed since it was
+    /// indexed the offsets would point at the wrong words, so it returns no blocks and `changed`.
+    pub async fn document_text(&self, passage: &str) -> AppResult<wm_types::DocumentText> {
+        let refs = self.store.passage_refs(&[passage.to_owned()]).await?;
+        let Some(p) = refs.into_iter().next() else {
+            return Err(AppError::new(ErrorCode::NotFound, "passage"));
+        };
+        let (path, sha, id) = (PathBuf::from(&p.path), p.file_sha256.clone(), p.id.clone());
+        let blocks = tokio::task::spawn_blocking(move || {
+            let same = wm_ingest::hash_file(&path).is_ok_and(|h| h == sha);
+            if !same {
+                return Ok(None);
+            }
+            let kind = wm_ingest::Kind::from_path(&path)
+                .ok_or_else(|| AppError::new(ErrorCode::InvalidInput, "unsupported"))?;
+            let parsed = wm_ingest::parse(&path, kind)
+                .map_err(|e| AppError::new(ErrorCode::Internal, e.code))?;
+            Ok::<_, AppError>(Some(parsed.blocks))
+        })
+        .await
+        .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;
+        let mut out = vec![];
+        let mut base = 0usize;
+        for b in blocks.iter().flatten() {
+            out.push(wm_types::DocBlock {
+                start: base,
+                page: b.page,
+                section: b.section.clone(),
+                markdown: b.markdown,
+                text: b.text.clone(),
+            });
+            base += b.text.chars().count() + 2;
+        }
+        Ok(wm_types::DocumentText {
+            passage_id: id,
+            changed: blocks.is_none(),
+            blocks: out,
+            mark_start: p.char_start,
+            mark_end: p.char_end,
+        })
+    }
+
     /// Bind the socket and serve until the process ends.
     pub async fn serve(self: Arc<Self>, socket: &Path) -> std::io::Result<()> {
         let listener = wm_ipc::bind(socket).await?;

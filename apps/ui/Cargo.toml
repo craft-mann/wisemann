@@ -19,5 +19,5 @@ js-sys = "0.3"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 wm-i18n.workspace = true
 leptos = { version = "0.8", features = ["csr"] }
-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Location", "MediaQueryList", "Navigator", "Clipboard", "Storage", "HtmlElement"] }
+web-sys = { version = "0.3", features = ["Window", "Document", "Element", "Location", "MediaQueryList", "Navigator", "Clipboard", "Storage", "HtmlElement", "ScrollIntoViewOptions", "ScrollLogicalPosition"] }
 console_error_panic_hook = "0.1"

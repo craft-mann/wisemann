@@ -121,6 +121,7 @@ fn Sources(
                 };
                 let (path, changed) = (c.path.clone(), c.file_changed);
                 let target = crate::viewer::ViewTarget {
+                    passage_id: c.passage_id.clone(),
                     path: c.path.clone(),
                     file_name: c.file_name.clone(),
                     page: c.page,

@@ -568,6 +568,29 @@ pub struct DocumentView {
     pub file_exists: bool,
 }
 
+/// One run of a file's text, as the parser read it. App-only (the viewer's whole-file view); agents never get it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DocBlock {
+    pub text: String,
+    pub page: Option<u32>,
+    pub section: Option<String>,
+    /// `text` is Markdown source.
+    pub markdown: bool,
+    /// Where this block starts in the file's text, in characters (blocks are joined by a blank line).
+    pub start: usize,
+}
+
+/// The whole text of a cited passage's file, with the passage's place in it (characters, same offsets as
+/// `DocBlock::start`). Empty `blocks` with `changed` set means the file is no longer the one that was indexed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DocumentText {
+    pub passage_id: String,
+    pub changed: bool,
+    pub blocks: Vec<DocBlock>,
+    pub mark_start: usize,
+    pub mark_end: usize,
+}
+
 /// `status` is `complete` or `not_found`. Not found carries no text: WiseMann never invents one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Answer {

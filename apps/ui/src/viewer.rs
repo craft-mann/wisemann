@@ -1,6 +1,7 @@
 //! The in-app document viewer (0.2): a large overlay over the Ask screen that opens a cited file at the cited
 //! page with the passage marked. PDFs are drawn by PDF.js (`viewer/viewer.js`, offline, bytes from the app);
-//! every other file type shows the cited passage with its location. See `docs/development/viewer-spike.md`.
+//! every other file type shows the whole text of the file (read again by the app) scrolled to the cited passage,
+//! which is marked; if that text cannot be read, or the file changed, the cited passage with its location. See `docs/development/viewer-spike.md`.
 
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -37,6 +38,7 @@ extern "C" {
 /// What to show: one cited passage in one file.
 #[derive(Clone, PartialEq)]
 pub struct ViewTarget {
+    pub passage_id: String,
     pub path: String,
     pub file_name: String,
     pub page: Option<u32>,
@@ -56,8 +58,11 @@ enum State {
         marked: bool,
         has_text: bool,
     },
-    /// A file the viewer does not draw: the passage and its location.
+    /// A file the viewer does not draw (or one that changed, or whose text could not be read again): the cited
+    /// passage and its location.
     Text,
+    /// The whole text of the file, scrolled to the cited passage.
+    Doc(Box<wm_types::DocumentText>),
     Failed(&'static str),
 }
 
@@ -79,6 +84,38 @@ fn summary(v: &JsValue) -> State {
 
 fn is_pdf(name: &str) -> bool {
     name.to_lowercase().ends_with(".pdf")
+}
+
+/// The file's text, block by block, with the cited passage marked. The first block that holds the mark gets the
+/// id the viewer scrolls to.
+fn doc_blocks(d: &wm_types::DocumentText) -> Vec<AnyView> {
+    let (ms, me) = (d.mark_start, d.mark_end);
+    let mut first = true;
+    d.blocks
+        .iter()
+        .map(|b| {
+            let len = b.text.chars().count();
+            let (from, to) = (ms.max(b.start), me.min(b.start + len));
+            let hit = from < to;
+            let id = (hit && std::mem::take(&mut first)).then_some("wm-view-mark");
+            let (a, z) = (from.saturating_sub(b.start), to.saturating_sub(b.start));
+            if b.markdown {
+                let html = crate::md::render(&b.text, if hit { (a, z) } else { (0, 0) });
+                view! { <div id=id class="wm-md" inner_html=html></div> }.into_any()
+            } else if hit {
+                let cut = |n: usize| b.text.char_indices().nth(n).map_or(b.text.len(), |(i, _)| i);
+                let (ia, iz) = (cut(a), cut(z.min(len)));
+                view! {
+                    <p id=id class="wm-viewer__para">
+                        {b.text[..ia].to_owned()}<mark>{b.text[ia..iz].to_owned()}</mark>{b.text[iz..].to_owned()}
+                    </p>
+                }
+                .into_any()
+            } else {
+                view! { <p class="wm-viewer__para">{b.text.clone()}</p> }.into_any()
+            }
+        })
+        .collect()
 }
 
 #[component]
@@ -105,8 +142,29 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
         state.set(State::Loading);
         page.set(tg.page.unwrap_or(1));
         zoom.set(1.0);
-        if tg.file_changed || !is_pdf(&tg.file_name) {
+        if tg.file_changed {
             state.set(State::Text);
+            return;
+        }
+        if !is_pdf(&tg.file_name) {
+            spawn_local(async move {
+                match core::document_text(&tg.passage_id).await {
+                    Ok(d) if !d.changed && !d.blocks.is_empty() => {
+                        state.set(State::Doc(Box::new(d)));
+                        // Let the text mount, then bring the cited passage into view.
+                        core::sleep(30).await;
+                        if let Some(el) = web_sys::window()
+                            .and_then(|w| w.document())
+                            .and_then(|d| d.get_element_by_id("wm-view-mark"))
+                        {
+                            let o = web_sys::ScrollIntoViewOptions::new();
+                            o.set_block(web_sys::ScrollLogicalPosition::Center);
+                            el.scroll_into_view_with_scroll_into_view_options(&o);
+                        }
+                    }
+                    _ => state.set(State::Text),
+                }
+            });
             return;
         }
         spawn_local(async move {
@@ -198,7 +256,7 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
                 has_text: false, ..
             } => t.with(|t| t.get("view-picture")),
             State::Pdf { .. } => t.with(|t| t.get("view-not-marked")),
-            State::Text => String::new(),
+            State::Text | State::Doc(_) => String::new(),
             State::Failed(key) => t.with(|t| t.get(key)),
         };
         Some(view! {
@@ -261,6 +319,10 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
                                 {tg.file_changed.then(|| view! { <p class="wm-text-small">{move || t.with(|t| t.get("source-file-changed"))}</p> })}
                             </div>
                         })}
+                        {move || match state.get() {
+                            State::Doc(d) => Some(view! { <div class="wm-viewer__text wm-viewer__doc">{doc_blocks(&d)}</div> }),
+                            _ => None,
+                        }}
                         <div node_ref=host class="wm-viewer__pages"></div>
                     </div>
                 </section>

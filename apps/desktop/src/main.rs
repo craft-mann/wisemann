@@ -175,6 +175,16 @@ async fn document_bytes(
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+/// The whole text of the file a cited passage came from (not PDFs: those are drawn from their bytes), with the
+/// passage's place in it. Only for an indexed passage; not an action, for the same reason as `document_bytes`.
+#[tauri::command]
+async fn document_text(
+    daemon: State<'_, Arc<Daemon>>,
+    passage: String,
+) -> Result<wm_types::DocumentText, AppError> {
+    daemon.document_text(&passage).await
+}
+
 /// Show the licence files that ship inside the app (WiseMann's own, NOTICE, and every shipped crate's notice)
 /// in Finder. Only that folder, never a path the window picks.
 #[tauri::command]
@@ -287,6 +297,7 @@ fn main() {
             save_text_file,
             open_path,
             document_bytes,
+            document_text,
             open_licenses,
             open_main,
             apply_system_settings

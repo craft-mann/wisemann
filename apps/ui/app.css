@@ -131,6 +131,7 @@ html.wm-quick, html.wm-quick body { background: transparent; overflow: hidden; }
 .wm-viewer__status { flex: none; padding: var(--wm-space-2) var(--wm-space-4); color: var(--wm-text-secondary); min-height: 1.5rem; }
 .wm-viewer__body { flex: 1; min-height: 0; overflow: auto; background: var(--wm-bg-subtle); padding: var(--wm-space-4); }
 .wm-viewer__text { max-width: 44rem; margin: 0 auto; background: var(--wm-bg-surface); border-radius: var(--wm-radius-lg); padding: var(--wm-space-6); }
+.wm-viewer__para { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 var(--wm-space-3); }
 .wm-viewer__text mark { background: var(--wm-highlight); color: var(--wm-text-primary); padding: 0 2px; border-radius: 2px; }
 .wm-pdf-page { position: relative; margin: 0 auto; box-shadow: var(--wm-shadow-card); background: white; }
 .wm-pdf-page canvas { position: relative; display: block; }

@@ -11,11 +11,25 @@ ID="${WM_SIGN_IDENTITY:--}"
 # A real identity needs the hardened runtime (always on here) and a secure timestamp for notarization.
 TS=(); [ "$ID" = "-" ] || TS=(--timestamp)
 [ -z "${WM_KEYCHAIN:-}" ] || TS+=(--keychain "$WM_KEYCHAIN")
+# WM_PROFILE=release (default): the shipping build. WM_PROFILE=dev: the same app built fast for trying changes
+# (release optimisation, but 16 codegen units, incremental, no strip, its own target dir so it never rebuilds the
+# shipping artefacts). Never ship a dev bundle: `make release` always uses release.
 PROFILE="${WM_PROFILE:-release}"
-FLAGS=(); [ "$PROFILE" = release ] || FLAGS=(--debug)
-(cd apps/desktop && cargo tauri build ${FLAGS[@]+"${FLAGS[@]}"} --bundles app)
-cargo build $([ "$PROFILE" = release ] && echo --release) -p wm-cli -p wm-mcp -p wm-daemon
-SRC="target/$([ "$PROFILE" = release ] && echo release || echo debug)"
+if [ "$PROFILE" = dev ]; then
+  export CARGO_TARGET_DIR="$PWD/target/dev-bundle"
+  export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_INCREMENTAL=true \
+    CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_LTO=off
+  TARGET="$CARGO_TARGET_DIR"
+else
+  TARGET="target"
+fi
+# `cargo tauri build` sets this from tauri.conf.json (minimumSystemVersion) for its own cargo run. If the second cargo
+# run below does not have it too, every C-building crate (zstd, ring, sqlite, lz4) sees a changed environment and
+# rebuilds, and so does everything on top of them (arrow, lance): each bundle then costs a cold build.
+export MACOSX_DEPLOYMENT_TARGET=14.0
+(cd apps/desktop && cargo tauri build --bundles app)
+cargo build --release -p wm-cli -p wm-mcp -p wm-daemon
+SRC="$TARGET/release"
 APP="$SRC/bundle/macos/WiseMann.app"
 # The licences travel inside the app (Apache-2.0 for WiseMann, NOTICE, and the notices of every shipped crate).
 mkdir -p "$APP/Contents/Resources"

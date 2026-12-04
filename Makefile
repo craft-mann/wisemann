@@ -1,4 +1,4 @@
-.PHONY: check test fmt lint deny ui dev bundle release parity dmg notarize verify-release
+.PHONY: check test fmt lint deny ui dev bundle bundle-dev release parity dmg notarize verify-release
 
 check: fmt lint test
 
@@ -26,6 +26,10 @@ dev:
 
 bundle:
 	packaging/macos/bundle.sh
+
+# Fast local bundle for trying changes (own target dir, fewer optimisations). Not for shipping: use `make release`.
+bundle-dev:
+	WM_PROFILE=dev packaging/macos/bundle.sh
 
 # Release (Apple Silicon only; there is no x86_64 build). Run by the maintainer on a Mac with the Developer ID
 # certificate: WM_SIGN_IDENTITY plus notary credentials (see packaging/macos/notarize.sh). Never in CI.

@@ -270,22 +270,22 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
                         </div>
                         <div class="wm-btn-group" style="align-items: center">
                             {move || matches!(state.get(), State::Pdf { .. }).then(|| view! {
-                                <button type="button" class="wm-btn wm-btn--sm" disabled=move || page.get() <= 1
+                                <button type="button" class="wm-btn wm-btn--sm" disabled={move || page.get() <= 1}
                                     aria-label=move || t.with(|t| t.get("view-prev")) on:click=move |_| go(-1)>
                                     <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::ChevronLeft, 16)></span>
                                 </button>
                                 <span class="wm-text-small" aria-live="polite">
                                     {move || t.with(|t| tr(t, "view-page", &[("page", &page.get().to_string()), ("pages", &pages().to_string())]))}
                                 </span>
-                                <button type="button" class="wm-btn wm-btn--sm" disabled=move || page.get() >= pages()
+                                <button type="button" class="wm-btn wm-btn--sm" disabled={move || page.get() >= pages()}
                                     aria-label=move || t.with(|t| t.get("view-next")) on:click=move |_| go(1)>
                                     <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::ChevronRight, 16)></span>
                                 </button>
-                                <button type="button" class="wm-btn wm-btn--sm" disabled=move || zoom.get() <= 0.5
+                                <button type="button" class="wm-btn wm-btn--sm" disabled={move || zoom.get() <= 0.5}
                                     aria-label=move || t.with(|t| t.get("view-zoom-out")) on:click=move |_| zoom.update(|z| *z = (*z - ZOOM_STEP).max(0.5))>
                                     <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Minus, 16)></span>
                                 </button>
-                                <button type="button" class="wm-btn wm-btn--sm" disabled=move || zoom.get() >= 3.0
+                                <button type="button" class="wm-btn wm-btn--sm" disabled={move || zoom.get() >= 3.0}
                                     aria-label=move || t.with(|t| t.get("view-zoom-in")) on:click=move |_| zoom.update(|z| *z = (*z + ZOOM_STEP).min(3.0))>
                                     <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Plus, 16)></span>
                                 </button>

@@ -112,3 +112,29 @@ What this says, plainly:
 Open for the next round, in the order I would take them: cut the latency; keep right corrections ("no, it is 6%") from
 being turned into "not found"; defined terms in contracts ("Service Recipient" is "Fortrea") for the five retrieval
 misses; Vietnamese citations; then re-run the held-out split once more.
+
+## Held-out split, release candidate for 0.2.0 (4 Dec 2026)
+
+The second and last held-out run: 6 passages shown, Careful mode on (the final check), everything else as the dev
+experiments. Same 60 questions.
+
+| | 0.1.0 pipeline | 0.2.0 candidate | Target |
+| --- | --- | --- | --- |
+| Citation precision | 83.3% (30 of 36) | **92.3%** (24 of 26) | 95% |
+| Answerable questions answered | 91.9% | 67.6% (25 of 37) | not set |
+| False-premise "not found" | 12.5% (1 of 8) | **62.5%** (5 of 8) | 90% |
+| Off-topic "not found" | 100% | 100% (15 of 15) | 90% |
+| Latency, median / p95 | 6.5 s / 12.3 s | 9.8 s / 12.6 s | |
+
+What this says, plainly:
+- **Precision up 9 points and false-premise detection up from 1 of 8 to 5 of 8; neither target is met.** Latency is
+  3 s above 0.1.0 (it was 12.1 s before showing 6 passages instead of 10).
+- **Answered fell to 67.6%, and Vietnamese is where it hurts: 3 of 8 answered (37.5%), against 75.9% in English.** In
+  Vietnamese, six of the misses had the right passage ranked first and a correct draft (`vi-003`, `vi-006`, `vi-010`,
+  `vi-014`, `vi-019`, and `vi-001` with a wrong citation); the answer was removed afterwards. The likely cause is the
+  final check (Careful mode), which is a yes/no question to a model that is weaker in Vietnamese. Not proven: no
+  Vietnamese run with the check off exists yet. Until it is looked at, Vietnamese users who find too many "not found"
+  can switch Careful mode off (Settings, Privacy).
+- English: 75.9% answered, 95.7% precision (22 of 23).
+- Five of the English misses are contract questions whose passage ranks 4th to 17th, outside the 6 shown (defined terms,
+  figures spread over two passages).

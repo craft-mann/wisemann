@@ -14,7 +14,7 @@ workspace = true
 wm-types.workspace = true
 serde.workspace = true
 tokio.workspace = true
-toml = "0.9"
+toml = "1.2"
 sha2 = "0.10"
 reqwest = { version = "0.12", default-features = false, features = ["default-tls", "stream"] }
 futures-util = "0.3"

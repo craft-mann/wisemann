@@ -136,5 +136,5 @@ What this says, plainly:
   Vietnamese run with the check off exists yet. Until it is looked at, Vietnamese users who find too many "not found"
   can switch Careful mode off (Settings, Privacy).
 - English: 75.9% answered, 95.7% precision (22 of 23).
-- Five of the English misses are contract questions whose passage ranks 4th to 17th, outside the 6 shown (defined terms,
-  figures spread over two passages).
+- Three of the English misses (`ct-002`, `ct-017`, `ct-026`) are contract questions whose passage ranks 7th to 18th,
+  outside the 6 shown; the rest had the passage in view and were still answered "not found" or cited the wrong one.

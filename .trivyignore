@@ -1,0 +1,6 @@
+# glib 0.18.5 (GHSA-wrw7-89jp-8q8g, VariantStrIter unsoundness): reachable only through gtk3 / libappindicator,
+# which Tauri pulls in for Linux. WiseMann ships for macOS on Apple Silicon only, and the crate is not in that build:
+#   cargo tree -i glib@0.18.5 --target aarch64-apple-darwin   ->  nothing to print
+# The fix (glib 0.20) needs the gtk4 rewrite of Tauri's Linux backend. Revisit on every Tauri upgrade, and
+# remove this entry when Linux ships or the crate leaves Cargo.lock.
+GHSA-wrw7-89jp-8q8g

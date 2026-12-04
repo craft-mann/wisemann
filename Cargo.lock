@@ -10468,7 +10468,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "wm-answer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -10478,7 +10478,7 @@ dependencies = [
 
 [[package]]
 name = "wm-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "clap_complete",
@@ -10494,7 +10494,7 @@ dependencies = [
 
 [[package]]
 name = "wm-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -10505,7 +10505,7 @@ dependencies = [
 
 [[package]]
 name = "wm-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -10530,7 +10530,7 @@ dependencies = [
 
 [[package]]
 name = "wm-desktop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "tauri",
@@ -10547,11 +10547,11 @@ dependencies = [
 
 [[package]]
 name = "wm-engine-http"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "wm-engine-llama"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "llama-cpp-2",
  "wm-types",
@@ -10559,7 +10559,7 @@ dependencies = [
 
 [[package]]
 name = "wm-eval"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -10572,7 +10572,7 @@ dependencies = [
 
 [[package]]
 name = "wm-i18n"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "fluent-bundle",
  "unic-langid",
@@ -10581,7 +10581,7 @@ dependencies = [
 
 [[package]]
 name = "wm-ingest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "calamine",
  "lopdf",
@@ -10598,7 +10598,7 @@ dependencies = [
 
 [[package]]
 name = "wm-ipc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "serde_json",
@@ -10609,7 +10609,7 @@ dependencies = [
 
 [[package]]
 name = "wm-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "tempfile",
@@ -10623,7 +10623,7 @@ dependencies = [
 
 [[package]]
 name = "wm-models"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures-util",
  "reqwest 0.12.28",
@@ -10638,7 +10638,7 @@ dependencies = [
 
 [[package]]
 name = "wm-retrieve"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -10653,7 +10653,7 @@ dependencies = [
 
 [[package]]
 name = "wm-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rusqlite",
  "serde_json",
@@ -10665,7 +10665,7 @@ dependencies = [
 
 [[package]]
 name = "wm-types"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -10674,7 +10674,7 @@ dependencies = [
 
 [[package]]
 name = "wm-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "console_error_panic_hook",
  "js-sys",

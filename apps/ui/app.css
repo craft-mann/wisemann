@@ -143,3 +143,7 @@ html.wm-quick, html.wm-quick body { background: transparent; overflow: hidden; }
 .wm-pdf-text mark { background: transparent; color: transparent; }
 .wm-pdf-under { position: absolute; inset: 0; }
 .wm-pdf-box { position: absolute; background: color-mix(in srgb, var(--wm-highlight) 55%, white); border-radius: 2px; }
+
+/* The version beside the logo is a link to About: accent text colour (readable on the sidebar in both themes), underlined. */
+.wm-sidebar__ver { align-self: flex-end; margin-bottom: 3px; color: var(--wm-accent-text); text-decoration: underline; text-underline-offset: 2px; }
+.wm-sidebar__ver:hover { color: var(--wm-accent-hover); }

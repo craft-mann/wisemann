@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (Dec 2026): answers you can verify
+
+- **Open at the passage, inside the app.** A citation's "Open at this passage" opens the file in a viewer over the Ask screen. PDFs open at the cited page with the passage marked (PDF.js, bundled, offline, about 1.4 MB, no network); other files (DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML) open as the whole file scrolled to the cited passage, which is marked. If the file changed since it was indexed, you get the cited passage and a note, never stale text. Esc closes, arrow keys change page, "Open in default app" stays. New `wisemann document view <passage>` and a matching MCP tool give agents the passage's page, section and text.
+- **Careful mode** (Settings, Privacy; on by default; also a switch in the Ask header). Before showing an answer WiseMann asks the model whether the cited passages really say it. Switch it off for faster answers that more often repeat a false premise in your question.
+- **Fewer wrong answers.** Citation precision on our held-out questions went from 83% to 92%; questions that assume something false are refused in 5 of 8 cases instead of 1 of 8. Answers are checked against the question as well as the passage, figures in short answers must appear in the cited passage, and a right sentence under the wrong citation number is re-pointed instead of dropped. The answer model reads the 6 best passages.
+- Chit-chat and off-topic messages get a plain "not found in your documents" with a hint about what WiseMann is for, in both languages.
+- The version next to the logo opens About. Clicking a citation in History switches the right panel to Sources and shows it.
+- The menu-bar icon is the owl as a template image (it was drawn as a white square).
+- `make bundle-dev` builds a fast local bundle for testing (about 10 s when nothing changed); `make release` is unchanged.
+- Known limits: Careful mode lowers how many Vietnamese questions are answered (3 of 8 on our held-out set, against 76% in English); turn it off in Settings if you see too many "not found". Citation precision (92%) and false-premise refusals (62%) are still below our 95% and 90% targets; some contract questions miss because the passage with the figure is not among the 6 shown. Answers take about 9 to 10 s (0.1.0: 6.5 s). Scanned PDFs have no text to mark (OCR is planned). The viewer is untested on macOS 14. The app is about 300 MB.
+
 ## 0.1.0 (2 Dec 2026): first public release
 
 First release. A free, offline macOS (Apple Silicon, 14+) assistant that answers from your own documents, with every answer cited.

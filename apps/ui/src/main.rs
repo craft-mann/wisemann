@@ -394,9 +394,8 @@ fn App() -> impl IntoView {
                 <div class="wm-sidebar__brand">
                     <span class="wm-sidebar__mark" aria-hidden="true" inner_html=OWL></span>
                     <span class="wm-sidebar__brand-name">"Wise"<b>"Mann"</b></span>
-                    // The version sits beside the wordmark, small and muted (design: sidebar brand).
-                    // It opens Settings on the About tab.
-                    <a href="#" class="wm-mono wm-text-caption" style="align-self: flex-end; margin-bottom: 3px; color: var(--wm-text-on-sidebar-muted); text-decoration: none"
+                    // The version sits beside the wordmark, small, and is a link (accent text colour, underlined) to Settings, About.
+                    <a href="#" class="wm-mono wm-text-caption wm-sidebar__ver"
                         aria-label=move || t.with(|t| ask::tr(t, "set-about-ver", &[("v", env!("CARGO_PKG_VERSION"))]))
                         on:click=move |ev| { ev.prevent_default(); settings_tab.set(settings::Tab::About); set_view.set(View::Settings); }>
                         {env!("CARGO_PKG_VERSION")}

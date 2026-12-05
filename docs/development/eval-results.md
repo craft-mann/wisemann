@@ -138,3 +138,23 @@ What this says, plainly:
 - English: 75.9% answered, 95.7% precision (22 of 23).
 - Three of the English misses (`ct-002`, `ct-017`, `ct-026`) are contract questions whose passage ranks 7th to 18th,
   outside the 6 shown; the rest had the passage in view and were still answered "not found" or cited the wrong one.
+
+## 0.2.1, step 1: is the final check what costs Vietnamese answers? (5 Dec 2026, dev split only)
+
+The 12 answerable and 3 other Vietnamese questions of the dev split, `qwen3-8b-q4_k_m`, `--rerank`, 6 passages, with
+the final check off (`wm-eval --no-check`) and on:
+
+| Vietnamese, dev | Check off | Check on |
+| --- | --- | --- |
+| Answerable answered | 12 of 12 | 10 of 12 |
+| Citation precision | 91.7% (11 of 12) | 100% (10 of 10) |
+| False premises refused | 0 of 2 | 2 of 2 |
+| Median latency | 8.1 s | 11.5 s |
+
+- **The check is not what cost Vietnamese on dev.** It removed two answers (`vi-008`, `vi-018`) and refused both false
+  premises, which the unchecked run answered (`vi-022`, `vi-026`). That is the same trade as in English.
+- **`vi-008` was removed rightly or nearly so:** the draft says "01 ngày" and omits "không hưởng lương", which the
+  question asks about, and cites passage [2]; the unchecked run's citation is marked unsupported.
+- **The held-out result (3 of 8 answered) is not reproduced on dev.** Either the held Vietnamese questions are harder
+  than dev, or the check is harsher on them; 8 questions cannot tell. No held-out Vietnamese run with the check off has
+  been made for 0.2.1 (the held split is kept for the release candidate).

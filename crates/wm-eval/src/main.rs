@@ -71,6 +71,8 @@ pub(crate) struct Args {
     lang: String,
     /// Only these question ids (comma separated), for re-running a few misses.
     only: Vec<String>,
+    /// Careful mode off (no final check), to measure what the check changes.
+    no_check: bool,
 }
 
 fn args() -> Args {
@@ -91,6 +93,7 @@ fn args() -> Args {
         split: "dev".into(),
         lang: "all".into(),
         only: vec![],
+        no_check: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -105,6 +108,7 @@ fn args() -> Args {
             "--out" => a.out = Some(v().into()),
             "--rerank" => a.rerank = true,
             "--verbose" => a.verbose = true,
+            "--no-check" => a.no_check = true,
             "--set" => a.set = true,
             "--questions" => a.questions = v().into(),
             "--corpus" => a.corpus = v().into(),
@@ -118,7 +122,7 @@ fn args() -> Args {
 }
 
 fn usage(bad: &str) -> ! {
-    eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank] [--verbose] [--set [--questions DIR] [--corpus DIR] [--split dev|held|all] [--lang en|vi|all]]");
+    eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank] [--verbose] [--no-check] [--set [--questions DIR] [--corpus DIR] [--split dev|held|all] [--lang en|vi|all]]");
     std::process::exit(2);
 }
 
@@ -296,6 +300,9 @@ async fn main() {
 /// A fresh daemon whose models are symlinks to the dev models.
 pub(crate) async fn open_daemon(a: &Args, data: &Path) -> std::sync::Arc<Daemon> {
     std::fs::create_dir_all(data.join("models")).unwrap();
+    if a.no_check {
+        std::fs::write(data.join("settings.json"), r#"{"careful": false}"#).unwrap();
+    }
     let d = Daemon::open_with(
         data,
         Options {

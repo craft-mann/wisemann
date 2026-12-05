@@ -158,3 +158,25 @@ the final check off (`wm-eval --no-check`) and on:
 - **The held-out result (3 of 8 answered) is not reproduced on dev.** Either the held Vietnamese questions are harder
   than dev, or the check is harsher on them; 8 questions cannot tell. No held-out Vietnamese run with the check off has
   been made for 0.2.1 (the held split is kept for the release candidate).
+
+### Step 1, held-out Vietnamese diagnostic (5 Dec 2026)
+
+Run once at the owner's request to finish step 1; the 8 held Vietnamese answerable questions were already seen in the
+0.2.0 report. It is a diagnosis, not a tuning run: nothing was changed from it.
+
+| Vietnamese, held | Check on (0.2.0) | Check off |
+| --- | --- | --- |
+| Answerable answered | 3 of 8 | 8 of 8 |
+| Answers with a supported citation | 2 of 3 | 4 of 8 |
+| False premises refused | 4 of 4 | 1 of 4 |
+| Median latency | 9.8 s | 7.7 s |
+
+- **The check is the stage that removes the answers, as suspected, but it removes mostly the wrong ones.** Of the five
+  answers it removed, three (`vi-003`, `vi-010`, `vi-019`) are marked "unsupported citation" when the check is off, so
+  they would have shown a wrong source; two (`vi-006`, `vi-014`) were right and are lost.
+- **The underlying Vietnamese problem is citation accuracy, not the check:** without the check half of the Vietnamese
+  answers cite the wrong passage (4 of 8), and three of four false premises get an answer.
+- **So the 0.2.0 advice to turn Careful mode off for Vietnamese trades "not found" for wrong citations and answered
+  false premises.** It is worth changing in the README, changelog and release notes.
+- Step 1 conclusion: do not touch the check; improve Vietnamese citation choice (the verifier and the citation
+  retarget), measured on dev. That is the new step 2.

@@ -9,7 +9,7 @@
 - The version next to the logo opens About. Clicking a citation in History switches the right panel to Sources and shows it.
 - The menu-bar icon is the owl as a template image (it was drawn as a white square).
 - `make bundle-dev` builds a fast local bundle for testing (about 10 s when nothing changed); `make release` is unchanged.
-- Known limits: Careful mode lowers how many Vietnamese questions are answered (3 of 8 on our held-out set, against 76% in English); turn it off in Settings if you see too many "not found". Citation precision (92%) and false-premise refusals (62%) are still below our 95% and 90% targets; some contract questions miss because the passage with the figure is not among the 6 shown. Answers take about 9 to 10 s (0.1.0: 6.5 s). Scanned PDFs have no text to mark (OCR is planned). The viewer is untested on macOS 14. The app is about 300 MB.
+- Known limits: Vietnamese gets more "not found" than English (3 of 8 answered on our held-out set, against 76% in English), mostly because Careful mode removes answers whose cited passage is wrong; with it off, half of the Vietnamese answers cite the wrong passage and most false premises are answered, so keep it on. Choosing the right Vietnamese passage is the next fix. Citation precision (92%) and false-premise refusals (62%) are still below our 95% and 90% targets; some contract questions miss because the passage with the figure is not among the 6 shown. Answers take about 9 to 10 s (0.1.0: 6.5 s). Scanned PDFs have no text to mark (OCR is planned). The viewer is untested on macOS 14. The app is about 300 MB.
 
 ## 0.1.0 (2 Dec 2026): first public release
 

@@ -233,6 +233,8 @@ pub async fn ask(
     )
     .await?;
     let mut passages: Vec<PassageRef> = hits.into_iter().map(|h| h.passage).collect();
+    // The reranker's score of each shown passage against the question (empty without a reranker).
+    let mut question_scores: Vec<f32> = vec![];
     if let Some(r) = &reranker {
         // Rerank: read the question and each candidate together, keep the best few that clear the bar.
         let (r, q) = (r.clone(), search_text.clone());
@@ -251,12 +253,13 @@ pub async fn ask(
                 "keep_threshold": RERANK_KEEP,
             }),
         );
-        passages = ranked
+        let kept: Vec<(f32, PassageRef)> = ranked
             .into_iter()
             .filter(|(sc, _)| *sc >= RERANK_KEEP)
             .take(top)
-            .map(|(_, p)| p)
             .collect();
+        question_scores = kept.iter().map(|(s, _)| *s).collect();
+        passages = kept.into_iter().map(|(_, p)| p).collect();
     }
 
     let finish = |status: &str,
@@ -334,10 +337,11 @@ pub async fn ask(
         };
         let verified = tokio::task::spawn_blocking(move || {
             let scorer = SupportScorer::new(emb, rr);
-            wm_answer::verify_for_question(
+            wm_answer::verify_ranked(
                 &q,
                 &reply.text,
                 &ps,
+                &question_scores,
                 &scorer as &dyn Scorer,
                 threshold,
                 strict,

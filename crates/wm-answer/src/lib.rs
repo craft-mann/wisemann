@@ -459,6 +459,29 @@ pub fn verify_for_question(
     threshold: f32,
     strict: bool,
 ) -> Verified {
+    verify_ranked(question, reply, passages, &[], scorer, threshold, strict)
+}
+
+/// A passage the model cited must have scored at least this much below the best passage against the question
+/// (both scores from the reranker) before the citation is moved to the best passage.
+const RANK_GAP: f32 = 0.4;
+/// ... and the best passage must itself be a clear match for the question.
+const RANK_TOP_MIN: f32 = 0.5;
+
+/// `verify_for_question` with the reranker's score of each shown passage against the question (`question_scores`,
+/// same order as `passages`; empty when there is no reranker). A model sometimes writes the right answer under
+/// the number of a look-alike passage (the same figure in another section). The reranker read the question with
+/// every passage; when it put the cited passage far below its top one, and the top one also supports the
+/// sentence, the citation moves there.
+pub fn verify_ranked(
+    question: &str,
+    reply: &str,
+    passages: &[PassageRef],
+    question_scores: &[f32],
+    scorer: &dyn Scorer,
+    threshold: f32,
+    strict: bool,
+) -> Verified {
     let reply = strip_thinking(reply);
     if reply.trim().is_empty() || reply.trim().trim_matches(['.', '"', '`', ' ']) == NOT_FOUND {
         return not_found(0);
@@ -513,6 +536,27 @@ pub fn verify_for_question(
                         s.cites = vec![n];
                         best = Some((n, sc));
                         let _ = cur;
+                    }
+                }
+            }
+        }
+        // The reranker's view of the question: a cited passage far below the best one is a look-alike.
+        if !many && question_scores.len() == passages.len() {
+            let top = question_scores
+                .iter()
+                .enumerate()
+                .max_by(|a, b| a.1.total_cmp(b.1));
+            if let (Some((ti, &tsc)), Some((cur, _))) = (top, best) {
+                if s.cites.len() == 1
+                    && cur != ti + 1
+                    && tsc >= RANK_TOP_MIN
+                    && tsc - question_scores[cur - 1] >= RANK_GAP
+                {
+                    let sc = support_score(scorer, &scored, &passages[ti], threshold);
+                    if sc >= threshold {
+                        s.text = retarget(&s.text, &s.cites, ti + 1);
+                        s.cites = vec![ti + 1];
+                        best = Some((ti + 1, sc));
                     }
                 }
             }
@@ -591,6 +635,43 @@ mod tests {
             p("p1", "/d/handbook.pdf", Some(2), "Employees receive twenty five days of annual leave. Remote work needs manager approval."),
             p("p2", "/d/contract.docx", None, "Either party may terminate with thirty days written notice."),
         ]
+    }
+
+    #[test]
+    fn a_look_alike_citation_moves_to_the_passage_the_reranker_put_first() {
+        // Both passages carry the figure; only the first is about probation pay.
+        let both = vec![
+            p(
+                "1",
+                "a.md",
+                None,
+                "Probation pay is at least 85% of the normal salary.",
+            ),
+            p(
+                "2",
+                "a.md",
+                None,
+                "Pay for temporary work is at least 85% of the old salary.",
+            ),
+        ];
+        let reply = "Probation pay is at least 85% of the normal salary [2].";
+        let q = "What share of salary is probation pay?";
+        // Without reranker scores nothing is moved (the passage the model named passes the check).
+        let v = verify_ranked(q, reply, &both, &[], &Lexical, 0.5, true);
+        assert_eq!(v.citations[0].n, 2);
+        // The reranker put passage 1 far above passage 2: the citation follows it.
+        let v = verify_ranked(q, reply, &both, &[0.95, 0.20], &Lexical, 0.5, true);
+        assert_eq!(v.citations[0].n, 1);
+        // A small gap changes nothing.
+        let v = verify_ranked(q, reply, &both, &[0.95, 0.80], &Lexical, 0.5, true);
+        assert_eq!(v.citations[0].n, 2);
+        // The best passage must support the sentence too: here it does not, so the model's citation stands.
+        let off = vec![
+            p("1", "a.md", None, "Parking is free on Fridays."),
+            both[1].clone(),
+        ];
+        let v = verify_ranked(q, reply, &off, &[0.95, 0.20], &Lexical, 0.5, true);
+        assert_eq!(v.citations[0].n, 2);
     }
 
     #[test]

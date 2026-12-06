@@ -68,7 +68,8 @@ pub fn build_messages(
 ) -> Vec<(String, String)> {
     let mut system = format!(
         "You answer only from the numbered passages. After every sentence that states a fact, \
-add the number of the passage that supports it, like [2]. If the passages don't answer the \
+add the number of the passage that supports it, like [2]. Passages can look alike: cite the \
+one that itself states the fact, not one that only mentions the same words or figure. If the passages don't answer the \
 question, reply exactly {NOT_FOUND}. Answer in {}. Be concise. /no_think\n\n",
         question_language(question)
     );

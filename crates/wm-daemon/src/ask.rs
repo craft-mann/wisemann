@@ -238,7 +238,12 @@ pub async fn ask(
     if let Some(r) = &reranker {
         // Rerank: read the question and each candidate together, keep the best few that clear the bar.
         let (r, q) = (r.clone(), search_text.clone());
-        let texts: Vec<String> = passages.iter().map(|p| p.text.clone()).collect();
+        // The file name goes with the text: a contract's passages say "Service Recipient" while the question
+        // names the company, which only the file name carries.
+        let texts: Vec<String> = passages
+            .iter()
+            .map(|p| format!("{}\n{}", wm_answer::label(p), p.text))
+            .collect();
         let scores = tokio::task::spawn_blocking(move || r.score(&q, &texts))
             .await
             .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))??;

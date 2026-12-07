@@ -73,6 +73,8 @@ pub(crate) struct Args {
     only: Vec<String>,
     /// Careful mode off (no final check), to measure what the check changes.
     no_check: bool,
+    /// Only index `--corpus` and report throughput and memory (NFR-PERF-04), no questions.
+    index_only: bool,
 }
 
 fn args() -> Args {
@@ -94,6 +96,7 @@ fn args() -> Args {
         lang: "all".into(),
         only: vec![],
         no_check: false,
+        index_only: false,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -109,6 +112,7 @@ fn args() -> Args {
             "--rerank" => a.rerank = true,
             "--verbose" => a.verbose = true,
             "--no-check" => a.no_check = true,
+            "--index-only" => a.index_only = true,
             "--set" => a.set = true,
             "--questions" => a.questions = v().into(),
             "--corpus" => a.corpus = v().into(),
@@ -124,6 +128,63 @@ fn args() -> Args {
 fn usage(bad: &str) -> ! {
     eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank] [--verbose] [--no-check] [--set [--questions DIR] [--corpus DIR] [--split dev|held|all] [--lang en|vi|all]]");
     std::process::exit(2);
+}
+
+/// Resident memory of this process in MB, from `ps`.
+fn rss_mb() -> u64 {
+    std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+        .output()
+        .ok()
+        .and_then(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .trim()
+                .parse::<u64>()
+                .ok()
+        })
+        .unwrap_or(0)
+        / 1024
+}
+
+/// NFR-PERF-04: index a folder with the real embedder and report pages per second, passages and the highest
+/// memory seen while it ran. The answer model is registered but never loaded.
+async fn index_only(a: &Args) {
+    let work = tempfile::tempdir().expect("temp dir");
+    let d = open_daemon(a, &work.path().join("data")).await;
+    d.collection_create("perf").await.unwrap();
+    let before = rss_mb();
+    let t = Instant::now();
+    d.source_add("perf", a.corpus.to_str().unwrap(), true)
+        .await
+        .unwrap();
+    let mut peak = before;
+    // Time until everything is read and embedded, sampling memory as it goes.
+    let mut read_done: Option<f64> = None;
+    for _ in 0..720_000 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        peak = peak.max(rss_mb());
+        if read_done.is_none() {
+            let c = d.collection_list().await.unwrap();
+            if c.first()
+                .is_some_and(|c| c.stats.files > 0 && c.stats.pending == 0)
+            {
+                read_done = Some(t.elapsed().as_secs_f64());
+            }
+        }
+        if d.is_idle() {
+            break;
+        }
+    }
+    let secs = t.elapsed().as_secs_f64();
+    let files = d.collection_files("perf", None).await.unwrap();
+    let pages: i64 = files.iter().map(|f| f.pages.unwrap_or(1)).sum();
+    let passages: i64 = files.iter().map(|f| f.passages).sum();
+    let failed = files.iter().filter(|f| f.status != "ok").count();
+    println!(
+        "indexed {} files ({} not ok), {} pages, {} passages in {:.1}s: {:.1} pages/s, {:.0} passages/s; text read after {:.1}s; memory {} MB before, {} MB highest",
+        files.len(), failed, pages, passages, secs,
+        pages as f64 / secs, passages as f64 / secs, read_done.unwrap_or(f64::NAN), before, peak
+    );
 }
 
 /// Deterministic shuffle so a run can be repeated exactly.
@@ -163,6 +224,10 @@ struct Row {
 #[tokio::main]
 async fn main() {
     let a = args();
+    if a.index_only {
+        index_only(&a).await;
+        return;
+    }
     if a.set {
         set::run(&a).await;
         return;

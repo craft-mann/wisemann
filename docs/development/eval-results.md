@@ -214,3 +214,19 @@ check-off diagnostic (see above); nothing was tuned on them.
 ## 0.2.2: where the answer time goes (7 Dec 2026, dev split, Qwen3 8B, reranker on, Careful on)
 
 Median seconds per stage, from `wm-eval` (new: `stage_median_s` in the results file): retrieve and rerank 2.0, read the passages 5.0, write the draft 0.6, verify and final check 1.8. Total median 8.6 s, p95 13.0 s. Reading six passages (about 1,900 tokens) is more than half of it and does not shrink with batch size. The remaining levers are fewer or shorter passages (experiment 13: costs answers) or a smaller model.
+
+## 0.2.2: indexing speed (NFR-PERF-04), measured for the first time (7 Dec 2026, Apple M4 Pro, 48 GB)
+
+`wm-eval --index-only --corpus DIR` indexes a folder with the real search model (BGE-M3 Q8) and reports pages per second and the highest memory seen. Test set: 40 generated text PDFs, 1,184 pages, 4,587 passages (about 3.9 passages per page; text from the dev corpus, shuffled per file, made with `cupsfilter`).
+
+| Measure | Spec | Measured |
+| --- | --- | --- |
+| Indexing throughput | 30 pages/s reference, 10 pages/s floor | **5.8 pages/s** (22 passages/s), 204 s for 1,184 pages |
+| Highest memory while indexing | not set | 1.36 GB (the search model and the index) |
+| The 20 dev-corpus text files | | 423 passages in 26 s (16 passages/s, includes model load) |
+
+Where the time goes: reading the files takes under a second; embedding takes all the rest, 1.4 s for each batch of 32 passages (about 7,000 tokens/s, near what this GPU does with a Q8 model of this size); saving the vectors and choosing the next batch take about 0.1 s in total. So it is compute-bound, not waiting on anything.
+
+Tried and reverted: packing 8 passages into each GPU call. Vectors were identical (cosine above 0.9999 on 11 texts, short, long and Vietnamese), but throughput gained only 5% (204 s to 194 s) while peak memory doubled to 2.9 GB, because attention then covers the whole packed batch.
+
+Not done: a half-precision BGE-M3 file (may run faster than Q8 on Metal, costs 1.1 GB of download and disk; needs a measurement before any recommendation). The spec numbers do not say which Mac or how many passages a page has; at 3.9 passages per page, 30 pages/s would need about 117 passages/s, five times what this chip does with this model. For the owner: either state the reference hardware and page size, or restate the target in passages per second. Not edited by me.

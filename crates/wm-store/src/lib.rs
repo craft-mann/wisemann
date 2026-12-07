@@ -38,7 +38,7 @@ pub fn now() -> i64 {
 
 /// A fresh ULID, the id format of every table.
 pub fn new_id() -> String {
-    ulid::Ulid::new().to_string()
+    ulid::Ulid::generate().to_string()
 }
 
 /// Migrations in order. Each is applied once, in its own transaction, and the version is recorded in

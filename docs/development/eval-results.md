@@ -183,3 +183,29 @@ Run once at the owner's request to finish step 1; the 8 held Vietnamese answerab
   false premises.** It is worth changing in the README, changelog and release notes.
 - Step 1 conclusion: do not touch the check; improve Vietnamese citation choice (the verifier and the citation
   retarget), measured on dev. That is the new step 2.
+
+## Held-out split, release candidate for 0.2.1 (7 Dec 2026)
+
+Experiments 10, 11 and 12 together (citation follows the reranker's top passage; "cite the passage that itself states
+the fact"; the reranker reads the file name). Run once. The Vietnamese held questions had been looked at before for the
+check-off diagnostic (see above); nothing was tuned on them.
+
+| | 0.1.0 pipeline | 0.2.0 | 0.2.1 candidate | Target |
+| --- | --- | --- | --- | --- |
+| Citation precision | 83.3% | 92.3% (24 of 26) | **90.6%** (29 of 32) | 95% |
+| Answerable questions answered | 91.9% | 67.6% (25 of 37) | **83.8%** (31 of 37) | not set |
+| ...English / Vietnamese | | 75.9% / 37.5% | 82.8% / **87.5%** | |
+| False-premise "not found" | 12.5% | 62.5% (5 of 8) | **75.0%** (6 of 8) | 90% |
+| Off-topic "not found" | 100% | 100% | 100% (15 of 15) | 90% |
+| Latency, median / p95 | 6.5 s / 12.3 s | 9.8 s / 12.6 s | 9.8 s / 14.5 s | |
+
+- **Answered rose 16 points, Vietnamese from 3 of 8 to 7 of 8.** The four contract questions that missed because their
+  passage ranked 7th to 17th (`ct-002`, `ct-017`, `ct-026`) are answered now.
+- **Precision is 1.7 points lower than 0.2.0, which is a miss of the plan's own bar ("not below 92.3%").** More answers
+  means more chances for a wrong citation: 3 of 32 now (`ct-063`, `hb-029`, `vi-019`), 2 of 26 before. The count of
+  wrong citations went from 2 to 3 while right ones went from 24 to 29. Not met: 95%.
+- **False premises: 6 of 8 refused (`ct-045`, `hb-034` answered), up from 5 of 8; target 90% not met.** One question is
+  12.5 points.
+- **Latency is unchanged at 9.8 s median (p95 14.5 s)**, against 6.5 s for 0.1.0.
+- Dev (64 questions) read 95.1% precision and 90.9% false premises for the same code; held is lower on both. Dev
+  numbers were selected on; the held numbers are the ones to quote.

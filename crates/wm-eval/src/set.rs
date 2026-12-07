@@ -228,6 +228,8 @@ pub(crate) async fn run(a: &Args) {
     let mut tallies: BTreeMap<String, Tally> = BTreeMap::new();
     let mut misses = vec![];
     let mut lat = vec![];
+    // Seconds spent in each stage, per question: retrieve and rerank, read the passages, write the draft, verify and check.
+    let mut stages: Vec<[f64; 4]> = vec![];
     for (i, q) in qs.iter().enumerate() {
         let t = Instant::now();
         // Watch the run: the passages the model was shown and its raw draft before verification, so a miss
@@ -238,15 +240,31 @@ pub(crate) async fn run(a: &Args) {
             Vec::<String>::new(),
             Vec::<f64>::new(),
         )));
+        // When each stage began, in seconds since the question was asked: ranked, first piece, verifying.
+        let marks = std::sync::Arc::new(std::sync::Mutex::new([f64::NAN; 3]));
         let hooks = wm_daemon::AskHooks {
             on_piece: Some({
                 let draft = draft.clone();
-                std::sync::Arc::new(move |p: &str| draft.lock().unwrap().push_str(p))
+                let marks = marks.clone();
+                std::sync::Arc::new(move |p: &str| {
+                    let mut m = marks.lock().unwrap();
+                    if m[1].is_nan() {
+                        m[1] = t.elapsed().as_secs_f64();
+                    }
+                    drop(m);
+                    draft.lock().unwrap().push_str(p);
+                })
             }),
             on_phase: Some({
                 let ids = ids.clone();
                 let ranked = ranked.clone();
+                let marks = marks.clone();
                 std::sync::Arc::new(move |name: &'static str, v: serde_json::Value| {
+                    match name {
+                        "ranked" => marks.lock().unwrap()[0] = t.elapsed().as_secs_f64(),
+                        "verifying" => marks.lock().unwrap()[2] = t.elapsed().as_secs_f64(),
+                        _ => {}
+                    }
                     if name == "ranked" {
                         let strs = |k: &str| -> Vec<String> {
                             v[k].as_array()
@@ -286,6 +304,14 @@ pub(crate) async fn run(a: &Args) {
             )
             .await;
         lat.push(t.elapsed().as_secs_f64());
+        {
+            let m = *marks.lock().unwrap();
+            let end = t.elapsed().as_secs_f64();
+            // A stage that did not happen (nothing retrieved, no draft) counts as zero.
+            if !m[0].is_nan() && !m[1].is_nan() && !m[2].is_nan() {
+                stages.push([m[0], m[1] - m[0], m[2] - m[1], end - m[2]]);
+            }
+        }
         let shown: Vec<String> = {
             let ids = ids.lock().unwrap().clone();
             d.store()
@@ -382,6 +408,17 @@ pub(crate) async fn run(a: &Args) {
         }
     }
 
+    let stage_median: Vec<f64> = (0..4)
+        .map(|k| {
+            let mut v: Vec<f64> = stages.iter().map(|s| s[k]).collect();
+            v.sort_by(f64::total_cmp);
+            v.get(v.len() / 2).copied().unwrap_or(0.0)
+        })
+        .collect();
+    eprintln!(
+        "median seconds per stage: retrieve+rerank {:.2}, read passages {:.2}, write draft {:.2}, verify+check {:.2}",
+        stage_median[0], stage_median[1], stage_median[2], stage_median[3]
+    );
     lat.sort_by(f64::total_cmp);
     let p = |x: f64| {
         lat.get(((lat.len() as f64 * x) as usize).min(lat.len().saturating_sub(1)))
@@ -419,6 +456,7 @@ pub(crate) async fn run(a: &Args) {
         "dataset": "document set", "split": a.split, "lang": a.lang, "answer_model": a.answer_model,
         "rerank": a.rerank, "questions": qs.len(), "results": summary,
         "latency_s": { "median": p(0.5), "p95": p(0.95) },
+        "stage_median_s": stage_median,
         "misses": misses,
     });
     println!(

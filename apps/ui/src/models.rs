@@ -192,7 +192,13 @@ pub fn ModelsScreen(store: Store, t: Memo<Strings>) -> impl IntoView {
             }
         });
         // Poll so download progress moves; cheap when nothing is downloading.
-        set_interval(refresh, std::time::Duration::from_millis(1500));
+        // Stopped with the screen: a timer that outlives it writes to signals that are gone.
+        let handle = set_interval_with_handle(refresh, std::time::Duration::from_millis(1500)).ok();
+        on_cleanup(move || {
+            if let Some(h) = handle {
+                h.clear();
+            }
+        });
     } else {
         let (c, i, s) = demo();
         catalog.set(c);

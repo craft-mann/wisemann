@@ -586,7 +586,7 @@ pub fn AskScreen(
     let glance_stats = StoredValue::new(collection.stats.clone());
 
     // Cmd+] moves to the next citation; Cmd+Return opens the selected one (FR-SET-05).
-    window_event_listener(leptos::ev::keydown, move |ev| {
+    let keys = window_event_listener(leptos::ev::keydown, move |ev| {
         if !ev.meta_key() || ev.alt_key() || ev.ctrl_key() {
             return;
         }
@@ -614,6 +614,8 @@ pub fn AskScreen(
             _ => {}
         }
     });
+    // Removed with the screen (see the viewer): a stale listener panics on the next key press.
+    on_cleanup(move || keys.remove());
 
     view! {
         <div style="display: flex; flex: 1; min-height: 0">

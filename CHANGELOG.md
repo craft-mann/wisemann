@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (planned 0.2.2)
+
+- **Fix: key presses and timers outliving their screen.** Rebuilding the Ask screen (switching collection, New chat, coming back from Settings) left two keyboard listeners on the window, and leaving AI models or onboarding left a 1.5 s timer running. Each one used values that no longer existed and panicked in the UI's WebAssembly ("reactive value that has already been disposed"), on every key press or every tick afterwards. They are now removed with their screen. Found while taking the 0.2.1 release screenshots; reproduced in a browser, not yet confirmed in the app.
+
 ## 0.2.1 (Dec 2026): more questions answered, Vietnamese included
 
 - **More questions answered, more of them right.** On our held-out questions, answered went from 68% to **84%** (31 of 37) and correct cited answers from 24 to 29. Vietnamese went from 3 of 8 answered to **7 of 8**. Questions built on a false premise are refused 6 of 8 times (was 5 of 8); off-topic questions are still refused every time.

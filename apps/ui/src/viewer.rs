@@ -227,7 +227,9 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
         let n = (page.get_untracked() as i32 + delta).clamp(1, pages() as i32) as u32;
         page.set(n);
     };
-    window_event_listener(leptos::ev::keydown, move |ev| {
+    // The listener lives on `window`, so it must be removed with the screen: left in place, every key press
+    // after the Ask screen is rebuilt runs it against signals that no longer exist and panics.
+    let keys = window_event_listener(leptos::ev::keydown, move |ev| {
         if target.with_untracked(|t| t.is_none()) {
             return;
         }
@@ -238,6 +240,7 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
             _ => {}
         }
     });
+    on_cleanup(move || keys.remove());
 
     move || {
         let tg = target.get()?;

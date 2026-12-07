@@ -108,7 +108,12 @@ pub fn Onboarding(
     };
     if core::available() {
         refresh();
-        set_interval(refresh, std::time::Duration::from_millis(1500));
+        let handle = set_interval_with_handle(refresh, std::time::Duration::from_millis(1500)).ok();
+        on_cleanup(move || {
+            if let Some(h) = handle {
+                h.clear();
+            }
+        });
         spawn_local(async move {
             if let Ok(v) = core::action("system_info", Value::Null).await {
                 system.set(serde_json::from_value(v).ok());

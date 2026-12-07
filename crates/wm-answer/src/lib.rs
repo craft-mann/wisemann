@@ -41,7 +41,12 @@ pub fn wants_list(question: &str) -> bool {
         "người nào",
         "ứng viên nào",
     ];
+    // "Any candidates strong in Python?" and "Are there contracts that renew in 2027?" ask for the matches too.
+    // Only as openers: "tell anyone" or "is there any clause" in the middle of a question do not.
+    let opens_with_any =
+        words.first() == Some(&"any") || lower.trim_start().starts_with("are there");
     words.iter().any(|w| en.contains(w))
+        || opens_with_any
         || (question_language(question) == "Vietnamese"
             && (words.first() == Some(&"ai") || vi_phrases.iter().any(|p| lower.contains(p))))
 }
@@ -889,6 +894,8 @@ mod tests {
             "List every contract that renews in 2027",
             "Ai có kinh nghiệm về React?",
             "Liệt kê các ứng viên biết AWS",
+            "Any candidates strong python?",
+            "Are there contracts that renew in 2027?",
         ] {
             assert!(wants_list(q), "{q}");
         }
@@ -897,6 +904,9 @@ mod tests {
             "What is the notice period for the Globex NDA?",
             "Bao nhiêu ngày nghỉ phép hàng năm?",
             "Is the AI engineer role remote?",
+            "I'm moving to another country. Do I have to tell anyone?",
+            "Is there any clause that lets the buyer match a lower price?",
+            "Is there a probation period?",
         ] {
             assert!(!wants_list(q), "{q}");
         }

@@ -75,6 +75,11 @@ pub(crate) struct Args {
     no_check: bool,
     /// Only index `--corpus` and report throughput and memory (NFR-PERF-04), no questions.
     index_only: bool,
+    /// Ask `--probe-question` in an existing data directory (a copy of someone's profile) and print what
+    /// happened at each stage.
+    probe: Option<PathBuf>,
+    probe_collection: String,
+    probe_question: String,
 }
 
 fn args() -> Args {
@@ -97,6 +102,9 @@ fn args() -> Args {
         only: vec![],
         no_check: false,
         index_only: false,
+        probe: None,
+        probe_collection: String::new(),
+        probe_question: String::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -113,6 +121,9 @@ fn args() -> Args {
             "--verbose" => a.verbose = true,
             "--no-check" => a.no_check = true,
             "--index-only" => a.index_only = true,
+            "--probe" => a.probe = Some(v().into()),
+            "--probe-collection" => a.probe_collection = v(),
+            "--probe-question" => a.probe_question = v(),
             "--set" => a.set = true,
             "--questions" => a.questions = v().into(),
             "--corpus" => a.corpus = v().into(),
@@ -187,6 +198,60 @@ async fn index_only(a: &Args) {
     );
 }
 
+/// Ask one question in a copy of a real profile and show the stages (ids and counts; the draft is printed so a
+/// removed answer can be understood).
+async fn probe(a: &Args, dir: &Path) {
+    let d = Daemon::open_with(
+        dir,
+        Options {
+            dev_auto_approve: false,
+            ..Options::default()
+        },
+    )
+    .await
+    .expect("daemon");
+    let draft = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+    let dr = draft.clone();
+    let hooks = wm_daemon::AskHooks {
+        on_piece: Some(std::sync::Arc::new(move |p: &str| {
+            dr.lock().unwrap().push_str(p)
+        })),
+        on_phase: Some(std::sync::Arc::new(
+            |name: &'static str, v: serde_json::Value| {
+                let mut v = v;
+                if let Some(o) = v.as_object_mut() {
+                    o.remove("files");
+                }
+                println!("PHASE {name} {v}");
+            },
+        )),
+        cancel: None,
+    };
+    let t = Instant::now();
+    let r = d
+        .ask_with(
+            &a.probe_collection,
+            &a.probe_question,
+            None,
+            None,
+            &wm_types::AskFilter::default(),
+            hooks,
+        )
+        .await;
+    println!("DRAFT {:?}", draft.lock().unwrap());
+    match r {
+        Ok(r) => println!(
+            "RESULT status={} removed_sentences={} citations={} model={:?} {:.1}s",
+            r.status,
+            r.removed_sentences,
+            r.citations.len(),
+            r.model_id,
+            t.elapsed().as_secs_f32()
+        ),
+        Err(e) => println!("ERROR {e:?}"),
+    }
+}
+
 /// Deterministic shuffle so a run can be repeated exactly.
 fn shuffle<T>(v: &mut [T], mut seed: u64) {
     for i in (1..v.len()).rev() {
@@ -226,6 +291,10 @@ async fn main() {
     let a = args();
     if a.index_only {
         index_only(&a).await;
+        return;
+    }
+    if let Some(dir) = &a.probe {
+        probe(&a, dir).await;
         return;
     }
     if a.set {

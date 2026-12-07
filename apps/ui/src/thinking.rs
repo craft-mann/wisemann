@@ -107,8 +107,9 @@ impl Progress {
         } else {
             spawn_local(async move {
                 core::sleep(wait as i32).await;
-                if generation.get_untracked() == mine {
-                    stage.set(next);
+                // The screen may be gone by now (the user opened History mid-answer): `try_*` is a no-op then.
+                if generation.try_get_untracked() == Some(mine) {
+                    stage.try_set(next);
                 }
             });
         }
@@ -199,6 +200,10 @@ pub fn ThinkingCard(
         spawn_local(async move {
             while live.load(Ordering::Relaxed) {
                 core::sleep(1000).await;
+                // Look again after the wait: the card (or the whole Ask screen) may have gone meanwhile.
+                if !live.load(Ordering::Relaxed) {
+                    break;
+                }
                 elapsed.set(((now() - progress.started_at()) / 1000.0) as u32);
             }
         });

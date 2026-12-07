@@ -3,6 +3,7 @@
 ## Unreleased (planned 0.2.2)
 
 - **Fix: key presses and timers outliving their screen.** Rebuilding the Ask screen (switching collection, New chat, coming back from Settings) left two keyboard listeners on the window, and leaving AI models or onboarding left a 1.5 s timer running. Each one used values that no longer existed and panicked in the UI's WebAssembly ("reactive value that has already been disposed"), on every key press or every tick afterwards. They are now removed with their screen. Found while taking the 0.2.1 release screenshots; reproduced in a browser, not yet confirmed in the app.
+- **Fix: leaving the Ask screen while an answer is being written.** The task that finishes the answer, the stage timer in the "thinking" card and its elapsed-seconds counter kept running after the screen was gone and wrote to values that no longer existed (the same panic). They now stop or skip the write when the screen has gone. Found with a random walk over the UI (`tests/manual/ui-fuzz.js`, seeds 1 to 4 and 6, about 1,800 steps, no panic left).
 
 ## 0.2.1 (Dec 2026): more questions answered, Vietnamese included
 

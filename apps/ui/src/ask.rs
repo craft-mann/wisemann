@@ -325,6 +325,9 @@ pub fn AskScreen(
     let menu = RwSignal::new(0u8); // 0 closed, 1 types, 2 date
     let type_options: Vec<String> = collection.stats.types.keys().cloned().collect();
     let alive = Arc::new(AtomicBool::new(true));
+    // The answer is written by a task that can outlive this screen (the user opens History while it works);
+    // it must not touch the screen's signals once they are gone.
+    let mounted = alive.clone();
     {
         let live = alive.clone();
         core::listen_ask_progress(move |req, kind, data| {
@@ -473,7 +476,12 @@ pub fn AskScreen(
             stream_text.set(String::new());
             progress.reset();
             demo_stop.set(false);
+            let mounted = mounted.clone();
             spawn_local(async move {
+                let gone = {
+                    let m = mounted.clone();
+                    move || !m.load(Ordering::Relaxed)
+                };
                 let res = if core::available() {
                     core::ask_stream(&req, &id, &q, th.as_deref(), filter).await
                 } else {
@@ -490,11 +498,23 @@ pub fn AskScreen(
                     if crate::query("warm").is_some() {
                         progress.phase(r#"{"phase":"warming"}"#);
                         core::sleep(1800).await;
+                    if gone() {
+                        return;
+                    }
+                    }
+                    if gone() {
+                        return;
                     }
                     progress.phase(r#"{"phase":"searching","documents":46}"#);
                     core::sleep(900).await;
+                    if gone() {
+                        return;
+                    }
                     progress.phase(r#"{"phase":"reading","passages":12,"documents":4,"files":["Acme_Supply_2024.pdf","Northwind_SaaS_Terms.docx","Northwind_Amendment_2025.pdf","Globex_NDA.pdf"]}"#);
                     core::sleep(if slow { 34_000 } else { 2200 }).await;
+                    if gone() {
+                        return;
+                    }
                     for w in &words {
                         if demo_stop.get_untracked() {
                             break;
@@ -505,9 +525,15 @@ pub fn AskScreen(
                         });
                         progress.writing();
                         core::sleep(90).await;
+                    if gone() {
+                        return;
+                    }
                     }
                     progress.phase(r#"{"phase":"verifying"}"#);
                     core::sleep(700).await;
+                    if gone() {
+                        return;
+                    }
                     if demo_stop.get_untracked() && !words.is_empty() {
                         let mut a = full.clone();
                         a["status"] = json!("stopped");
@@ -521,6 +547,9 @@ pub fn AskScreen(
                     serde_json::from_value::<Answer>(v)
                         .map_err(|e| AppError::new(ErrorCode::Internal, e.to_string()))
                 });
+                if gone() {
+                    return;
+                }
                 let outcome = match res {
                     Ok(a) => {
                         set_thread.set(Some(a.thread_id.clone()));

@@ -19,9 +19,9 @@ Before `make release`:
 
 ## Checklist (spec 02, "Release checklist")
 
-Status for **0.2.1** (prepared 7 Dec 2026; **not yet built, signed or notarized**: the first checklist line below stays unticked until `make release` has run. 0.2.0: 4 Dec 2026; 0.1.0: 2 Dec 2026).
+Status for **0.2.1** (the DMG was signed, notarized and stapled on 7 Dec 2026; 0.2.0: 4 Dec 2026; 0.1.0: 2 Dec 2026).
 
-- [ ] Signed, notarized, stapled (`make release`, then `spctl`, `stapler validate`, `verify-release`, and the `.sha256` against the DMG). Not done yet for 0.2.1. (0.2.0: done 4 Dec 2026.)
+- [x] Signed, notarized, stapled (7 Dec 2026). `spctl` reports "Notarized Developer ID"; `stapler validate` passes; `verify-release` OK; the `.sha256` matches the DMG (6e18d3da).
 - [ ] Eval and performance reports within targets. **Not all met**, see below.
 - [ ] Manual pass on the floor machine (M1, 8 GB): onboarding to first cited answer in under 10 minutes. Not done.
 - [x] Every canvas screen and state checked in light, dark, English and Vietnamese: `tests/manual/ui-sweep.js` (22 states) in a browser with `?demo=1`. Run on light/English and dark/Vietnamese; run the other two before release.

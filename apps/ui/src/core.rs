@@ -66,6 +66,27 @@ pub async fn pick_paths(folder: bool) -> Vec<String> {
     }
 }
 
+/// True while the screen that made it is still shown. A task that outlives its screen must not touch that
+/// screen's signals or callbacks (they are disposed with it, and using one panics): it checks `ok()` after
+/// every `await`.
+#[derive(Clone)]
+pub struct Alive(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Alive {
+    /// Call while building the screen: it turns false when the screen is removed.
+    pub fn new() -> Self {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let on = std::sync::Arc::new(AtomicBool::new(true));
+        let off = on.clone();
+        leptos::prelude::on_cleanup(move || off.store(false, Ordering::Relaxed));
+        Self(on)
+    }
+
+    pub fn ok(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
 /// Wait `ms` milliseconds.
 pub async fn sleep(ms: i32) {
     let promise = js_sys::Promise::new(&mut |resolve, _| {

@@ -1,3 +1,5 @@
+// With the mock core (ui-fuzz-mock.js, installed as the page's init script, no `?demo=1`) the UI's real data calls run with
+// random delays, which is what finds tasks that finish after their screen is gone.
 // Random walk over the UI in a browser with `?demo=1` (serve `dist/`): clicks visible controls, presses keys,
 // types, and reports every console error / uncaught error with the step that caused it. A panic in the UI's
 // WebAssembly shows up here as "panicked at ..." or "unreachable"; serve a debug build (`trunk build`, not

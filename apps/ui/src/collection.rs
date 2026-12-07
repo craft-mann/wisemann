@@ -58,14 +58,16 @@ pub fn CollectionScreen(
     let new_name = RwSignal::new(String::new());
     let rename_failed = RwSignal::new(false);
     let error = RwSignal::new(None::<&'static str>);
+    let alive = core::Alive::new();
 
     let refresh = {
         let id = id.clone();
+        let alive = alive.clone();
         move || {
             if !core::available() {
                 return;
             }
-            let id = id.clone();
+            let (id, alive) = (id.clone(), alive.clone());
             spawn_local(async move {
                 if let Ok(v) = core::action("collection_list", Value::Null).await {
                     if let Ok(l) = serde_json::from_value(v) {
@@ -73,12 +75,12 @@ pub fn CollectionScreen(
                     }
                 }
                 if let Ok(v) = core::action("source_list", json!({ "collection": id })).await {
-                    if let Ok(l) = serde_json::from_value(v) {
+                    if let (true, Ok(l)) = (alive.ok(), serde_json::from_value(v)) {
                         sources.set(l);
                     }
                 }
                 if let Ok(v) = core::action("collection_files", json!({ "collection": id })).await {
-                    if let Ok(l) = serde_json::from_value(v) {
+                    if let (true, Ok(l)) = (alive.ok(), serde_json::from_value(v)) {
                         files.set(l);
                     }
                 }
@@ -162,23 +164,25 @@ pub fn CollectionScreen(
     let add = {
         let id = id.clone();
         let refresh = refresh.clone();
+        let alive = alive.clone();
         move |folder: bool| {
             add_open.set(false);
-            let id = id.clone();
+            let (id, alive) = (id.clone(), alive.clone());
             let refresh = refresh.clone();
             spawn_local(async move {
                 for path in core::pick_paths(folder).await {
-                    if core::action(
+                    let added = core::action(
                         "source_add",
                         json!({ "collection": id, "path": path, "recursive": true }),
                     )
-                    .await
-                    .is_err()
-                    {
+                    .await;
+                    if added.is_err() && alive.ok() {
                         error.set(Some("col-add-error"));
                     }
                 }
-                refresh();
+                if alive.ok() {
+                    refresh();
+                }
             });
         }
     };
@@ -188,19 +192,23 @@ pub fn CollectionScreen(
     let reindex = {
         let id = id.clone();
         let refresh = refresh.clone();
+        let alive = alive.clone();
         move |_| {
-            let (id, refresh) = (id.clone(), refresh.clone());
+            let (id, refresh, alive) = (id.clone(), refresh.clone(), alive.clone());
             spawn_local(async move {
                 let _ = core::action("collection_reindex", json!({ "collection": id })).await;
                 // Show the progress card now instead of at the next poll.
-                refresh();
+                if alive.ok() {
+                    refresh();
+                }
             });
         }
     };
     let delete = {
         let id = id.clone();
+        let alive = alive.clone();
         move |_| {
-            let id = id.clone();
+            let (id, alive) = (id.clone(), alive.clone());
             spawn_local(async move {
                 if core::action("collection_delete", json!({ "collection": id }))
                     .await
@@ -211,7 +219,10 @@ pub fn CollectionScreen(
                             collections.set(l);
                         }
                     }
-                    on_deleted.run(());
+                    // Only if the user is still on this collection: otherwise they went elsewhere meanwhile.
+                    if alive.ok() {
+                        on_deleted.run(());
+                    }
                 }
             });
         }
@@ -232,6 +243,7 @@ pub fn CollectionScreen(
         move |_| live()
     });
     let id_sv = StoredValue::new(id.clone());
+    let alive_sv = StoredValue::new(alive.clone());
     let refresh_cb = Callback::new({
         let r = refresh.clone();
         move |_: ()| r()
@@ -469,9 +481,12 @@ pub fn CollectionScreen(
                         on=Signal::derive(move || live_m.get().is_none_or(|c| c.strict_citations))
                         on_toggle=Callback::new(move |v: bool| {
                             let id = id_sv.get_value();
+                            let alive = alive_sv.get_value();
                             spawn_local(async move {
                                 let _ = core::action("collection_strict", json!({ "collection": id, "strict": v })).await;
-                                refresh_cb.run(());
+                                if alive.ok() {
+                                    refresh_cb.run(());
+                                }
                             });
                         }) />
                 </Setting>
@@ -493,8 +508,13 @@ pub fn CollectionScreen(
                         <button type="button" class="wm-btn wm-btn--primary" disabled=move || new_name.with(|n| n.trim().is_empty()) on:click=move |_| {
                             let id = id_sv.get_value();
                             let name = new_name.get_untracked();
+                            let alive = alive_sv.get_value();
                             spawn_local(async move {
-                                if core::action("collection_rename", json!({ "collection": id, "name": name })).await.is_ok() {
+                                let done = core::action("collection_rename", json!({ "collection": id, "name": name })).await.is_ok();
+                                if !alive.ok() {
+                                    return;
+                                }
+                                if done {
                                     renaming.set(false);
                                     refresh_cb.run(());
                                 } else {
@@ -537,6 +557,8 @@ pub fn NewCollection(
 ) -> impl IntoView {
     let name = RwSignal::new(String::new());
     let failed = RwSignal::new(false);
+    // Disposed with the dialog: `try_get_value` is `None` once it has been closed.
+    let alive = StoredValue::new(());
     let create = move || {
         let n = name.get_untracked().trim().to_owned();
         if n.is_empty() {
@@ -549,13 +571,18 @@ pub fn NewCollection(
                         if let Ok(l) = serde_json::from_value::<Vec<Collection>>(v) {
                             let id = l.iter().find(|c| c.name == n).map(|c| c.id.clone());
                             collections.set(l);
-                            if let Some(id) = id {
+                            // The dialog may have been closed meanwhile; then do not jump to the new collection.
+                            if let (true, Some(id)) = (alive.try_get_value().is_some(), id) {
                                 on_created.run(id);
                             }
                         }
                     }
                 }
-                Err(_) => failed.set(true),
+                Err(_) => {
+                    if alive.try_get_value().is_some() {
+                        failed.set(true);
+                    }
+                }
             }
         });
     };

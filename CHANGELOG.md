@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (Dec 2026): more questions answered, Vietnamese included
+
+- **More questions answered, more of them right.** On our held-out questions, answered went from 68% to **84%** (31 of 37) and correct cited answers from 24 to 29. Vietnamese went from 3 of 8 answered to **7 of 8**. Questions built on a false premise are refused 6 of 8 times (was 5 of 8); off-topic questions are still refused every time.
+- **Contract questions that name the parties.** The search now reads a file's name together with each passage, so a question about "Fortrea" finds the passage that calls it "Service Recipient" in a file named `...fortrea...agreement`. Three contract questions that missed in 0.2.0 are answered.
+- **Citations point at the right look-alike.** The answer model is told to cite the passage that itself states the fact, and a citation moves to the passage the search ranked first when the model named a far lower-ranked one that also holds the figure.
+- Vietnamese advice from 0.2.0 corrected: keep Careful mode on. With it off, half of the Vietnamese answers cited the wrong passage and most false premises were answered.
+- Internal: `wm-eval --no-check` measures the answer without the final check; `ulid` 3.
+- Known limits: citation precision is **91%** (29 of 32), 1.7 points below 0.2.0 because more answers means more chances for a wrong citation (target 95%). False-premise refusals are 75% (target 90%). Answers take about 10 seconds (0.1.0: 6.5 s). Scanned PDFs have no text to mark (OCR is planned). The viewer is untested on macOS 14. The app is about 300 MB.
+
 ## 0.2.0 (Dec 2026): answers you can verify
 
 - **Open at the passage, inside the app.** A citation's "Open at this passage" opens the file in a viewer over the Ask screen. PDFs open at the cited page with the passage marked (PDF.js, bundled, offline, about 1.4 MB, no network); other files (DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML) open as the whole file scrolled to the cited passage, which is marked. If the file changed since it was indexed, you get the cited passage and a note, never stale text. Esc closes, arrow keys change page, "Open in default app" stays. New `wisemann document view <passage>` and a matching MCP tool give agents the passage's page, section and text.

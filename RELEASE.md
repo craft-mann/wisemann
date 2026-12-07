@@ -19,16 +19,16 @@ Before `make release`:
 
 ## Checklist (spec 02, "Release checklist")
 
-Status for **0.2.0** (the DMG was signed, notarized and stapled on 4 Dec 2026; 0.1.0 on 2 Dec 2026).
+Status for **0.2.1** (prepared 7 Dec 2026; **not yet built, signed or notarized**: the first checklist line below stays unticked until `make release` has run. 0.2.0: 4 Dec 2026; 0.1.0: 2 Dec 2026).
 
-- [x] Signed, notarized, stapled. `spctl` reports "Notarized Developer ID"; `stapler validate` passes; `verify-release` OK; the `.sha256` matches the DMG (90fa873c). `spctl -a -t open --context context:primary-signature -vv` reports "Notarized Developer ID"; the `.sha256` matches the DMG. Still to do on a clean Mac that has never run a WiseMann build.
+- [ ] Signed, notarized, stapled (`make release`, then `spctl`, `stapler validate`, `verify-release`, and the `.sha256` against the DMG). Not done yet for 0.2.1. (0.2.0: done 4 Dec 2026.)
 - [ ] Eval and performance reports within targets. **Not all met**, see below.
 - [ ] Manual pass on the floor machine (M1, 8 GB): onboarding to first cited answer in under 10 minutes. Not done.
 - [x] Every canvas screen and state checked in light, dark, English and Vietnamese: `tests/manual/ui-sweep.js` (22 states) in a browser with `?demo=1`. Run on light/English and dark/Vietnamese; run the other two before release.
 - [ ] VoiceOver pass on onboarding, ask and settings. Every control has an accessible name (the sweep checks this); a real VoiceOver pass is still manual.
 - [x] Changelog: `CHANGELOG.md`. Licences: `cargo deny` passes; check the About screen lists them.
 
-## Measured against the spec (2 Dec 2026 for 0.1.0; quality rows re-measured 4 Dec 2026 for 0.2.0, Apple Silicon)
+## Measured against the spec (2 Dec 2026 for 0.1.0; quality rows re-measured 7 Dec 2026 for 0.2.1, Apple Silicon)
 
 Startup and idle memory were re-measured on the signed 0.2.0 app (below). Search and `status` numbers were not (the code on those paths did not change).
 
@@ -39,8 +39,8 @@ Startup and idle memory were re-measured on the signed 0.2.0 app (below). Search
 | NFR-PERF-05 idle memory, app (main process, 25 s after start, no collection) | 121 MB (0.1.0: 114 MB) | 250 MB |
 | NFR-PERF-06 bundle size | about 297 MB (0.1.0: 295 MB, DMG 117 MB) | 60 MB, **not met**; accepted again for 0.2.0. Both binaries embed llama.cpp and LanceDB; the maintainer decided the daemon stays a separate binary, so the spec target needs amending (proposal: at most 300 MB, 60 MB stretch) |
 | NFR-PERF-08 `wisemann status` | about 0 s | 100 ms |
-| NFR-QUAL-01 citation precision (held-out set, Qwen3 8B + reranker, Careful mode on) | 92.3% of 26 (0.1.0: 89.7% of 29 on SQuAD 2.0) | 95%, **not met** |
-| NFR-QUAL-02 unanswerable questions | off-topic 15/15; false-premise 5 of 8 (62.5%) | 90%, **not met** for false-premise |
+| NFR-QUAL-01 citation precision (held-out set, Qwen3 8B + reranker, Careful mode on) | 90.6% of 32 (0.2.0: 92.3% of 26; 0.1.0: 89.7% of 29 on SQuAD 2.0) | 95%, **not met** |
+| NFR-QUAL-02 unanswerable questions | off-topic 15/15; false-premise 6 of 8 (75.0%; 0.2.0: 62.5%) | 90%, **not met** for false-premise |
 | NFR-PERF-02, 04, 07 time to first token, indexing pages/s, frame time | not measured | |
 
 Sample sizes are small and single-seed; see `docs/development/m4-notes.md`.

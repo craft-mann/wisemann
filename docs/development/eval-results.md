@@ -199,7 +199,7 @@ check-off diagnostic (see above); nothing was tuned on them.
 | Off-topic "not found" | 100% | 100% | 100% (15 of 15) | 90% |
 | Latency, median / p95 | 6.5 s / 12.3 s | 9.8 s / 12.6 s | 9.8 s / 14.5 s | |
 
-- **Answered rose 16 points, Vietnamese from 3 of 8 to 7 of 8.** The four contract questions that missed because their
+- **Answered rose 16 points, Vietnamese from 3 of 8 to 7 of 8.** The three contract questions that missed because their
   passage ranked 7th to 17th (`ct-002`, `ct-017`, `ct-026`) are answered now.
 - **Precision is 1.7 points lower than 0.2.0, which is a miss of the plan's own bar ("not below 92.3%").** More answers
   means more chances for a wrong citation: 3 of 32 now (`ct-063`, `hb-029`, `vi-019`), 2 of 26 before. The count of

@@ -623,3 +623,103 @@ async fn idle_models_unload_and_reload_on_the_next_question() {
     let a = d.ask(&c, q, None, None).await.unwrap();
     assert_eq!(a.status, "complete", "reloaded and answered: {a:?}");
 }
+
+/// Resident memory of this process in MB (`ps`), for spotting a leak across many questions.
+fn rss_mb() -> u64 {
+    let out = std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &std::process::id().to_string()])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse::<u64>()
+        .unwrap_or(0)
+        / 1024
+}
+
+/// Stability: many questions in a row with Stop at different points, models freed between rounds, three
+/// questions at once, and a free-up racing a question. Nothing may error or hang, every answer is a known
+/// status, and memory must not keep growing.
+#[tokio::test]
+async fn repeated_questions_stops_unloads_and_overlap_stay_stable() {
+    let Some((_data, d, c)) = setup().await else {
+        return;
+    };
+    let qs = [
+        "How many days of annual leave do employees get?",
+        "How long is the notice period for termination?",
+        "Who is the CEO of Mars?",
+        "What is the probation period?",
+    ];
+    let known = ["complete", "not_found", "stopped"];
+    let mut baseline = 0;
+    for round in 0..12usize {
+        let q = qs[round % qs.len()];
+        // A normal question.
+        let a = tokio::time::timeout(Duration::from_secs(120), d.ask(&c, q, None, None))
+            .await
+            .expect("an answer finishes")
+            .unwrap_or_else(|e| panic!("round {round}: {e:?}"));
+        assert!(known.contains(&a.status.as_str()), "{a:?}");
+        // Stop after 1..=6 pieces: must come back promptly, never an error.
+        let cancel = Arc::new(AtomicBool::new(false));
+        let n = Arc::new(AtomicUsize::new(0));
+        let (cn, nn, stop_after) = (cancel.clone(), n.clone(), 1 + round % 6);
+        let s = tokio::time::timeout(
+            Duration::from_secs(120),
+            d.ask_with(
+                &c,
+                q,
+                None,
+                None,
+                &wm_types::AskFilter::default(),
+                wm_daemon::AskHooks {
+                    on_piece: Some(Arc::new(move |_| {
+                        if nn.fetch_add(1, Ordering::SeqCst) + 1 == stop_after {
+                            cn.store(true, Ordering::SeqCst);
+                        }
+                    })),
+                    on_phase: None,
+                    cancel: Some(cancel),
+                },
+            ),
+        )
+        .await
+        .expect("a stopped answer finishes")
+        .unwrap_or_else(|e| panic!("round {round} stop: {e:?}"));
+        assert!(known.contains(&s.status.as_str()), "{s:?}");
+        assert_eq!(s.text.is_empty(), s.citations.is_empty(), "{s:?}");
+        // Every third round: three questions at once, and a free-up racing them.
+        if round % 3 == 2 {
+            let mut tasks = vec![];
+            for k in 0..3 {
+                let (d, c, q) = (d.clone(), c.clone(), qs[(round + k) % qs.len()]);
+                tasks.push(tokio::spawn(async move { d.ask(&c, q, None, None).await }));
+            }
+            let d2 = d.clone();
+            let free = tokio::spawn(async move { d2.unload_idle_models(Duration::ZERO).await });
+            for t in tasks {
+                let a = tokio::time::timeout(Duration::from_secs(300), t)
+                    .await
+                    .expect("overlapping answers finish")
+                    .unwrap()
+                    .unwrap_or_else(|e| panic!("round {round} overlap: {e:?}"));
+                assert!(known.contains(&a.status.as_str()), "{a:?}");
+            }
+            free.await.unwrap();
+        }
+        // Every other round the models are freed and must come back.
+        if round % 2 == 1 {
+            d.unload_idle_models(Duration::ZERO).await;
+        }
+        if round == 3 {
+            baseline = rss_mb();
+        }
+    }
+    let end = rss_mb();
+    eprintln!("resident memory after round 3: {baseline} MB, after round 12: {end} MB");
+    assert!(
+        end < baseline + 1500,
+        "memory grew from {baseline} MB to {end} MB over 8 more rounds"
+    );
+}

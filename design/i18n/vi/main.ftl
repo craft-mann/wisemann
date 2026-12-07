@@ -562,6 +562,7 @@ ask-caption = Bộ sưu tập
 ask-reword = Thử cách diễn đạt khác
 
 set-about-licences = Giấy phép mã nguồn mở
+set-about-feedback = Gửi phản hồi
 
 view-aria = Trình xem tài liệu
 view-loading = Đang mở tệp…

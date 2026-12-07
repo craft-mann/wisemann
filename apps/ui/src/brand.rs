@@ -1,6 +1,6 @@
 //! The CraftMann endorsement ("by CraftMann"): the mark and wordmark from the Welcome artboard, used on the
-//! Welcome screen and in About. Plain text for the address: opening a browser from the app is not wired, and
-//! WiseMann never navigates its window away.
+//! Welcome screen and in About. Plain text for the address: WiseMann never navigates its window away. (About's
+//! "Send feedback" opens one fixed page through the desktop shell, in the user's browser.)
 
 use leptos::prelude::*;
 use wm_i18n::Strings;

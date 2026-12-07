@@ -207,6 +207,21 @@ fn open_licenses() -> Result<(), AppError> {
     Ok(())
 }
 
+/// Where "Send feedback" in About goes. A fixed address: the window never picks one, and the app itself makes no
+/// request (the user's browser opens the page).
+const FEEDBACK_URL: &str = "https://github.com/craft-mann/wisemann/issues";
+
+/// Open the project's issue tracker in the default browser.
+#[tauri::command]
+fn open_feedback() -> Result<(), AppError> {
+    std::process::Command::new("open")
+        .arg("--")
+        .arg(FEEDBACK_URL)
+        .spawn()
+        .map_err(|e| AppError::new(wm_types::ErrorCode::Internal, e.to_string()))?;
+    Ok(())
+}
+
 /// Ask where to save and write a text file (the Markdown export). Returns the chosen path, or nothing when
 /// the user cancels.
 #[tauri::command]
@@ -299,6 +314,7 @@ fn main() {
             document_bytes,
             document_text,
             open_licenses,
+            open_feedback,
             open_main,
             apply_system_settings
         ])

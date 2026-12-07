@@ -368,12 +368,21 @@ pub fn SettingsScreen(
                             <p style="margin: 0; max-width: 35rem; color: var(--wm-text-secondary)">{move || t.with(|t| t.get("set-about-body"))}</p>
                             <crate::brand::CraftMannBadge t=t />
                             <p class="wm-text-caption" style="margin: 0; color: var(--wm-text-muted)">{move || t.with(|t| t.get("set-about-oss"))}</p>
+                            <div style="display: flex; flex-wrap: wrap; gap: var(--wm-space-3)">
                             <button type="button" class="wm-btn wm-btn--sm" on:click=move |_| {
                                 spawn_local(async move { let _ = core::command("open_licenses", Value::Null).await; });
                             }>
                                 <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::FileText, 16)></span>
                                 {move || t.with(|t| t.get("set-about-licences"))}
                             </button>
+                            <button type="button" class="wm-btn wm-btn--sm" on:click=move |_| {
+                                spawn_local(async move { let _ = core::command("open_feedback", Value::Null).await; });
+                            }>
+                                <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::Message, 16)></span>
+                                {move || t.with(|t| t.get("set-about-feedback"))}
+                                <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::ExternalLink, 14)></span>
+                            </button>
+                            </div>
                         </div>
                     }.into_any(),
                 }}

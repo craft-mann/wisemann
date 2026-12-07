@@ -612,6 +612,7 @@ ask-caption = Collection
 ask-reword = Try different words
 
 set-about-licences = Open source licences
+set-about-feedback = Send feedback
 
 view-aria = Document viewer
 view-loading = Opening the file…

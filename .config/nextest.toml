@@ -1,0 +1,9 @@
+# The tests that load real models each take several GB of GPU memory. Run all at once (nextest starts one process
+# per test, as many as there are cores) they fill the GPU and llama.cpp fails with "Decode Error -3" (Metal:
+# Insufficient Memory). Cap them; the rest of the suite still runs in parallel.
+[test-groups]
+real-models = { max-threads = 3 }
+
+[[profile.default.overrides]]
+filter = 'package(wm-engine-llama) | (package(wm-daemon) & binary(ask))'
+test-group = 'real-models'

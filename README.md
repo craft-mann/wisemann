@@ -14,7 +14,7 @@
 <p align="center">
   <a href="https://github.com/craft-mann/wisemann/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/craft-mann/wisemann/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <a href="https://github.com/craft-mann/wisemann/releases/latest"><img alt="Version 0.2.1" src="https://img.shields.io/badge/version-0.2.1-blue"></a>
+  <a href="https://github.com/craft-mann/wisemann/releases/latest"><img alt="Version 0.2.2" src="https://img.shields.io/badge/version-0.2.2-blue"></a>
   <img alt="macOS 14+ on Apple Silicon" src="https://img.shields.io/badge/macOS-14%2B%20%7C%20Apple%20Silicon-lightgrey?logo=apple&logoColor=white">
   <img alt="Works offline, no telemetry" src="https://img.shields.io/badge/offline-no%20telemetry-2ea44f">
 </p>
@@ -26,14 +26,14 @@
   part of the <a href="https://www.craftmann.app/">CraftMann</a> family
 </p>
 
-> **Status: 0.2.1.** Everything in "What 0.2.1 does" below works. Answer quality is better than 0.1.0 but not yet at our targets (see [Quality](#quality)), and the app is large (about 300 MB, plus the models you download).
+> **Status: 0.2.2.** Everything in "What 0.2.2 does" below works. Answer quality is better than 0.1.0 but not yet at our targets (see [Quality](#quality)), and the app is large (about 300 MB, plus the models you download).
 
 ## Install
 
 You need a Mac with **Apple Silicon and macOS 14 or later**.
 
-1. Download `WiseMann-0.2.1-arm64.dmg` from the [Releases page](https://github.com/craft-mann/wisemann/releases).
-2. Optional: check it. `shasum -a 256 WiseMann-0.2.1-arm64.dmg` must match the `.sha256` file next to it. The app is signed with a Developer ID and notarized by Apple, so macOS can verify it (it may still ask once to confirm it was downloaded from the internet).
+1. Download `WiseMann-0.2.2-arm64.dmg` from the [Releases page](https://github.com/craft-mann/wisemann/releases).
+2. Optional: check it. `shasum -a 256 WiseMann-0.2.2-arm64.dmg` must match the `.sha256` file next to it. The app is signed with a Developer ID and notarized by Apple, so macOS can verify it (it may still ask once to confirm it was downloaded from the internet).
 3. Open the DMG and drag WiseMann to Applications.
 4. Start it. The first screen helps you pick an AI model that fits your Mac and downloads it (about 5 GB for the recommended one, plus about 1.2 GB for the search and reranking helpers). That is the only time WiseMann goes online; after that it works offline.
 5. Add a folder, wait for it to be read, and ask.
@@ -89,7 +89,7 @@ Screenshots of the app with sample data, built from the [design system](design/D
   </tr>
 </table>
 
-## What 0.2.1 does
+## What 0.2.2 does
 
 | Area | In the MVP |
 | --- | --- |
@@ -103,7 +103,7 @@ Screenshots of the app with sample data, built from the [design system](design/D
 | **Agents** | `wisemann` CLI and an MCP server, with permission tiers and per-app approval |
 | **Settings** | Light, dark or system theme; English or Tiếng Việt; open at login; menu-bar quick ask |
 
-Not in 0.2.1: Windows, Linux, Intel Macs, cloud connectors, OCR, job templates, a local HTTP API, an encrypted index, auto-update.
+Not in 0.2.2: Windows, Linux, Intel Macs, cloud connectors, OCR, job templates, a local HTTP API, an encrypted index, auto-update.
 
 ## How an answer is made
 
@@ -243,7 +243,7 @@ Releases are signed and notarized locally by the maintainer with `make release` 
 | M4 | Retrieval and answers: hybrid search, rerank, citations, evaluation set | done; quality below target (see `docs/development/m4-notes.md`) |
 | M5 | Every screen and state from the design | done |
 | M6 | Hardening: performance, crash safety, network test, VoiceOver | done except a few measurements (see `RELEASE.md`) |
-| M7 | Signed, notarized releases | 0.1.0, 0.2.0 and 0.2.1; see `RELEASE.md` |
+| M7 | Signed, notarized releases | 0.1.0, 0.2.0 and 0.2.1 (0.2.2 prepared); see `RELEASE.md` |
 
 Quality targets are public and measured every release: at least 95% of citations support their sentence, and at least 90% of unanswerable questions return "not found". Details in the MVP spec.
 
@@ -261,7 +261,7 @@ Quality targets are public and measured every release: at least 95% of citations
 
 Every answer is checked sentence by sentence against the passages it cites, and dropped if unsupported. We measure how well that works on public data (`eval/`, SQuAD 2.0, Qwen3 8B with the reranker). Targets and where we are, on 60 questions we never tuned on (one run, small sample: indicative):
 
-| | Target | 0.1.0 | 0.2.0 | 0.2.1 |
+| | Target | 0.1.0 | 0.2.0 | 0.2.1 (0.2.2: same, not re-run) |
 | --- | --- | --- | --- | --- |
 | Citations that support their sentence | 95% | 83% | 92% | 91% |
 | Questions about topics not in the documents answered "not found" | 90% | 100% | 100% | 100% |

@@ -19,16 +19,16 @@ Before `make release`:
 
 ## Checklist (spec 02, "Release checklist")
 
-Status for **0.2.1** (the DMG was signed, notarized and stapled on 7 Dec 2026; 0.2.0: 4 Dec 2026; 0.1.0: 2 Dec 2026).
+Status for **0.2.2** (prepared 8 Dec 2026, not yet released; 0.2.1: signed, notarized and stapled on 7 Dec 2026; 0.2.0: 4 Dec 2026; 0.1.0: 2 Dec 2026).
 
-- [x] Signed, notarized, stapled (7 Dec 2026). `spctl` reports "Notarized Developer ID"; `stapler validate` passes; `verify-release` OK; the `.sha256` matches the DMG (6e18d3da).
+- [ ] 0.2.2: sign, notarize, staple with `make release` (owner). For 0.2.1 (done 7 Dec 2026): `spctl` reports "Notarized Developer ID"; `stapler validate` passes; `verify-release` OK; the `.sha256` matches the DMG (6e18d3da).
 - [ ] Eval and performance reports within targets. **Not all met**, see below.
 - [ ] Manual pass on the floor machine (M1, 8 GB): onboarding to first cited answer in under 10 minutes. Not done.
 - [x] Every canvas screen and state checked in light, dark, English and Vietnamese: `tests/manual/ui-sweep.js` (22 states) in a browser with `?demo=1`. Run on light/English and dark/Vietnamese; run the other two before release.
 - [ ] VoiceOver pass on onboarding, ask and settings. Every control has an accessible name (the sweep checks this); a real VoiceOver pass is still manual.
 - [x] Changelog: `CHANGELOG.md`. Licences: `cargo deny` passes; check the About screen lists them.
 
-## Measured against the spec (2 Dec 2026 for 0.1.0; quality rows re-measured 7 Dec 2026 for 0.2.1, Apple Silicon)
+## Measured against the spec (2 Dec 2026 for 0.1.0; quality rows re-measured 7 Dec 2026 for 0.2.1 and not re-run for 0.2.2, whose only answer-path change is the list opener; indexing speed measured 7 Dec 2026, Apple Silicon)
 
 Startup and idle memory were re-measured on the signed 0.2.0 app (below). Search and `status` numbers were not (the code on those paths did not change).
 
@@ -41,7 +41,8 @@ Startup and idle memory were re-measured on the signed 0.2.0 app (below). Search
 | NFR-PERF-08 `wisemann status` | about 0 s | 100 ms |
 | NFR-QUAL-01 citation precision (held-out set, Qwen3 8B + reranker, Careful mode on) | 90.6% of 32 (0.2.0: 92.3% of 26; 0.1.0: 89.7% of 29 on SQuAD 2.0) | 95%, **not met** |
 | NFR-QUAL-02 unanswerable questions | off-topic 15/15; false-premise 6 of 8 (75.0%; 0.2.0: 62.5%) | 90%, **not met** for false-premise |
-| NFR-PERF-02, 04, 07 time to first token, indexing pages/s, frame time | not measured | |
+| NFR-PERF-04 indexing speed (`wm-eval --index-only`, M4 Pro, 0.2.2) | 5.8 pages/s, peak memory in `eval-results.md`; compute-bound (embedding about 7,000 tokens/s) | 10 pages/s, **not met**; spec target to be decided by the owner |
+| NFR-PERF-02, 07 time to first token, frame time | not measured | |
 
 Sample sizes are small and single-seed; see `docs/development/m4-notes.md`.
 

@@ -14,7 +14,7 @@ MVP 0.1.0 is a signed, notarized macOS app for Apple Silicon. One person adds fo
 | --- | --- |
 | Welcome, model setup, first collection (onboarding) | Windows, Linux, Intel Macs |
 | Collections of local folders and files, watched for changes | Cloud connectors (OneDrive, Google Drive, Confluence) |
-| PDF (with text layer), DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML | OCR of scanned pages (flagged only) |
+| PDF (with text layer), DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML | OCR of scanned pages (flagged only; **amended 9 Dec 2026**: planned for 0.2.3 through macOS Vision, see FR-COL-08) |
 | Hybrid search, reranking, cited answers, “not found” | Job templates and community gallery |
 | Compare two cited passages side by side | Local OpenAI-compatible HTTP API (MCP server and CLI **are** in the MVP, see `04-agent-interface.md`) |
 | History of questions and answers | Sharing collections over the network |
@@ -46,11 +46,12 @@ Each requirement has an ID that tests and commits reference (`FR-ASK-03`). “Sc
 | --- | --- | --- | --- |
 | FR-COL-01 | Create, rename, delete collections. Delete removes the index and history for it, never the user's files. | After delete, source files are untouched (checksum test); index folder is gone. | Collection: delete |
 | FR-COL-02 | Add folders (recursive) and single files to a collection via picker or drag and drop. | Dropping a folder on any window adds it to the current collection. | Collection, First collection |
-| FR-COL-03 | Supported types: PDF with text, DOCX, XLSX, PPTX, MD, TXT, HTML, EML. Others are listed as “not supported”. | Each type in the fixture set yields text and page or section locations. | Collection: errors |
+| FR-COL-03 | Supported types: PDF with text, DOCX, XLSX, PPTX, MD, TXT, HTML, EML. Others are listed as “not supported”. **Amended 9 Dec 2026:** from 0.2.3, scanned PDF pages and images (PNG, JPEG, HEIC, TIFF) are supported through OCR (FR-COL-08). | Each type in the fixture set yields text and page or section locations. | Collection: errors |
 | FR-COL-04 | Watch folders; re-index only files whose size, mtime or hash changed; drop removed files from the index. | Editing one file re-indexes that file only (log shows 1 job). | Collection |
-| FR-COL-05 | Show per-source status: Updating, Up to date, needs OCR (pages with no text), Couldn't read (with reason and fix). | Password-protected PDF, locked file and unsupported file each show the right badge and fix text. | Collection: errors |
+| FR-COL-05 | Show per-source status: Updating, Up to date, needs OCR (pages with no text; **amended 9 Dec 2026:** from 0.2.3 only when recognition is unavailable or failed for that file), Couldn't read (with reason and fix). | Password-protected PDF, locked file and unsupported file each show the right badge and fix text. | Collection: errors |
 | FR-COL-06 | Indexing progress: files done/total, current file and page; indexing never blocks asking. | Questions during indexing answer from the last committed index. | Collection |
 | FR-COL-07 | Show collection stats: files, passages, types, last updated. | Numbers match the database. | Ask: empty |
+| FR-COL-08 | **Added 9 Dec 2026, planned for 0.2.3.** OCR. A PDF page with no text layer, and an image file (PNG, JPEG, HEIC, TIFF), is rendered and recognised on the device with Apple's Vision framework (accurate level, automatic language detection, English and Vietnamese), and the text is chunked like any other. Scans are processed in the background after text documents, with progress, and a file whose recognition fails is skipped with `needs_ocr` and a reason, never blocking the rest. Passages from recognition are marked `recognised` and their source card, the viewer, the CLI `PassageCard` and the MCP result say “recognised from a scan”, because the text may contain mistakes. No model download, no network. | Fixture scanned PDF and photo yield passages with page locations; each such passage has `recognised = true` and the card shows the label in English and Vietnamese; with Vision unavailable the file shows needs OCR and the rest of the collection indexes; the socket-recording test (NFR-PRIV-01) records nothing new. | Collection, Ask: sources |
 
 ### Ask and answers
 
@@ -112,15 +113,16 @@ Targets are measured on the reference machine, a MacBook Pro M3 Pro with 18 GB, 
 | NFR-PERF-01 | Cold start to interactive window | ≤ 1.5 s (models load lazily after the window shows) |
 | NFR-PERF-02 | Time to first answer token (Qwen3 14B Q4, model already loaded) | ≤ 2.5 s for a question over a 1,000-file collection |
 | NFR-PERF-03 | Retrieval latency (hybrid search + rerank, top 8 passages) | ≤ 400 ms at 100,000 passages |
-| NFR-PERF-04 | Indexing throughput (text PDFs, embeddings on Metal) | ≥ 30 pages/s on reference; ≥ 10 pages/s on floor |
+| NFR-PERF-04 | Indexing throughput (text PDFs, embeddings on Metal) | **Amended 9 Dec 2026:** ≥ 5 pages/s on the reference machine (measured 5.8 pages/s on an M4 Pro, 7 Dec 2026, with `wm-eval --index-only`: embedding is compute-bound at about 7,000 tokens/s and two speed-ups gained 5% or cost twice the memory); the floor-machine figure is set from the 0.2.3 measurement. The original ≥ 30 pages/s reference and ≥ 10 pages/s floor remain stretch goals. |
 | NFR-PERF-05 | Idle memory with no model loaded | ≤ 250 MB |
-| NFR-PERF-06 | App bundle size, without models | ≤ 60 MB |
+| NFR-PERF-06 | App bundle size, without models | **Amended 9 Dec 2026:** ≤ 300 MB (60 MB is a stretch goal). The app and the headless `wm-daemon` each embed llama.cpp with its Metal kernels and LanceDB; the daemon stays a separate binary (owner decision, 0.2.0). Measured about 297 MB (DMG 123 MB). |
 | NFR-PERF-07 | UI frame time while streaming and indexing | No frame over 32 ms in a 60 s trace |
 | NFR-QUAL-01 | Citation precision on the evaluation set | ≥ 95% of citations point to a passage that supports the sentence |
 | NFR-QUAL-02 | Not-found correctness | ≥ 90% of unanswerable questions return not found |
+| NFR-QUAL-03 | OCR accuracy (**added 9 Dec 2026**) | Character error rate on the scanned subset of the evaluation set, measured and published per language (English, Vietnamese). No pass mark until a first measurement exists; the “recognised from a scan” label stays until numbers are published. |
 | NFR-REL-01 | Crash-free sessions | ≥ 99.5% in beta (local crash log the user can export; nothing sent) |
 | NFR-REL-02 | Index integrity | A crash during indexing never corrupts the committed index; restart resumes the job |
-| NFR-PRIV-01 | Network | No outbound connection except model downloads from the catalog hosts and user-configured localhost engines. Verified by an integration test that records sockets. |
+| NFR-PRIV-01 | Network | No outbound connection except model downloads from the catalog hosts and user-configured localhost engines. Verified by an integration test that records sockets. OCR (FR-COL-08) runs on the device through the system Vision framework and adds no outbound connection. |
 | NFR-PRIV-02 | Data location | All data under the app's Application Support folder (path in the Security section); user documents are never copied, only read |
 | NFR-PRIV-03 | Telemetry | None in MVP. No analytics SDK in the dependency tree (CI check). |
 | NFR-A11Y-01 | Accessibility | Every action reachable by keyboard; VoiceOver labels on all controls; WCAG AA contrast (already met by the design tokens) |
@@ -263,7 +265,7 @@ Question: {question}
 
 1. A source is added or FSEvents reports a change; the watcher debounces for 2 s and enqueues one `index_file` job per changed file (compared by size, mtime, then SHA-256).
 2. A worker pool (2 workers on 8 GB Macs, 4 otherwise) opens the file read-only through its bookmark and extracts text with locations.
-3. Pages with no text layer mark the file `needs_ocr`; encrypted, locked or unsupported files get their error code.
+3. Pages with no text layer, and image files, are recognised with Vision after the text files of the batch (**amended 9 Dec 2026**, FR-COL-08; until that ships, such files are marked `needs_ocr`). If recognition is unavailable or fails, the file is marked `needs_ocr` with a reason. Encrypted, locked or unsupported files get their error code.
 4. The chunker builds passages; bge-m3 embeds them in batches of 32 on Metal.
 5. Rows for the file are replaced in one LanceDB write and one SQLite transaction; the FTS index is refreshed every 500 passages and at the end of a batch.
 6. `index://progress` and `index://file` events update the UI; a crash mid-job leaves the previous rows in place and the job re-runs on start.
@@ -323,7 +325,8 @@ CREATE TABLE passage (
   section TEXT,                     -- heading path, sheet name, email subject
   char_start INTEGER NOT NULL,      -- offsets into the file's extracted text
   char_end INTEGER NOT NULL,
-  token_count INTEGER NOT NULL
+  token_count INTEGER NOT NULL,
+  recognised INTEGER NOT NULL DEFAULT 0  -- 1 when the text came from OCR (FR-COL-08), shown as “recognised from a scan”
 );
 CREATE TABLE thread (
   id TEXT PRIMARY KEY,

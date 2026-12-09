@@ -10,7 +10,7 @@ Written 9 Dec 2026, after 0.2.2. Two blocks of work, both taken from `release-pl
 ## Rules for this release
 
 - Same as 0.2.1 and 0.2.2: experiments on the **dev** split only; the **held** split runs **once**, on the final candidate. No eval answers in prompts. No language-specific rule without the owner's approval. A change that does not help is reverted and logged in `eval-results.md`.
-- No spec edits by me. Amendments are drafted for the owner (see "Decisions needed").
+- Spec: the owner approved the amendments on 9 Dec 2026 and they are applied (`02`: NFR-PERF-04 to 5 pages/s, NFR-PERF-06 to 300 MB, new FR-COL-08 OCR, NFR-QUAL-03, `recognised` on passages, indexing step 3; `04`: `recognised` on `PassageCard`; `01`: OCR moved to 0.2.3). Any further spec change still needs the owner's approval.
 - Parity: anything visible to a user also reaches the CLI and MCP (`wisemann` output and the MCP tool results say a passage was recognised from a scan). Strings in English and Vietnamese. Tokens, not colours.
 - Real documents (the owner's resumes and others) are third-party personal data: throwaway copies, deleted afterwards, report counts and stages, never names or contents. Scans for the eval set are public or made by us.
 - Nothing is pushed or released by me. I commit locally; the owner pushes and runs `make release`.
@@ -102,7 +102,7 @@ Design as in the 0.3 plan, item H, restated here so this document stands alone:
 
 1. **Scope:** is OCR in 0.2.3 as described, or should the release ship the hardening alone and call OCR 0.3? (Recommendation: hardening in 0.2.3, with OCR if the spike's numbers are good.)
 2. **Vision spike scans:** which 10 scans or photos to use (public ones, or yours; yours are deleted afterwards and only error rates are reported).
-3. **Spec amendments**, each drafted by me, applied only on approval: NFR-PERF-04 (10 pages/s unreachable: amend or set a reference machine), NFR-PERF-06 (bundle size), and the "scans are flagged needs OCR" line when OCR ships.
+3. ~~Spec amendments~~ done 9 Dec 2026 (see Rules). If the Vision spike says OCR is not viable, FR-COL-08 is moved back to "not in the MVP" by the owner's decision.
 4. **The English list openers** ("Any", "Are there") from 0.2.2: a language-specific rule shipped without approval. Keep or remove.
 5. **8 GB Mac and macOS 14:** when each is available.
 

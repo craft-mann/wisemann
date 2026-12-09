@@ -37,11 +37,11 @@ Startup and idle memory were re-measured on the signed 0.2.0 app (below). Search
 | NFR-PERF-01 startup to interactive (logged by the app) | 265 ms (0.2.0, throwaway profile; 0.1.0: about 170 ms) | 1.5 s |
 | NFR-PERF-03 hybrid search at 100,000 passages, reranker excluded (`crates/wm-retrieve/tests/scale.rs`, run with `--ignored`) | p95 47 ms | 400 ms |
 | NFR-PERF-05 idle memory, app (main process, 25 s after start, no collection) | 121 MB (0.1.0: 114 MB) | 250 MB |
-| NFR-PERF-06 bundle size | about 297 MB (0.1.0: 295 MB, DMG 117 MB) | 60 MB, **not met**; accepted again for 0.2.0. Both binaries embed llama.cpp and LanceDB; the maintainer decided the daemon stays a separate binary, so the spec target needs amending (proposal: at most 300 MB, 60 MB stretch) |
+| NFR-PERF-06 bundle size | about 297 MB (0.1.0: 295 MB, DMG 117 MB) | Amended 9 Dec 2026 to 300 MB (60 MB stretch); **met**. Earlier: 60 MB, not met, accepted for 0.2.0. Both binaries embed llama.cpp and LanceDB; the maintainer decided the daemon stays a separate binary, so the spec target needs amending (proposal: at most 300 MB, 60 MB stretch) |
 | NFR-PERF-08 `wisemann status` | about 0 s | 100 ms |
 | NFR-QUAL-01 citation precision (held-out set, Qwen3 8B + reranker, Careful mode on) | 90.6% of 32 (0.2.0: 92.3% of 26; 0.1.0: 89.7% of 29 on SQuAD 2.0) | 95%, **not met** |
 | NFR-QUAL-02 unanswerable questions | off-topic 15/15; false-premise 6 of 8 (75.0%; 0.2.0: 62.5%) | 90%, **not met** for false-premise |
-| NFR-PERF-04 indexing speed (`wm-eval --index-only`, M4 Pro, 0.2.2) | 5.8 pages/s, peak memory in `eval-results.md`; compute-bound (embedding about 7,000 tokens/s) | 10 pages/s, **not met**; spec target to be decided by the owner |
+| NFR-PERF-04 indexing speed (`wm-eval --index-only`, M4 Pro, 0.2.2) | 5.8 pages/s, peak memory in `eval-results.md`; compute-bound (embedding about 7,000 tokens/s) | Amended 9 Dec 2026 to 5 pages/s on the reference machine (30 and 10 are stretch); **met**, floor machine to be measured in 0.2.3 |
 | NFR-PERF-02, 07 time to first token, frame time | not measured | |
 
 Sample sizes are small and single-seed; see `docs/development/m4-notes.md`.

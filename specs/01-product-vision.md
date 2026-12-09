@@ -57,7 +57,7 @@ LM Studio is a model runner for enthusiasts. WiseMann is a private, friendly kno
 | --- | --- |
 | Small local models give wrong answers | Strict citation mode, reranking, and "not found" when retrieval finds nothing relevant |
 | LM Studio or Ollama add persistent RAG | Stay focused on friendliness, citations and back-office workflows; WiseMann can still use them as engines |
-| Document parsing quality (scans, tables) | Clear per-file status; OCR in v1 |
+| Document parsing quality (scans, tables) | Clear per-file status; OCR (moved up from v1 to 0.2.3, 9 Dec 2026) |
 | Non-technical users stuck on model setup | Automatic hardware check and one recommended model; plain-language errors |
 | Maintainer burnout | Small core, clear crate boundaries |
 

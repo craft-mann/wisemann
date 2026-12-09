@@ -71,11 +71,13 @@ fn when(ts: i64, locale: &str) -> String {
 #[component]
 fn CopyBlock(text: &'static str, t: Memo<Strings>) -> impl IntoView {
     let copied = RwSignal::new(false);
+    let alive = core::Alive::new();
     let copy = move |_| {
         if let Some(w) = web_sys::window() {
             let promise = w.navigator().clipboard().write_text(text);
+            let alive = alive.clone();
             spawn_local(async move {
-                if wasm_bindgen_futures::JsFuture::from(promise).await.is_ok() {
+                if wasm_bindgen_futures::JsFuture::from(promise).await.is_ok() && alive.ok() {
                     copied.set(true);
                 }
             });
@@ -94,18 +96,24 @@ fn CopyBlock(text: &'static str, t: Memo<Strings>) -> impl IntoView {
 fn Agents(store: Store, t: Memo<Strings>) -> impl IntoView {
     let clients = RwSignal::new(Vec::<AgentClient>::new());
     let activity = RwSignal::new(Vec::<ActivityEntry>::new());
+    // The poll's requests can end after this tab is closed: they check before writing.
+    let alive = StoredValue::new(core::Alive::new());
     let refresh = move || {
         if !core::available() {
             return;
         }
+        // Called after an `await` too (`act`): the tab may be gone, and then so is the stored flag.
+        let Some(alive) = alive.try_get_value() else {
+            return;
+        };
         spawn_local(async move {
             if let Ok(v) = core::action("agent_client_list", Value::Null).await {
-                if let Ok(l) = serde_json::from_value(v) {
+                if let (true, Ok(l)) = (alive.ok(), serde_json::from_value(v)) {
                     clients.set(l);
                 }
             }
             if let Ok(v) = core::action("agent_activity_list", json!({ "limit": 30 })).await {
-                if let Ok(l) = serde_json::from_value(v) {
+                if let (true, Ok(l)) = (alive.ok(), serde_json::from_value(v)) {
                     activity.set(l);
                 }
             }
@@ -248,9 +256,12 @@ pub fn SettingsScreen(
     let confirm_wipe = RwSignal::new(false);
     let status = RwSignal::new(None::<AgentStatus>);
     if core::available() {
+        let alive = core::Alive::new();
         spawn_local(async move {
             if let Ok(v) = core::action("agent_status", Value::Null).await {
-                status.set(serde_json::from_value(v).ok());
+                if alive.ok() {
+                    status.set(serde_json::from_value(v).ok());
+                }
             }
         });
     }

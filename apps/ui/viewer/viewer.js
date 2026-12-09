@@ -48,8 +48,9 @@ function highlight(layer, quote) {
   return null;
 }
 
-async function draw(host, pageNo, scale, quote, token) {
-  const page = await doc.getPage(pageNo);
+// `d` is the document this call started with: `doc` itself can be closed or replaced while a page renders.
+async function draw(d, host, pageNo, scale, quote, token) {
+  const page = await d.getPage(pageNo);
   const base = page.getViewport({ scale: 1 });
   const width = Math.max(host.clientWidth - 32, 200);
   const vp = page.getViewport({ scale: (width / base.width) * scale });
@@ -89,7 +90,7 @@ async function draw(host, pageNo, scale, quote, token) {
     viewport: vp,
   });
   await text.render();
-  if (token !== generation) return { pages: doc.numPages, found: false };
+  if (token !== generation) return { pages: d.numPages, found: false };
 
   const mark = quote ? highlight(layer, quote) : null;
   host.replaceChildren(wrap);
@@ -111,32 +112,44 @@ async function draw(host, pageNo, scale, quote, token) {
     }
   }
   if (target) target.scrollIntoView({ block: "center", inline: "nearest" });
-  return { pages: doc.numPages, found: mark !== null, has_text: layer.childElementCount > 0 };
+  return { pages: d.numPages, found: mark !== null, has_text: layer.childElementCount > 0 };
 }
 
 window.wmViewer = {
   /** Load a PDF from bytes and draw `page` into `host` with `quote` marked. */
   async open(host, bytes, page, quote, scale) {
     const token = ++generation;
-    if (doc) await doc.destroy();
-    doc = await pdfjs.getDocument({
+    if (doc) {
+      const old = doc;
+      doc = null;
+      await old.destroy();
+    }
+    const loaded = await pdfjs.getDocument({
       data: bytes,
       isEvalSupported: false,
       enableScripting: false,
       useSystemFonts: false,
       disableFontFace: false,
     }).promise;
-    return draw(host, Math.min(Math.max(page, 1), doc.numPages), scale, quote, token);
+    // Closed, or another file opened, while this one loaded: do not keep it.
+    if (token !== generation) {
+      await loaded.destroy();
+      return { pages: 1, found: false };
+    }
+    doc = loaded;
+    return draw(loaded, host, Math.min(Math.max(page, 1), loaded.numPages), scale, quote, token);
   },
   /** Draw another page (or the same one at another zoom) of the loaded PDF. */
   async show(host, page, quote, scale) {
-    if (!doc) throw new Error("no document");
+    const d = doc;
+    if (!d) throw new Error("no document");
     const token = ++generation;
-    return draw(host, Math.min(Math.max(page, 1), doc.numPages), scale, quote, token);
+    return draw(d, host, Math.min(Math.max(page, 1), d.numPages), scale, quote, token);
   },
   async close() {
     generation++;
-    if (doc) await doc.destroy();
+    const old = doc;
     doc = null;
+    if (old) await old.destroy();
   },
 };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3 (in progress)
+
+- **Fix: tasks outliving their screen, all 64 read.** Every background task in the UI was read line by line (`docs/development/ui-task-audit.md`). Twenty could finish after their screen was gone and write to values that no longer existed (the same panic as in 0.2.2): copy and save buttons, the Ask screen's saved conversations and Careful switch, History, Compare, the AI models and onboarding polls, Settings' agent list, and the document viewer. They now check first.
+- **Fix: the document viewer when you switch fast.** Opening another source, changing page or closing while a file loads could show the older file or leave a PDF loaded. The newest request now wins, and a closed load frees its document.
+- Internal: the UI fuzz mock returns real citations and a PDF, and the walk exercises the viewer (`tests/manual/`); seeds 1 to 6 run clean.
+
 ## 0.2.2 (Dec 2026): fixes and stability
 
 - **Fix: "Any candidates strong in Python?" answered "not found".** A question that opened with "Any" or "Are there" was treated as a single-fact question, so the model wrote one generic sentence ("Yes, there are candidates...") that no single resume could back, and the source check rightly removed it. Such questions now get the same treatment as "Which candidates...": one match per line, each with its own citation, and 12 passages instead of 6 (so a list takes longer to write). Found on a real Candidates collection; with it, three phrasings of the question return cited lists. A broader prompt change was tried and reverted because it lowered answers on the dev questions (experiment 14).

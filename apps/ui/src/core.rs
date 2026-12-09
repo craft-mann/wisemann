@@ -87,6 +87,39 @@ impl Alive {
     }
 }
 
+/// `Alive` plus "newest request wins": for a screen that loads again and again (a search box, a viewer that
+/// switches files). `start()` before the request, `current(n)` after every `await`: false when the screen is
+/// gone or a newer request was started, so an old answer never overwrites a newer one.
+#[derive(Clone)]
+pub struct Latest {
+    alive: Alive,
+    seq: std::sync::Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl Latest {
+    /// Call while building the screen.
+    pub fn new() -> Self {
+        Self {
+            alive: Alive::new(),
+            seq: Default::default(),
+        }
+    }
+
+    /// A new request begins: every earlier one stops counting.
+    pub fn start(&self) -> u64 {
+        self.seq.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
+    }
+
+    /// Cancel every request in flight without starting one (the screen's content was closed).
+    pub fn cancel(&self) {
+        self.start();
+    }
+
+    pub fn current(&self, n: u64) -> bool {
+        self.alive.ok() && self.seq.load(std::sync::atomic::Ordering::Relaxed) == n
+    }
+}
+
 /// Wait `ms` milliseconds.
 pub async fn sleep(ms: i32) {
     let promise = js_sys::Promise::new(&mut |resolve, _| {

@@ -126,13 +126,22 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
     let zoom = RwSignal::new(1.0f64);
     // The element that had focus before the viewer opened: it gets focus back on close.
     let opener = StoredValue::new_local(None::<web_sys::HtmlElement>);
+    // A load or page change that ends after the viewer was closed, switched to another file or removed with its
+    // screen must not write the state: `current(n)` after every `await`.
+    let latest = core::Latest::new();
 
     let quote =
         move || target.with_untracked(|t| t.as_ref().map(|t| t.quote.clone()).unwrap_or_default());
 
     // A new target: reset, then load.
+    let loading = latest.clone();
     Effect::new(move |_| {
-        let Some(tg) = target.get() else { return };
+        let latest = loading.clone();
+        let Some(tg) = target.get() else {
+            latest.cancel();
+            return;
+        };
+        let mine = latest.start();
         opener.set_value(
             web_sys::window()
                 .and_then(|w| w.document())
@@ -148,11 +157,18 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
         }
         if !is_pdf(&tg.file_name) {
             spawn_local(async move {
-                match core::document_text(&tg.passage_id).await {
+                let loaded = core::document_text(&tg.passage_id).await;
+                if !latest.current(mine) {
+                    return;
+                }
+                match loaded {
                     Ok(d) if !d.changed && !d.blocks.is_empty() => {
                         state.set(State::Doc(Box::new(d)));
                         // Let the text mount, then bring the cited passage into view.
                         core::sleep(30).await;
+                        if !latest.current(mine) {
+                            return;
+                        }
                         if let Some(el) = web_sys::window()
                             .and_then(|w| w.document())
                             .and_then(|d| d.get_element_by_id("wm-view-mark"))
@@ -170,10 +186,17 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
         spawn_local(async move {
             // Let the overlay mount so the page host exists.
             core::sleep(30).await;
+            if !latest.current(mine) {
+                return;
+            }
             let Some(el) = host.get_untracked() else {
                 return;
             };
-            let bytes = match core::document_bytes(&tg.path).await {
+            let bytes = core::document_bytes(&tg.path).await;
+            if !latest.current(mine) {
+                return;
+            }
+            let bytes = match bytes {
                 Ok(b) => b,
                 Err(e) => {
                     state.set(State::Failed(match e.code {
@@ -184,27 +207,38 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
                     return;
                 }
             };
-            match pdf_open(&el, &bytes, tg.page.unwrap_or(1), &tg.quote, 1.0).await {
+            let opened = pdf_open(&el, &bytes, tg.page.unwrap_or(1), &tg.quote, 1.0).await;
+            if !latest.current(mine) {
+                return;
+            }
+            match opened {
                 Ok(v) => state.set(summary(&v)),
                 Err(_) => state.set(State::Failed("view-error")),
             }
         });
     });
 
-    // Another page or zoom of the loaded PDF.
+    // Another page or zoom of the loaded PDF. Quick clicks on next/previous start several draws: the last one counts.
+    let paging = latest.clone();
     Effect::new(move |_| {
+        let latest = paging.clone();
         let (p, z) = (page.get(), zoom.get());
         if !matches!(state.get_untracked(), State::Pdf { .. }) {
             return;
         }
         let q = quote();
+        let mine = latest.start();
         spawn_local(async move {
+            if !latest.current(mine) {
+                return;
+            }
             let Some(el) = host.get_untracked() else {
                 return;
             };
             // The mark belongs to the cited page only.
             let on_cited = target.with_untracked(|t| t.as_ref().and_then(|t| t.page)) == Some(p);
-            if let Ok(v) = pdf_show(&el, p, if on_cited { &q } else { "" }, z).await {
+            let shown = pdf_show(&el, p, if on_cited { &q } else { "" }, z).await;
+            if let (true, Ok(v)) = (latest.current(mine), shown) {
                 state.set(summary(&v));
             }
         });

@@ -167,18 +167,25 @@ pub fn ModelsScreen(store: Store, t: Memo<Strings>) -> impl IntoView {
     let catalog = RwSignal::new(Vec::<CatalogModel>::new());
     let installed = RwSignal::new(Vec::<InstalledModel>::new());
     let system = RwSignal::new(None::<SystemInfo>);
+    // The poll's requests can end after the screen is gone: they check before writing.
+    let alive = core::Alive::new();
+    let alive_sv = StoredValue::new(alive.clone());
     let refresh = move || {
         if !core::available() {
             return;
         }
+        // Called after an `await` too (`act`): the screen may be gone, and then so is the stored flag.
+        let Some(alive) = alive_sv.try_get_value() else {
+            return;
+        };
         spawn_local(async move {
             if let Ok(v) = core::action("catalog_list", Value::Null).await {
-                if let Ok(c) = serde_json::from_value(v) {
+                if let (true, Ok(c)) = (alive.ok(), serde_json::from_value(v)) {
                     catalog.set(c);
                 }
             }
             if let Ok(v) = core::action("model_list", Value::Null).await {
-                if let Ok(i) = serde_json::from_value(v) {
+                if let (true, Ok(i)) = (alive.ok(), serde_json::from_value(v)) {
                     installed.set(i);
                 }
             }
@@ -188,7 +195,9 @@ pub fn ModelsScreen(store: Store, t: Memo<Strings>) -> impl IntoView {
         refresh();
         spawn_local(async move {
             if let Ok(v) = core::action("system_info", Value::Null).await {
-                system.set(serde_json::from_value(v).ok());
+                if alive.ok() {
+                    system.set(serde_json::from_value(v).ok());
+                }
             }
         });
         // Poll so download progress moves; cheap when nothing is downloading.

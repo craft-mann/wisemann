@@ -104,6 +104,8 @@ pub fn HistoryScreen(
 ) -> impl IntoView {
     let query = RwSignal::new(String::new());
     let threads = RwSignal::new(Vec::<ThreadSummary>::new());
+    // Typing searches again at every key: only the newest answer may be shown, and none once the screen is gone.
+    let latest = core::Latest::new();
     let load = move |q: String| {
         if !core::available() {
             if crate::query("demo").is_some() {
@@ -111,6 +113,7 @@ pub fn HistoryScreen(
             }
             return;
         }
+        let (latest, mine) = (latest.clone(), latest.start());
         spawn_local(async move {
             let params = if q.trim().is_empty() {
                 json!({ "limit": 200 })
@@ -118,7 +121,7 @@ pub fn HistoryScreen(
                 json!({ "query": q, "limit": 200 })
             };
             if let Ok(v) = core::action("thread_list", params).await {
-                if let Ok(l) = serde_json::from_value(v) {
+                if let (true, Ok(l)) = (latest.current(mine), serde_json::from_value(v)) {
                     threads.set(l);
                 }
             }

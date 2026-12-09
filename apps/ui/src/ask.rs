@@ -11,8 +11,6 @@ use wm_types::{Answer, AppError, Collection, ErrorCode, SourceCard};
 use crate::answer::{excerpt, segments, Seg};
 use crate::core;
 use crate::icons::{icon_svg, Icon};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 use wm_types::ThreadSummary;
 
 /// One exchange on screen.
@@ -199,6 +197,8 @@ fn AnswerView(
         format!("{}.md", if slug.is_empty() { "answer" } else { &slug })
     };
     let (copied, saved) = (RwSignal::new(false), RwSignal::new(false));
+    // These cards are rebuilt when the answers change: a copy or save that ends after that touches nothing.
+    let alive = core::Alive::new();
     let ids = (answer.thread_id.clone(), answer.message_id.clone());
     // Comparing needs two or more cited passages.
     let can_compare = answer.citations.len() >= 2;
@@ -249,12 +249,12 @@ fn AnswerView(
                     t.get_args("ask-searched", Some(&a))
                 })}
                 <button type="button" class="wm-btn wm-btn--sm wm-btn--ghost" style="margin-left: var(--wm-space-3)" on:click={
-                    let md = md.clone();
+                    let (md, alive) = (md.clone(), alive.clone());
                     move |_| {
-                        let md = md.clone();
+                        let (md, alive) = (md.clone(), alive.clone());
                         spawn_local(async move {
                             if let Some(w) = web_sys::window() {
-                                if wasm_bindgen_futures::JsFuture::from(w.navigator().clipboard().write_text(&md)).await.is_ok() {
+                                if wasm_bindgen_futures::JsFuture::from(w.navigator().clipboard().write_text(&md)).await.is_ok() && alive.ok() {
                                     copied.set(true);
                                 }
                             }
@@ -264,11 +264,11 @@ fn AnswerView(
                     {move || t.with(|t| t.get(if copied.get() { "ask-copied" } else { "ask-copy" }))}
                 </button>
                 <button type="button" class="wm-btn wm-btn--sm wm-btn--ghost" on:click={
-                    let (md, name) = (md.clone(), file_name.clone());
+                    let (md, name, alive) = (md.clone(), file_name.clone(), alive.clone());
                     move |_| {
-                        let (md, name) = (md.clone(), name.clone());
+                        let (md, name, alive) = (md.clone(), name.clone(), alive.clone());
                         spawn_local(async move {
-                            if core::save_text(&name, &md).await {
+                            if core::save_text(&name, &md).await && alive.ok() {
                                 saved.set(true);
                             }
                         });
@@ -324,16 +324,16 @@ pub fn AskScreen(
     let days = RwSignal::new(0u32); // 0 = any date
     let menu = RwSignal::new(0u8); // 0 closed, 1 types, 2 date
     let type_options: Vec<String> = collection.stats.types.keys().cloned().collect();
-    let alive = Arc::new(AtomicBool::new(true));
+    let alive = core::Alive::new();
     // The answer is written by a task that can outlive this screen (the user opens History while it works);
     // it must not touch the screen's signals once they are gone.
     let mounted = alive.clone();
+    // The same flag for closures that must stay `Copy`.
+    let mounted_sv = StoredValue::new(alive.clone());
     {
         let live = alive.clone();
         core::listen_ask_progress(move |req, kind, data| {
-            if !live.load(Ordering::Relaxed)
-                || request.get_untracked().as_deref() != Some(req.as_str())
-            {
+            if !live.ok() || request.get_untracked().as_deref() != Some(req.as_str()) {
                 return;
             }
             match kind.as_str() {
@@ -350,7 +350,6 @@ pub fn AskScreen(
                 _ => {}
             }
         });
-        on_cleanup(move || alive.store(false, Ordering::Relaxed));
     }
     let busy = Memo::new(move |_| {
         turns
@@ -363,9 +362,10 @@ pub fn AskScreen(
     let strict = RwSignal::new(collection.strict_citations);
     // Careful mode is a global setting (on unless the saved settings say otherwise).
     let careful = RwSignal::new(true);
+    let screen = alive.clone();
     spawn_local(async move {
         if let Ok(s) = core::action("settings_get", json!({})).await {
-            if let Some(v) = s.get("careful").and_then(|v| v.as_bool()) {
+            if let (true, Some(v)) = (screen.ok(), s.get("careful").and_then(|v| v.as_bool())) {
                 careful.set(v);
             }
         }
@@ -377,10 +377,14 @@ pub fn AskScreen(
         if !core::available() {
             return;
         }
+        let screen = mounted_sv.get_value();
         spawn_local(async move {
             let Ok(v) = core::action("thread_get", json!({ "id": tid })).await else {
                 return;
             };
+            if !screen.ok() {
+                return;
+            }
             let Ok(th) = serde_json::from_value::<wm_types::Thread>(v) else {
                 return;
             };
@@ -436,11 +440,12 @@ pub fn AskScreen(
             return;
         }
         let cid = collection_id.get_value();
+        let screen = mounted_sv.get_value();
         spawn_local(async move {
             if let Ok(v) =
                 core::action("thread_list", json!({ "collection": cid, "limit": 50 })).await
             {
-                if let Ok(l) = serde_json::from_value(v) {
+                if let (true, Ok(l)) = (screen.ok(), serde_json::from_value(v)) {
                     threads.set(l);
                 }
             }
@@ -480,7 +485,7 @@ pub fn AskScreen(
             spawn_local(async move {
                 let gone = {
                     let m = mounted.clone();
-                    move || !m.load(Ordering::Relaxed)
+                    move || !m.ok()
                 };
                 let res = if core::available() {
                     core::ask_stream(&req, &id, &q, th.as_deref(), filter).await

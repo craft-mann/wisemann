@@ -4,7 +4,7 @@ members = ["crates/*", "apps/ui", "apps/desktop"]
 # apps/desktop (Tauri) and apps/ui (Leptos, wasm32) join the workspace in their own tasks.
 
 [workspace.package]
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 license = "Apache-2.0"
 publish = false

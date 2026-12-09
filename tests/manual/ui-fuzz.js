@@ -13,6 +13,7 @@ async ({ seed = +new URLSearchParams(location.search).get('seed') || 1, steps = 
   let step = 0;
   let last = '';
   const trail = [];
+  let viewerOpen = 0, viewerPdf = 0, citations = 0;
   const origError = console.error;
   console.error = (...a) => {
     errors.push({ step, last, trail: trail.slice(-6), msg: String(a[0]).replace(/panicked at \S+\n/, '').slice(0, 200) });
@@ -36,10 +37,42 @@ async ({ seed = +new URLSearchParams(location.search).get('seed') || 1, steps = 
   ];
   const words = ['hello', 'What is the release plan?', 'Who is the CEO?', 'Lương thử việc?', 'leave days', ''];
 
+  // Viewer steps (B2): open a cited file, change page, Esc, switch to another answer or citation while it
+  // loads, close during the load. They run often, since the viewer is where a task most easily outlives its screen.
+  const opens = () => [...document.querySelectorAll('.wm-source a[href="#"], a.wm-citation')].filter(visible);
+  const viewerStep = () => {
+    const open = !!document.querySelector('.wm-viewer');
+    const r2 = rnd();
+    if (!open || r2 < 0.3) {
+      const o = opens();
+      if (o.length) { const el = pick(o); last = 'open citation ' + (el.textContent || '').trim().slice(0, 20); el.click(); return true; }
+      // No citation on screen yet: ask a question so there are some.
+      const ta = document.querySelector('textarea#ask, textarea');
+      if (ta && visible(ta) && !document.querySelector('.wm-chat [role=status], .wm-thinking')) {
+        last = 'ask a question';
+        ta.focus(); ta.value = 'What is the notice period?'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+        ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        return true;
+      }
+      return false;
+    }
+    if (r2 < 0.55) {
+      const b = [...document.querySelectorAll('.wm-viewer button[aria-label]')].filter(visible);
+      if (b.length) { const el = pick(b); last = 'viewer ' + el.getAttribute('aria-label'); el.click(); return true; }
+    }
+    if (r2 < 0.8) { last = 'viewer key Escape'; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; }
+    const k = pick(['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp']);
+    last = 'viewer key ' + k;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    return true;
+  };
+
   for (step = 1; step <= steps; step++) {
     const r = rnd();
     try {
-      if (r < 0.6) {
+      if (r < 0.3 && viewerStep()) {
+        // done
+      } else if (r < 0.6) {
         const c = controls();
         if (c.length) {
           const el = pick(c);
@@ -64,6 +97,8 @@ async ({ seed = +new URLSearchParams(location.search).get('seed') || 1, steps = 
     } catch (e) {
       errors.push({ step, last, msg: 'thrown: ' + String(e).slice(0, 160) });
     }
+    if (document.querySelector('.wm-viewer')) { viewerOpen++; if (document.querySelector('.wm-pdf-page')) viewerPdf++; }
+    citations = Math.max(citations, document.querySelectorAll('.wm-source').length);
     trail.push(step + ':' + last);
     await sleep(60 + Math.floor(rnd() * 120));
   }
@@ -73,5 +108,5 @@ async ({ seed = +new URLSearchParams(location.search).get('seed') || 1, steps = 
   window.removeEventListener('unhandledrejection', onErr);
   const distinct = [];
   for (const e of errors) if (!e.msg.startsWith('uncaught') && !distinct.some((d) => d.last === e.last)) distinct.push(e);
-  return { seed, steps, total: errors.length, distinct: distinct.slice(0, 12), heading: document.querySelector('h1,h2')?.textContent };
+  return { seed, steps, viewerOpenSteps: viewerOpen, viewerPdfSteps: viewerPdf, maxSourceCards: citations, total: errors.length, distinct: distinct.slice(0, 12), heading: document.querySelector('h1,h2')?.textContent };
 }

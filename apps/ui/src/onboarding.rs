@@ -81,14 +81,21 @@ pub fn Onboarding(
     let name = RwSignal::new(String::new());
     let folder = RwSignal::new(None::<String>);
     let busy = RwSignal::new(false);
+    // Every task below can end after this screen is gone (it is removed as soon as the first collection exists).
+    let alive = core::Alive::new();
+    let alive_sv = StoredValue::new(alive.clone());
 
     let refresh = move || {
         if !core::available() {
             return;
         }
+        let Some(alive) = alive_sv.try_get_value() else {
+            return;
+        };
         spawn_local(async move {
             if let Ok(v) = core::action("catalog_list", Value::Null).await {
-                if let Ok(c) = serde_json::from_value::<Vec<CatalogModel>>(v) {
+                if let (true, Ok(c)) = (alive.ok(), serde_json::from_value::<Vec<CatalogModel>>(v))
+                {
                     if chosen.get_untracked().is_none() {
                         chosen.set(
                             c.iter()
@@ -100,7 +107,7 @@ pub fn Onboarding(
                 }
             }
             if let Ok(v) = core::action("model_list", Value::Null).await {
-                if let Ok(i) = serde_json::from_value(v) {
+                if let (true, Ok(i)) = (alive.ok(), serde_json::from_value(v)) {
                     installed.set(i);
                 }
             }
@@ -114,9 +121,12 @@ pub fn Onboarding(
                 h.clear();
             }
         });
+        let screen = alive.clone();
         spawn_local(async move {
             if let Ok(v) = core::action("system_info", Value::Null).await {
-                system.set(serde_json::from_value(v).ok());
+                if screen.ok() {
+                    system.set(serde_json::from_value(v).ok());
+                }
             }
         });
     }
@@ -192,6 +202,7 @@ pub fn Onboarding(
             n
         };
         let path = folder.get_untracked().filter(|_| with_folder);
+        let alive = alive_sv.get_value();
         spawn_local(async move {
             let mut id = None;
             if with_folder
@@ -213,7 +224,10 @@ pub fn Onboarding(
                     }
                 }
             }
-            busy.set(false);
+            // `busy` is this screen's; `collections` and `on_done` belong to the app and stay valid.
+            if alive.ok() {
+                busy.set(false);
+            }
             on_done.run(id);
         });
     };
@@ -331,9 +345,12 @@ pub fn Onboarding(
                                         prop:value=move || name.get() on:input=move |ev| name.set(event_target_value(&ev)) />
                                 </div>
                                 <div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--wm-space-3)">
-                                    <button type="button" class="wm-btn" on:click=move |_| spawn_local(async move {
-                                        if let Some(p) = core::pick_paths(true).await.into_iter().next() { folder.set(Some(p)); }
-                                    })>
+                                    <button type="button" class="wm-btn" on:click=move |_| {
+                                        let alive = alive_sv.get_value();
+                                        spawn_local(async move {
+                                            if let (true, Some(p)) = (alive.ok(), core::pick_paths(true).await.into_iter().next()) { folder.set(Some(p)); }
+                                        })
+                                    }>
                                         <span class="wm-icon" aria-hidden="true" inner_html=icon_svg(Icon::FolderPlus, 18)></span>
                                         {move || t.with(|t| t.get("onb-coll-choose"))}
                                     </button>

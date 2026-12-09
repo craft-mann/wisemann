@@ -128,9 +128,14 @@ fn markdown(c: &Comparison, untitled: &str) -> String {
 pub fn CompareScreen(message: String, t: Memo<Strings>, on_back: Callback<()>) -> impl IntoView {
     let result = RwSignal::new(None::<Result<Comparison, ()>>);
     let copied = RwSignal::new(false);
+    let alive = core::Alive::new();
     if core::available() {
+        let alive = alive.clone();
         spawn_local(async move {
             let r = core::action("compare", json!({ "message": message })).await;
+            if !alive.ok() {
+                return;
+            }
             result.set(Some(
                 r.ok()
                     .and_then(|v| serde_json::from_value::<Comparison>(v).ok())
@@ -138,8 +143,12 @@ pub fn CompareScreen(message: String, t: Memo<Strings>, on_back: Callback<()>) -
             ));
         });
     } else if crate::query("demo").is_some() {
+        let alive = alive.clone();
         spawn_local(async move {
             core::sleep(900).await;
+            if !alive.ok() {
+                return;
+            }
             result.set(Some(Ok(demo())));
         });
     }
@@ -148,8 +157,9 @@ pub fn CompareScreen(message: String, t: Memo<Strings>, on_back: Callback<()>) -
             return;
         };
         let md = t.with_untracked(|t| markdown(&c, &t.get("cmp-title-default")));
+        let alive = alive.clone();
         spawn_local(async move {
-            if core::save_text("comparison.md", &md).await {
+            if core::save_text("comparison.md", &md).await && alive.ok() {
                 copied.set(true);
             }
         });

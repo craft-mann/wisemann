@@ -16,6 +16,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+mod ocr;
 mod set;
 
 use serde::Deserialize;
@@ -75,6 +76,9 @@ pub(crate) struct Args {
     no_check: bool,
     /// Only index `--corpus` and report throughput and memory (NFR-PERF-04), no questions.
     index_only: bool,
+    /// Recognise every file in this folder with Vision and print the character error rate against `<folder>/../scans-truth`
+    /// (NFR-QUAL-03). No models needed.
+    ocr_cer: Option<PathBuf>,
     /// Ask `--probe-question` in an existing data directory (a copy of someone's profile) and print what
     /// happened at each stage.
     probe: Option<PathBuf>,
@@ -106,6 +110,7 @@ fn args() -> Args {
         only: vec![],
         no_check: false,
         index_only: false,
+        ocr_cer: None,
         probe: None,
         probe_collection: String::new(),
         probe_question: String::new(),
@@ -127,6 +132,7 @@ fn args() -> Args {
             "--verbose" => a.verbose = true,
             "--no-check" => a.no_check = true,
             "--index-only" => a.index_only = true,
+            "--ocr-cer" => a.ocr_cer = Some(v().into()),
             "--probe" => a.probe = Some(v().into()),
             "--probe-collection" => a.probe_collection = v(),
             "--probe-question" => a.probe_question = v(),
@@ -145,7 +151,7 @@ fn args() -> Args {
 }
 
 fn usage(bad: &str) -> ! {
-    eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank] [--verbose] [--no-check] [--set [--questions DIR] [--corpus DIR] [--split dev|held|all] [--lang en|vi|all]]");
+    eprintln!("unknown or incomplete option {bad}\nusage: wm-eval [--data F] [--models DIR] [--model ID] [--articles N] [--per-article N] [--seed N] [--out FILE] [--rerank] [--verbose] [--no-check] [--ocr-cer SCANS_DIR] [--set [--questions DIR] [--corpus DIR] [--split dev|held|all] [--lang en|vi|all]]");
     std::process::exit(2);
 }
 
@@ -338,6 +344,10 @@ struct Row {
 #[tokio::main]
 async fn main() {
     let a = args();
+    if let Some(dir) = &a.ocr_cer {
+        ocr::run(dir);
+        return;
+    }
     if a.index_only {
         index_only(&a).await;
         return;

@@ -87,7 +87,10 @@ int wm_ocr_pdf_page(const char *path, unsigned page, char **out) {
         if (!ctx) { CGPDFDocumentRelease(doc); return 3; }
         CGContextSetRGBFillColor(ctx, 1, 1, 1, 1);
         CGContextFillRect(ctx, CGRectMake(0, 0, pw, ph));
-        CGContextConcatCTM(ctx, CGPDFPageGetDrawingTransform(pg, kCGPDFCropBox, CGRectMake(0, 0, pw, ph), 0, true));
+        // The drawing transform fits the crop box into a rectangle but never enlarges it, so scale first and fit it
+        // into the page's own size in points: the page then fills the bitmap at `scale` pixels per point.
+        CGContextScaleCTM(ctx, scale, scale);
+        CGContextConcatCTM(ctx, CGPDFPageGetDrawingTransform(pg, kCGPDFCropBox, CGRectMake(0, 0, w, h), 0, true));
         CGContextDrawPDFPage(ctx, pg);
         CGImageRef img = CGBitmapContextCreateImage(ctx);
         CGContextRelease(ctx);

@@ -1,0 +1,5 @@
+Lịch trình tuyến xe buýt 42, các ngày trong tuần
+
+Chuyến đầu tiên rời ga Trung tâm lúc 6 giờ 10 và chuyến cuối lúc 22 giờ 40. Xe chạy 15 phút một chuyến từ 7 giờ đến 19 giờ, và 30 phút một chuyến vào các giờ khác.
+
+Vé lượt giá 12.000 đồng và có giá trị trong 90 phút. Trẻ em dưới 6 tuổi được đi miễn phí. Vé ngày giá 35.000 đồng.

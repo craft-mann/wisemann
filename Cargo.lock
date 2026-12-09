@@ -10554,6 +10554,7 @@ dependencies = [
  "tokio",
  "wm-core",
  "wm-daemon",
+ "wm-ocr-apple",
  "wm-types",
 ]
 

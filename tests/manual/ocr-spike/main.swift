@@ -122,6 +122,10 @@ func wer(_ truth: String, _ got: String) -> Double {
     return Double(lev(t, g)) / Double(max(t.count, 1))
 }
 
+if CommandLine.arguments.count > 2 && CommandLine.arguments[1] == "--make-eval" {
+    makeEvalSet(CommandLine.arguments[2])
+    exit(0)
+}
 let outDir = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "/tmp/ocr-spike"
 try? FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
 print("Vision languages (accurate):", (try? VNRecognizeTextRequest().supportedRecognitionLanguages()) ?? [])

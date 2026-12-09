@@ -1,0 +1,5 @@
+Route 42 timetable, weekdays
+
+The first bus leaves Central Station at 6:10 and the last at 22:40. Buses run every 15 minutes between 7 and 19, and every 30 minutes at other times.
+
+A single ticket costs 2 dollars 50 and is valid for 90 minutes. Children under 6 travel free. A day pass costs 7 dollars.

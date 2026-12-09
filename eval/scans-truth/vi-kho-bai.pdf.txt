@@ -1,0 +1,5 @@
+Kho Hải Cảng: thông báo cho khách thuê
+
+Kho số 14B có giá thuê 1.900.000 đồng mỗi tháng, thanh toán vào ngày mùng 3 hằng tháng bằng chuyển khoản. Nếu trễ quá 10 ngày sẽ bị tính thêm phí 240.000 đồng. Khách được vào kho từ 7 giờ sáng đến 9 giờ tối.
+
+Mã cổng sẽ đổi vào ngày 1 tháng 3. Mã mới được gửi bằng tin nhắn đến số điện thoại ghi trong hợp đồng. Người làm mất chìa khóa phải trả 300.000 đồng để làm chìa mới.

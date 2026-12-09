@@ -58,6 +58,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "0006_vector_ledger",
         include_str!("../migrations/0006_vector_ledger.sql"),
     ),
+    (
+        "0007_recognised",
+        include_str!("../migrations/0007_recognised.sql"),
+    ),
 ];
 
 fn migrate(conn: &mut Connection) -> Result<(), AppError> {

@@ -61,10 +61,21 @@ async fn the_corpus_indexes_with_locations_and_statuses() {
     let by = |name: &str| files.iter().find(|f| f.path.ends_with(name)).unwrap();
     assert_eq!(by("handbook.pdf").status, "ok");
     assert_eq!(by("handbook.pdf").pages, Some(2));
-    assert_eq!(by("scan.pdf").status, "needs_ocr", "FR-COL-05");
-    assert_eq!(by("image.png").status, "unsupported");
+    // Blank scanned pages: recognised (and found empty) where Vision exists, flagged otherwise (FR-COL-05, FR-COL-08).
+    let ocr = wm_ocr_apple::available();
     assert_eq!(
-        by("image.png").error_code.as_deref(),
+        by("scan.pdf").status,
+        if ocr { "ok" } else { "needs_ocr" },
+        "FR-COL-05"
+    );
+    // A picture that cannot be read is skipped with a reason; the rest of the collection still indexed.
+    assert_eq!(by("broken.png").status, "needs_ocr", "FR-COL-08");
+    if ocr {
+        assert_eq!(by("broken.png").error_code.as_deref(), Some("OCR_FAILED"));
+    }
+    assert_eq!(by("drawing.gif").status, "unsupported");
+    assert_eq!(
+        by("drawing.gif").error_code.as_deref(),
         Some("UNSUPPORTED_TYPE")
     );
     for ok in [
@@ -96,8 +107,11 @@ async fn the_corpus_indexes_with_locations_and_statuses() {
 
     // FR-COL-07: the numbers match the database.
     let s = &d.collection_list().await.unwrap()[0].stats;
-    assert_eq!((s.sources, s.files, s.pending), (1, 10, 0));
-    assert_eq!((s.needs_ocr, s.unsupported, s.failed), (1, 1, 0));
+    assert_eq!((s.sources, s.files, s.pending), (1, 11, 0));
+    assert_eq!(
+        (s.needs_ocr, s.unsupported, s.failed),
+        (if ocr { 1 } else { 2 }, 1, 0)
+    );
     assert_eq!(s.types["pdf"], 2);
     assert!(s.passages >= 9 && s.last_indexed.is_some());
 }
@@ -114,7 +128,7 @@ async fn a_changed_file_is_the_only_one_re_read() {
         .await
         .unwrap();
     let first = indexer.sync(&src, false).await.unwrap();
-    assert_eq!(first.added, 10);
+    assert_eq!(first.added, 11);
 
     let again = indexer.sync(&src, false).await.unwrap();
     assert_eq!(
@@ -122,7 +136,7 @@ async fn a_changed_file_is_the_only_one_re_read() {
         (0, 0, 0),
         "nothing to do"
     );
-    assert_eq!(again.unchanged, 10);
+    assert_eq!(again.unchanged, 11);
 
     // Edit one file, delete another, add a third.
     std::fs::write(
@@ -135,7 +149,7 @@ async fn a_changed_file_is_the_only_one_re_read() {
     let s = indexer.sync(&src, false).await.unwrap();
     assert_eq!(
         (s.added, s.changed, s.removed, s.unchanged),
-        (1, 1, 1, 8),
+        (1, 1, 1, 9),
         "FR-COL-04"
     );
 
@@ -611,4 +625,78 @@ async fn document_text_gives_the_whole_file_and_where_the_passage_is() {
 
     let e = d.document_text("no-such-passage").await.unwrap_err();
     assert_eq!(e.code, wm_types::ErrorCode::NotFound);
+}
+
+/// FR-COL-08: scanned pages and photos are recognised, chunked like any text, marked `recognised`, and the
+/// text documents of the same folder are not held back.
+#[tokio::test]
+async fn scans_and_photos_are_recognised_and_marked() {
+    if !wm_ocr_apple::available() {
+        return;
+    }
+    let (data, docs) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    copy_corpus(docs.path());
+    let scans = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/scans");
+    for n in ["photo-en.jpg", "photo-vi.jpg", "scan-vi.pdf"] {
+        std::fs::copy(scans.join(n), docs.path().join(n)).unwrap();
+    }
+    let d = daemon(data.path(), 2000).await;
+    let c = d.collection_create("Work").await.unwrap();
+    d.source_add("work", docs.path().to_str().unwrap(), true)
+        .await
+        .unwrap();
+    idle(&d).await;
+    let files = d.collection_files(&c.id, None).await.unwrap();
+    let by = |name: &str| files.iter().find(|f| f.path.ends_with(name)).unwrap();
+    for n in ["photo-en.jpg", "photo-vi.jpg", "scan-vi.pdf"] {
+        assert_eq!(by(n).status, "ok", "{n}");
+        assert!(by(n).passages > 0, "{n} has passages");
+    }
+    let text_of = |id: String| {
+        let d = &d;
+        async move {
+            d.store()
+                .passages_of(&id)
+                .await
+                .unwrap()
+                .into_iter()
+                .map(|(_, _, t)| t)
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+        }
+    };
+    assert!(text_of(by("photo-en.jpg").id.clone())
+        .await
+        .contains("two tablets in 24 hours"));
+    assert!(text_of(by("scan-vi.pdf").id.clone())
+        .await
+        .contains("18.500.000 đồng"));
+
+    // The passages carry the mark, with the page of the scan; a text file's do not.
+    let scan = d.store().passages_of(&by("scan-vi.pdf").id).await.unwrap();
+    assert!(scan.iter().all(|(page, _, _)| *page == Some(1)));
+    let refs = d
+        .store()
+        .passage_refs(&[first_passage_id(&d, &by("scan-vi.pdf").id).await])
+        .await
+        .unwrap();
+    assert!(refs[0].recognised);
+    let refs = d
+        .store()
+        .passage_refs(&[first_passage_id(&d, &by("notes.md").id).await])
+        .await
+        .unwrap();
+    assert!(!refs[0].recognised);
+
+    // The viewer's and the agents' view of a cited passage says so too.
+    let view = d
+        .document_view(&first_passage_id(&d, &by("photo-vi.jpg").id).await)
+        .await
+        .unwrap();
+    assert!(view.recognised && view.kind == "jpg");
+}
+
+async fn first_passage_id(d: &Daemon, file_id: &str) -> String {
+    d.store().passage_ids_of(file_id).await.unwrap().remove(0)
 }

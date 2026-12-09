@@ -513,6 +513,7 @@ mod tests {
             span_end: 0,
             verified: true,
             file_changed: false,
+            recognised: false,
         };
         let gold = vec![Ref {
             file: "a.md".into(),

@@ -9,6 +9,8 @@ pub struct Chunk {
     pub char_start: usize,
     pub char_end: usize,
     pub token_count: usize,
+    /// The text came from text recognition (a scan), so it may contain mistakes (FR-COL-08).
+    pub recognised: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -36,7 +38,7 @@ pub fn chunk(blocks: &[Block], opts: ChunkOptions) -> Vec<Chunk> {
     let mut base = 0usize;
     let mut out: Vec<Chunk> = vec![];
     let mut run: Vec<(&str, usize, usize)> = vec![]; // word, char_start, char_end
-    let mut run_key: Option<(Option<u32>, Option<String>)> = None;
+    let mut run_key: Option<(Option<u32>, Option<String>, bool)> = None;
     let mut run_md = false;
     // The file's text as the offsets see it (blocks joined by a blank line). Markdown passages are cut from
     // it as they are, so their line breaks survive; every other format is whitespace-normalised.
@@ -53,10 +55,12 @@ pub fn chunk(blocks: &[Block], opts: ChunkOptions) -> Vec<Chunk> {
     };
 
     let flush = |run: &mut Vec<(&str, usize, usize)>,
-                 key: &Option<(Option<u32>, Option<String>)>,
+                 key: &Option<(Option<u32>, Option<String>, bool)>,
                  md: bool,
                  out: &mut Vec<Chunk>| {
-        let Some((page, section)) = key else { return };
+        let Some((page, section, recognised)) = key else {
+            return;
+        };
         let step = opts.target_words.saturating_sub(opts.overlap_words).max(1);
         let mut i = 0;
         while i < run.len() {
@@ -76,6 +80,7 @@ pub fn chunk(blocks: &[Block], opts: ChunkOptions) -> Vec<Chunk> {
                 section: section.clone(),
                 char_start: slice[0].1,
                 char_end: slice[slice.len() - 1].2,
+                recognised: *recognised,
             });
             if end == run.len() {
                 break;
@@ -86,7 +91,7 @@ pub fn chunk(blocks: &[Block], opts: ChunkOptions) -> Vec<Chunk> {
     };
 
     for b in blocks {
-        let key = (b.page, b.section.clone());
+        let key = (b.page, b.section.clone(), b.recognised);
         if run_key.as_ref() != Some(&key) {
             flush(&mut run, &run_key, run_md, &mut out);
             run_key = Some(key);
@@ -117,6 +122,7 @@ mod tests {
             page,
             section: None,
             markdown: false,
+            recognised: false,
         }
     }
 
@@ -143,12 +149,14 @@ mod tests {
                 page: None,
                 section: None,
                 markdown: true,
+                recognised: false,
             },
             Block {
                 text: table.into(),
                 page: None,
                 section: None,
                 markdown: true,
+                recognised: false,
             },
         ];
         let c = chunk(&blocks, ChunkOptions::default());

@@ -20,6 +20,7 @@ wm-core.workspace = true
 wm-ipc.workspace = true
 wm-store.workspace = true
 wm-ingest = { path = "../wm-ingest" }
+wm-ocr-apple = { path = "../wm-ocr-apple" }
 notify = "8"
 wm-models = { path = "../wm-models" }
 wm-engine-llama = { path = "../wm-engine-llama" }

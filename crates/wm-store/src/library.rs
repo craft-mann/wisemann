@@ -26,6 +26,8 @@ pub struct NewPassage {
     pub char_start: usize,
     pub char_end: usize,
     pub token_count: usize,
+    /// Recognised from a scan (FR-COL-08).
+    pub recognised: bool,
 }
 
 fn not_found(what: &str) -> AppError {
@@ -421,7 +423,7 @@ impl Store {
             let tx = c.transaction()?;
             tx.execute("DELETE FROM passage WHERE file_id = ?", params![id])?;
             {
-                let mut ins = tx.prepare("INSERT INTO passage (id, file_id, ordinal, page, section, char_start, char_end, token_count, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")?;
+                let mut ins = tx.prepare("INSERT INTO passage (id, file_id, ordinal, page, section, char_start, char_end, token_count, text, recognised) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")?;
                 for (i, p) in passages.iter().enumerate() {
                     ins.execute(params![
                         new_id(),
@@ -432,7 +434,8 @@ impl Store {
                         p.char_start as i64,
                         p.char_end as i64,
                         p.token_count as i64,
-                        p.text
+                        p.text,
+                        p.recognised as i64
                     ])?;
                 }
             }
@@ -514,6 +517,17 @@ impl Store {
         self.run(move |c| {
             c.prepare("SELECT page, section, text FROM passage WHERE file_id = ? ORDER BY ordinal")?
                 .query_map(params![id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        })
+        .await
+    }
+
+    /// The ids of a file's passages, in reading order.
+    pub async fn passage_ids_of(&self, file_id: &str) -> AppResult<Vec<String>> {
+        let id = file_id.to_owned();
+        self.run(move |c| {
+            c.prepare("SELECT id FROM passage WHERE file_id = ? ORDER BY ordinal")?
+                .query_map(params![id], |r| r.get(0))?
                 .collect()
         })
         .await

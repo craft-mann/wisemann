@@ -484,6 +484,9 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
             if let Some(sec) = v["section"].as_str() {
                 head = format!("{head}  {sec}");
             }
+            if v["recognised"] == true {
+                head = format!("{head}  ({})", s.get("cli-recognised"));
+            }
             if v["file_exists"] == false {
                 head = format!("{head}\n{}", s.get("cli-document-missing"));
             }
@@ -619,15 +622,21 @@ fn render_comparison(v: &serde_json::Value, s: &wm_i18n::Strings) -> String {
             (None, Some(sec)) => format!(" · {sec}"),
             _ => String::new(),
         };
+        let scan = if c["recognised"] == true {
+            format!(" ({})", s.get("cli-recognised"))
+        } else {
+            String::new()
+        };
         let replaced = c["superseded_by"]
             .as_u64()
             .map(|n| format!(" ({} [{n}])", s.get("cli-compare-superseded")))
             .unwrap_or_default();
         out.push_str(&format!(
-            "[{}] {}{}{}\n",
+            "[{}] {}{}{}{}\n",
             c["n"],
             text(&c["file_name"]),
             loc,
+            scan,
             replaced
         ));
     }
@@ -657,7 +666,18 @@ fn render_answer(v: &serde_json::Value, s: &wm_i18n::Strings) -> String {
                 (None, Some(sec)) => format!(" · {sec}"),
                 _ => String::new(),
             };
-            out.push_str(&format!("\n[{}] {}{}", c["n"], text(&c["file_name"]), loc));
+            let scan = if c["recognised"] == true {
+                format!(" ({})", s.get("cli-recognised"))
+            } else {
+                String::new()
+            };
+            out.push_str(&format!(
+                "\n[{}] {}{}{}",
+                c["n"],
+                text(&c["file_name"]),
+                loc,
+                scan
+            ));
         }
     }
     if let Some(n) = v["removed_sentences"].as_u64().filter(|n| *n > 0) {

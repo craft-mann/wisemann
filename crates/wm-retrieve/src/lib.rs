@@ -202,6 +202,7 @@ mod tests {
                     char_start: 0,
                     char_end: text.len(),
                     token_count: 8,
+                    recognised: false,
                 }],
             )
             .await

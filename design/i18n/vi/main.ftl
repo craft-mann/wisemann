@@ -40,6 +40,7 @@ ask-filter-date = Mọi thời gian
 sources-title = Nguồn
 source-open = Mở tại đoạn này
 source-page = Trang { $page }
+source-recognised = Nhận dạng từ bản quét, có thể có lỗi
 source-missing = { $count } tài liệu không có điều khoản phù hợp
 
 ## Bộ sưu tập
@@ -195,6 +196,7 @@ action-ask-desc = Đặt câu hỏi về một bộ sưu tập. Câu trả lời
 action-thread_list-desc = Liệt kê các câu hỏi đã hỏi (cuộc trò chuyện), hoặc tìm kiếm theo nội dung đã hỏi hay đã trả lời.
 action-document_view-desc = Vị trí của đoạn trích dẫn trong tệp (trang, mục) và nội dung đoạn. Dùng mã đoạn từ nguồn của một câu trả lời.
 cli-document-page = trang { $page }
+cli-recognised = nhận dạng từ bản quét
 cli-document-missing = Tệp không còn ở vị trí đã lập chỉ mục.
 action-thread_get-desc = Hiển thị một cuộc trò chuyện: mọi câu hỏi, câu trả lời và các nguồn được trích dẫn.
 action-thread_delete-desc = Xóa một cuộc trò chuyện khỏi lịch sử.
@@ -289,7 +291,7 @@ col-f-locked = WiseMann sẽ thử lại khi ứng dụng kia đóng tệp.
 col-p-unsupported = Không hỗ trợ loại tệp
 col-f-unsupported = Xuất sang PDF hoặc Word.
 col-p-ocr = Cần OCR
-col-f-ocr = Chưa đọc được các trang quét.
+col-f-ocr = Không nhận dạng được chữ trong bản quét này.
 col-p-failed = Không đọc được
 col-f-failed = Thử lập chỉ mục lại bộ sưu tập.
 col-del-menu = Xóa bộ sưu tập…

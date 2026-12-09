@@ -23,6 +23,8 @@ pub enum Kind {
     Text,
     Html,
     Eml,
+    /// PNG, JPEG, HEIC or TIFF: read by text recognition (FR-COL-08).
+    Image,
 }
 
 impl Kind {
@@ -37,6 +39,7 @@ impl Kind {
             "txt" | "text" => Kind::Text,
             "html" | "htm" => Kind::Html,
             "eml" => Kind::Eml,
+            "png" | "jpg" | "jpeg" | "heic" | "heif" | "tif" | "tiff" => Kind::Image,
             _ => return None,
         })
     }
@@ -53,6 +56,7 @@ impl Kind {
             Kind::Text => "text/plain",
             Kind::Html => "text/html",
             Kind::Eml => "message/rfc822",
+            Kind::Image => "image/*",
         }
     }
 }

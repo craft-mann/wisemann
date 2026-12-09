@@ -246,6 +246,33 @@ impl Daemon {
             return Err(AppError::new(ErrorCode::NotFound, "passage"));
         };
         let (path, sha, id) = (PathBuf::from(&p.path), p.file_sha256.clone(), p.id.clone());
+        // A picture has no text to read again without running recognition once more: the viewer gets the
+        // recognised passage itself, marked whole (FR-COL-08).
+        if wm_ingest::Kind::from_path(&path) == Some(wm_ingest::Kind::Image) {
+            let same = tokio::task::spawn_blocking(move || {
+                wm_ingest::hash_file(&path).is_ok_and(|h| h == sha)
+            })
+            .await
+            .unwrap_or(false);
+            let len = p.text.chars().count();
+            return Ok(wm_types::DocumentText {
+                passage_id: id,
+                changed: !same,
+                blocks: if same {
+                    vec![wm_types::DocBlock {
+                        text: p.text,
+                        page: None,
+                        section: None,
+                        markdown: false,
+                        start: 0,
+                    }]
+                } else {
+                    vec![]
+                },
+                mark_start: 0,
+                mark_end: len,
+            });
+        }
         let blocks = tokio::task::spawn_blocking(move || {
             let same = wm_ingest::hash_file(&path).is_ok_and(|h| h == sha);
             if !same {
@@ -561,6 +588,7 @@ impl Backend for Daemon {
             page: p.page,
             section: p.section,
             text: p.text,
+            recognised: p.recognised,
             path: p.path,
         })
     }

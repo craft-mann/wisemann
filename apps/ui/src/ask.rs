@@ -80,6 +80,15 @@ enum Outcome {
     Failed(AppError),
 }
 
+/// A source's location line, with "recognised from a scan" added when its text came from recognition (FR-COL-08).
+pub fn with_scan(loc: String, recognised: bool, t: &Strings) -> String {
+    match (recognised, loc.is_empty()) {
+        (false, _) => loc,
+        (true, true) => t.get("source-recognised"),
+        (true, false) => format!("{loc} · {}", t.get("source-recognised")),
+    }
+}
+
 pub fn tr(t: &Strings, key: &str, args: &[(&str, &str)]) -> String {
     let mut a = FluentArgs::new();
     for (k, v) in args {
@@ -117,6 +126,7 @@ fn Sources(
                     (None, Some(s)) => s,
                     _ => String::new(),
                 };
+                let loc = t.with(|t| with_scan(loc, c.recognised, t));
                 let (path, changed) = (c.path.clone(), c.file_changed);
                 let target = crate::viewer::ViewTarget {
                     passage_id: c.passage_id.clone(),
@@ -127,6 +137,7 @@ fn Sources(
                     passage: c.text.clone(),
                     quote: cited.clone(),
                     file_changed: c.file_changed,
+                    recognised: c.recognised,
                 };
                 view! {
                     <li id=format!("source-{n}") class="wm-source"

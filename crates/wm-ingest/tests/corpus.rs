@@ -80,9 +80,13 @@ fn markdown_html_text_eml() {
 
 #[test]
 fn unsupported_types_are_not_read_and_scan_lists_everything_visible() {
-    assert!(Kind::from_path(&docs().join("image.png")).is_none());
+    assert!(Kind::from_path(&docs().join("drawing.gif")).is_none());
+    assert_eq!(
+        Kind::from_path(&docs().join("broken.png")),
+        Some(Kind::Image)
+    );
     let found = scan(&docs(), true);
-    assert!(found.len() >= 10);
+    assert!(found.len() >= 11);
     assert!(found.iter().all(|f| f.size > 0));
 }
 

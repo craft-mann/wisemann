@@ -48,6 +48,8 @@ pub struct ViewTarget {
     /// The cited part of the passage: what gets marked on the page.
     pub quote: String,
     pub file_changed: bool,
+    /// The text was recognised from a scan: the header says so.
+    pub recognised: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -283,6 +285,7 @@ pub fn Viewer(target: RwSignal<Option<ViewTarget>>, t: Memo<Strings>) -> impl In
             (None, Some(s)) => s,
             _ => String::new(),
         };
+        let loc = t.with(|t| crate::ask::with_scan(loc, tg.recognised, t));
         let path = tg.path.clone();
         let passage = tg.passage.clone();
         let file_name = tg.file_name.clone();

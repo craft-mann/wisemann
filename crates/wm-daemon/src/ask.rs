@@ -56,6 +56,7 @@ pub fn card(
         span_end: span.1,
         verified,
         file_changed: stored_sha.is_some_and(|s| s != p.file_sha256),
+        recognised: p.recognised,
     }
 }
 
@@ -484,6 +485,7 @@ pub async fn thread_get(store: &Store, id: &str) -> AppResult<Thread> {
                     span_end: r.span_end,
                     verified: r.verified,
                     file_changed: true,
+                    recognised: false,
                 },
             })
             .collect();

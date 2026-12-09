@@ -189,6 +189,7 @@ mod tests {
                 span_end: 0,
                 verified: true,
                 file_changed: false,
+                recognised: false,
             };
         let md = answer_markdown(
             "How many days of leave?",

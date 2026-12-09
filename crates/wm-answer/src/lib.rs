@@ -634,6 +634,7 @@ mod tests {
             char_start: 0,
             char_end: text.len(),
             text: text.into(),
+            recognised: false,
         }
     }
     fn passages() -> Vec<PassageRef> {
@@ -872,6 +873,7 @@ mod tests {
             char_start: 0,
             char_end: 53,
             text: "10+ years of experience with .NET Core, C# and Azure.".into(),
+            recognised: false,
         };
         let v = verify(
             "Ted Pham [1]",
@@ -928,6 +930,7 @@ mod tests {
             char_start: 0,
             char_end: text.len(),
             text: text.into(),
+            recognised: false,
         };
         let passages = [
             cv(

@@ -94,7 +94,7 @@ Screenshots of the app with sample data, built from the [design system](design/D
 | Area | In the MVP |
 | --- | --- |
 | **Collections** | Add folders and files by picker or drag and drop; watched for changes; only changed files are re-read |
-| **File types** | PDF with a text layer, DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML. Scans are flagged "needs OCR", not read |
+| **File types** | PDF with a text layer, DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML. Scanned PDF pages and photos (PNG, JPEG, HEIC, TIFF) are read with Apple Vision and marked "recognised from a scan" |
 | **Answers** | Hybrid search, reranking, streaming, a cited answer or "not found"; Careful mode (on by default) double-checks each answer against its sources; follow-up questions; filters by type and date; English and Vietnamese, across languages |
 | **Citations** | Source cards with the cited span highlighted; an in-app viewer opens the file at the cited page (PDF) or scrolled to the passage (other types), with the passage marked; copy or export an answer with its sources as Markdown |
 | **Compare** | Two or three cited passages side by side, with amendments struck through |

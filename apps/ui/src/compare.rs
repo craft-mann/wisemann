@@ -28,6 +28,7 @@ fn demo() -> Comparison {
                 span_start: a,
                 span_end: b,
                 superseded_by: sup,
+                recognised: false,
             }
         };
     let cell = |n: u32, t: &str| CompareCell { n, text: t.into() };
@@ -230,6 +231,7 @@ fn Ready(c: Comparison, t: Memo<Strings>) -> impl IntoView {
                     (None, Some(s)) => s,
                     _ => String::new(),
                 };
+                let loc = t.with(|t| crate::ask::with_scan(loc, col.recognised, t));
                 let body = if let Some(by) = col.superseded_by {
                     view! {
                         <div style="font-size: 15px; line-height: 26px"><del style="color: var(--wm-danger)">{col.text.clone()}</del><br />

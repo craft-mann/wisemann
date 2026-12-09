@@ -42,6 +42,7 @@ ask-filter-date = Any date
 sources-title = Sources
 source-open = Open at this passage
 source-page = Page { $page }
+source-recognised = Recognised from a scan, may contain mistakes
 source-missing = { $count ->
     [one] 1 document has no matching clause
    *[other] { $count } documents have no matching clause
@@ -206,6 +207,7 @@ action-ask-desc = Ask a question about a collection. The answer cites the passag
 action-thread_list-desc = List past questions (threads), or search them by what was asked or answered.
 action-document_view-desc = Where a cited passage is in its file (page, section) and the passage text. Use the passage id from an answer's sources.
 cli-document-page = page { $page }
+cli-recognised = recognised from a scan
 cli-document-missing = The file is no longer where it was indexed.
 action-thread_get-desc = Show one thread: every question, answer and its cited sources.
 action-thread_delete-desc = Delete a thread from the history.
@@ -321,7 +323,7 @@ col-f-locked = WiseMann retries when the other app closes it.
 col-p-unsupported = File type not supported
 col-f-unsupported = Export it as PDF or Word.
 col-p-ocr = Needs OCR
-col-f-ocr = Scanned pages can't be read yet.
+col-f-ocr = The text in this scan could not be recognised.
 col-p-failed = Couldn't be read
 col-f-failed = Try re-indexing the collection.
 col-del-menu = Delete collection…

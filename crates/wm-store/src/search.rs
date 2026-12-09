@@ -18,6 +18,8 @@ pub struct PassageRef {
     pub char_start: usize,
     pub char_end: usize,
     pub text: String,
+    /// The text came from text recognition (a scan), so it may contain mistakes (FR-COL-08).
+    pub recognised: bool,
 }
 
 /// A passage waiting for its vector.
@@ -158,7 +160,7 @@ impl Store {
         let ids = ids.to_vec();
         self.run(move |c| {
             let mut stmt = c.prepare(
-                "SELECT p.id, p.file_id, f.path, f.sha256, p.page, p.section, p.char_start, p.char_end, p.text
+                "SELECT p.id, p.file_id, f.path, f.sha256, p.page, p.section, p.char_start, p.char_end, p.text, p.recognised
                  FROM passage p JOIN file f ON f.id = p.file_id WHERE p.id = ?",
             )?;
             let mut out = Vec::with_capacity(ids.len());
@@ -175,6 +177,7 @@ impl Store {
                             char_start: r.get::<_, i64>("char_start")? as usize,
                             char_end: r.get::<_, i64>("char_end")? as usize,
                             text: r.get("text")?,
+                            recognised: r.get::<_, i64>("recognised")? != 0,
                         })
                     })
                     .optional()?;

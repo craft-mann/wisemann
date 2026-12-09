@@ -417,6 +417,7 @@ fn Quick(
                                     (None, Some(s)) => s,
                                     _ => String::new(),
                                 };
+                                let loc = t.with(|t| crate::ask::with_scan(loc, c.recognised, t));
                                 view! { <div class="wm-source">
                                     <div class="wm-source__head"><span class="wm-citation">{c.n}</span><span style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{c.file_name.clone()}</span></div>
                                     <div class="wm-source__loc">{loc}</div>

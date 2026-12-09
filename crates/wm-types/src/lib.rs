@@ -446,6 +446,9 @@ pub struct CompareColumn {
     /// Another column's number whose document deletes, replaces or amends this text (FR-CMP-02): the UI
     /// shows this passage struck through with that citation.
     pub superseded_by: Option<u32>,
+    /// The passage was recognised from a scan (FR-COL-08).
+    #[serde(default)]
+    pub recognised: bool,
 }
 
 /// What one passage says about one aspect. Only cells the passage supports survive verification.
@@ -546,6 +549,9 @@ pub struct SourceCard {
     pub verified: bool,
     /// The file changed after this answer was written (its hash differs now).
     pub file_changed: bool,
+    /// The passage was recognised from a scan, so its text may contain mistakes (FR-COL-08).
+    #[serde(default)]
+    pub recognised: bool,
 }
 
 /// `document_view` result: where a cited passage sits in its file, and its text. The viewer in the app shows the
@@ -566,6 +572,9 @@ pub struct DocumentView {
     pub text: String,
     /// The file is still where it was indexed. False when it was moved or deleted.
     pub file_exists: bool,
+    /// The text was recognised from a scan and may contain mistakes (FR-COL-08).
+    #[serde(default)]
+    pub recognised: bool,
 }
 
 /// One run of a file's text, as the parser read it. App-only (the viewer's whole-file view); agents never get it.

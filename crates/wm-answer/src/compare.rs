@@ -220,6 +220,7 @@ pub fn verify_proposal(
                 span_start: a as u32,
                 span_end: b as u32,
                 superseded_by: superseded[i],
+                recognised: p.recognised,
             }
         })
         .collect();
@@ -251,6 +252,7 @@ mod tests {
             char_start: 0,
             char_end: text.len(),
             text: text.into(),
+            recognised: false,
         }
     }
 

@@ -82,5 +82,6 @@ pdf("scan.pdf", [None, None])
 (out / "readme.txt").write_text("The office is closed on public holidays.\n\nVisitors must sign in at reception.\n")
 (out / "policy.html").write_text("<html><body><h1>Travel policy</h1><p>Book flights through the approved portal.</p><h2>Expenses</h2><p>Submit receipts within thirty days.</p></body></html>")
 (out / "kickoff.eml").write_text("From: a@example.com\nTo: b@example.com\nSubject: Project kickoff\nContent-Type: text/plain\n\nThe kickoff meeting is on Monday at ten.\n\nBring the signed charter.\n")
-(out / "image.png").write_bytes(b"\x89PNG\r\n\x1a\n")  # unsupported type
+(out / "broken.png").write_bytes(b"\x89PNG\r\n\x1a\n")  # an image that cannot be read: recognition fails (FR-COL-08)
+(out / "drawing.gif").write_bytes(b"GIF89a")  # unsupported type
 print("fixtures written to", out)

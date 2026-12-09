@@ -16,6 +16,8 @@ pub struct Block {
     /// `text` is Markdown source (tables, lists, code): the chunker keeps its line breaks so the reader can
     /// render it and the highlighted sentence lines up with the rendered text.
     pub markdown: bool,
+    /// The text came from text recognition, not from the file itself (FR-COL-08).
+    pub recognised: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -24,6 +26,8 @@ pub struct Parsed {
     pub pages: Option<u32>,
     /// PDF pages that held no text (scans). All pages empty means the file needs OCR.
     pub pages_without_text: u32,
+    /// Which pages those are (1-based); for an image file, page 1. The daemon recognises these (FR-COL-08).
+    pub scan_pages: Vec<u32>,
 }
 
 impl Parsed {
@@ -38,6 +42,7 @@ fn blk(text: impl Into<String>, page: Option<u32>, section: Option<String>) -> B
         page,
         section,
         markdown: false,
+        recognised: false,
     }
 }
 
@@ -69,6 +74,8 @@ pub fn parse(path: &Path, kind: Kind) -> Result<Parsed, ReadError> {
         Kind::Pptx => pptx(path),
         Kind::Xlsx => xlsx(path),
         Kind::Pdf => pdf(path),
+        // The pixels are read by text recognition, not here: the file is one page with no text yet.
+        Kind::Image => image(path),
     }
 }
 
@@ -114,6 +121,7 @@ fn markdown(path: &Path) -> Result<Parsed, ReadError> {
                                 page: None,
                                 section: section.clone(),
                                 markdown: true,
+                                recognised: false,
                             });
                         }
                     }
@@ -352,7 +360,7 @@ fn pdf(path: &Path) -> Result<Parsed, ReadError> {
     }
     let pages = doc.get_pages();
     let mut blocks = vec![];
-    let mut empty = 0;
+    let mut empty = vec![];
     for &n in pages.keys() {
         let t = doc.extract_text(&[n]).unwrap_or_default();
         let mut any = false;
@@ -361,12 +369,24 @@ fn pdf(path: &Path) -> Result<Parsed, ReadError> {
             blocks.push(blk(p, Some(n), None));
         }
         if !any {
-            empty += 1;
+            empty.push(n);
         }
     }
     Ok(Parsed {
         blocks,
         pages: Some(pages.len() as u32),
-        pages_without_text: empty,
+        pages_without_text: empty.len() as u32,
+        scan_pages: empty,
+    })
+}
+
+fn image(path: &Path) -> Result<Parsed, ReadError> {
+    // Opening it is the check that it is a readable file at all; whether it is a picture is for the recogniser.
+    std::fs::File::open(path).map_err(io_err)?;
+    Ok(Parsed {
+        blocks: vec![],
+        pages: Some(1),
+        pages_without_text: 1,
+        scan_pages: vec![1],
     })
 }

@@ -64,6 +64,7 @@ async fn hybrid_search_at_100k_passages_stays_under_400ms() {
                     section: None,
                     char_start: 0,
                     token_count: 80,
+                    recognised: false,
                 }
             })
             .collect();

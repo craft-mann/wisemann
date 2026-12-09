@@ -231,3 +231,17 @@ Where the time goes: reading the files takes under a second; embedding takes all
 Tried and reverted: packing 8 passages into each GPU call. Vectors were identical (cosine above 0.9999 on 11 texts, short, long and Vietnamese), but throughput gained only 5% (204 s to 194 s) while peak memory doubled to 2.9 GB, because attention then covers the whole packed batch.
 
 Not done: a half-precision BGE-M3 file (may run faster than Q8 on Metal, costs 1.1 GB of download and disk; needs a measurement before any recommendation). The spec numbers do not say which Mac or how many passages a page has; at 3.9 passages per page, 30 pages/s would need about 117 passages/s, five times what this chip does with this model. For the owner: either state the reference hardware and page size, or restate the target in passages per second. Not edited by me.
+
+## 0.2.3: the scanned subset (A3), dev split
+
+Ten invented one-page documents, five English and five Vietnamese, drawn and degraded like scans and phone photos (`tests/manual/ocr-spike/make-eval.sh`; files in `eval/scans-corpus`, their true text in `eval/scans-truth`, 26 questions in `eval/questions-scans`). Six PDFs are scanner-style (skew, noise, 75 dpi), four are phone photos (shadow, blur, JPEG). The text is ours, so it is published. Reported **separately** from the main table; the main corpus has no scans, so its numbers do not move.
+
+**OCR error rate** (`wm-eval --ocr-cer eval/scans-corpus`, Vision as indexing calls it): English 0.6% mean (worst 2.9%), Vietnamese 0.3% mean (worst 1.1%). One finding on the way: pages were first drawn at 72 dpi in a blank bitmap (the PDF drawing call never enlarges a page); with that fixed, the two lowest-resolution PDFs went from 50 to 61% error to 0%. The test files are easy by design (clean type, one column); real scans are not measured.
+
+**Questions** (17 on the dev split, Qwen3 8B, reranker, Careful mode, 1 run): 13 answerable, all 13 answered, 12 cited correctly (92%), all 13 cited the right file; 4 false-premise questions, all 4 "not found". Median 2.3 s per question (a 10-file collection).
+
+The one miss: "How long should the pancake batter rest?" answered "15 minutes [1]", cited the right file, but the scan read "tor 15 minutes" and "z eggs", so the passage does not hold enough of the gold quote and the check counts the citation as unsupported. The answer is right; the label says "recognised from a scan". Counted as a miss, not corrected.
+
+**Indexing cost**: the same ten documents as text files index in 0.5 s (20 pages/s); as scans, 1.4 s (7 pages/s), so recognition costs about 0.1 s a page on these small images (620 by 450 pixels up to about 1,700 by 2,300). A full A4 page at 200 dpi was not timed; scans are read after the text files of a folder.
+
+Eleven of 26 questions are on the held split and are not run until B3. With 17 questions, one question is 6 points: treat differences under 2 questions as noise.

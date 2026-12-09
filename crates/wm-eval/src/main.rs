@@ -80,6 +80,10 @@ pub(crate) struct Args {
     probe: Option<PathBuf>,
     probe_collection: String,
     probe_question: String,
+    /// Ask the probe question this many times (NFR-PERF-02: time to the first piece of the draft).
+    probe_repeat: usize,
+    /// Index this folder into `--probe-collection` first (a throwaway profile for the perf scripts).
+    probe_corpus: Option<PathBuf>,
 }
 
 fn args() -> Args {
@@ -105,6 +109,8 @@ fn args() -> Args {
         probe: None,
         probe_collection: String::new(),
         probe_question: String::new(),
+        probe_repeat: 1,
+        probe_corpus: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
@@ -124,6 +130,8 @@ fn args() -> Args {
             "--probe" => a.probe = Some(v().into()),
             "--probe-collection" => a.probe_collection = v(),
             "--probe-question" => a.probe_question = v(),
+            "--probe-repeat" => a.probe_repeat = v().parse().unwrap_or_else(|_| usage(&k)),
+            "--probe-corpus" => a.probe_corpus = Some(v().into()),
             "--set" => a.set = true,
             "--questions" => a.questions = v().into(),
             "--corpus" => a.corpus = v().into(),
@@ -201,54 +209,95 @@ async fn index_only(a: &Args) {
 /// Ask one question in a copy of a real profile and show the stages (ids and counts; the draft is printed so a
 /// removed answer can be understood).
 async fn probe(a: &Args, dir: &Path) {
-    let d = Daemon::open_with(
-        dir,
-        Options {
-            dev_auto_approve: false,
-            ..Options::default()
-        },
-    )
-    .await
-    .expect("daemon");
-    let draft = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
-    let dr = draft.clone();
-    let hooks = wm_daemon::AskHooks {
-        on_piece: Some(std::sync::Arc::new(move |p: &str| {
-            dr.lock().unwrap().push_str(p)
-        })),
-        on_phase: Some(std::sync::Arc::new(
-            |name: &'static str, v: serde_json::Value| {
-                let mut v = v;
-                if let Some(o) = v.as_object_mut() {
-                    o.remove("files");
-                }
-                println!("PHASE {name} {v}");
+    // With `--probe-corpus` the profile is a throwaway one: register the models from `--models`, as the other
+    // modes do. Without it the profile is a copy of a real one and already knows its models.
+    let d = if a.probe_corpus.is_some() {
+        open_daemon(a, dir).await
+    } else {
+        Daemon::open_with(
+            dir,
+            Options {
+                dev_auto_approve: false,
+                ..Options::default()
             },
-        )),
-        cancel: None,
-    };
-    let t = Instant::now();
-    let r = d
-        .ask_with(
-            &a.probe_collection,
-            &a.probe_question,
-            None,
-            None,
-            &wm_types::AskFilter::default(),
-            hooks,
         )
-        .await;
-    println!("DRAFT {:?}", draft.lock().unwrap());
-    match r {
-        Ok(r) => println!(
-            "RESULT status={} removed_sentences={} citations={} model={:?} {:.1}s",
-            r.status,
-            r.removed_sentences,
-            r.citations.len(),
-            r.model_id,
-            t.elapsed().as_secs_f32()
-        ),
-        Err(e) => println!("ERROR {e:?}"),
+        .await
+        .expect("daemon")
+    };
+    if let Some(corpus) = &a.probe_corpus {
+        let _ = d.collection_create(&a.probe_collection).await;
+        d.source_add(&a.probe_collection, corpus.to_str().unwrap(), true)
+            .await
+            .unwrap();
+        // Everything read and embedded before the first question.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        while !d.is_idle() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+    let mut firsts = Vec::new();
+    for run in 1..=a.probe_repeat.max(1) {
+        let loaded_before = d.loaded_models().await > 0;
+        let draft = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let first = std::sync::Arc::new(std::sync::Mutex::new(None::<f64>));
+        let t = Instant::now();
+        let (dr, fr) = (draft.clone(), first.clone());
+        let hooks = wm_daemon::AskHooks {
+            on_piece: Some(std::sync::Arc::new(move |p: &str| {
+                fr.lock().unwrap().get_or_insert(t.elapsed().as_secs_f64());
+                dr.lock().unwrap().push_str(p)
+            })),
+            on_phase: Some(std::sync::Arc::new(
+                |name: &'static str, v: serde_json::Value| {
+                    let mut v = v;
+                    if let Some(o) = v.as_object_mut() {
+                        o.remove("files");
+                    }
+                    println!("PHASE {name} {v}");
+                },
+            )),
+            cancel: None,
+        };
+        let r = d
+            .ask_with(
+                &a.probe_collection,
+                &a.probe_question,
+                None,
+                None,
+                &wm_types::AskFilter::default(),
+                hooks,
+            )
+            .await;
+        // The draft's text is never printed by a repeated run: it is a measurement, not an answer.
+        if a.probe_repeat <= 1 {
+            println!("DRAFT {:?}", draft.lock().unwrap());
+        }
+        let first = *first.lock().unwrap();
+        if let Some(f) = first {
+            firsts.push(f);
+        }
+        match r {
+            Ok(r) => println!(
+                "RESULT run={run} models_loaded_before={loaded_before} status={} removed_sentences={} citations={} model={:?} first_piece={} total={:.1}s",
+                r.status,
+                r.removed_sentences,
+                r.citations.len(),
+                r.model_id,
+                first.map_or("none".into(), |f| format!("{f:.2}s")),
+                t.elapsed().as_secs_f32()
+            ),
+            Err(e) => println!("ERROR {e:?}"),
+        }
+    }
+    if firsts.len() > 1 {
+        firsts.sort_by(|x, y| x.total_cmp(y));
+        println!(
+            "FIRST_PIECE runs={} median={:.2}s min={:.2}s max={:.2}s",
+            firsts.len(),
+            firsts[firsts.len() / 2],
+            firsts[0],
+            firsts[firsts.len() - 1]
+        );
     }
 }
 

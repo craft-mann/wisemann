@@ -43,6 +43,9 @@
     { kind: 'gone', path: '/tmp/docs/gone.pdf', file_name: 'gone.pdf', page: 2, section: null, file_changed: false },
     { kind: 'big', path: '/tmp/docs/big.pdf', file_name: 'big.pdf', page: 1, section: null, file_changed: false },
     { kind: 'chg', path: '/tmp/docs/changed.docx', file_name: 'changed.docx', page: 4, section: null, file_changed: true },
+    // Recognised from a scan (FR-COL-08): a scanned PDF page and a photo (no pages).
+    { kind: 'pdf', path: '/tmp/docs/scan.pdf', file_name: 'scan.pdf', page: 2, section: null, file_changed: false, recognised: true },
+    { kind: 'photo', path: '/tmp/docs/photo.jpg', file_name: 'photo.jpg', page: null, section: null, file_changed: false, recognised: true },
   ];
   const quote = 'Notice period is 30 days after written notice.';
   let serial = 0;
@@ -52,7 +55,7 @@
     const citations = Array.from({ length: n }, (_, i) => {
       const f = pick(pool);
       return { n: i + 1, passage_id: `${f.kind}-${serial}-${i}`, path: f.path, file_name: f.file_name, page: f.page, section: f.section,
-        text: 'Intro. ' + quote + ' Closing words.', span_start: 7, span_end: 7 + quote.length, verified: true, file_changed: f.file_changed };
+        text: 'Intro. ' + quote + ' Closing words.', span_start: 7, span_end: 7 + quote.length, verified: true, file_changed: f.file_changed, recognised: !!f.recognised };
     });
     const text = 'The notice period is thirty days ' + citations.map((c) => `[${c.n}]`).join('') + '.';
     return { thread_id: 't1', message_id: 'm' + ++serial, status: 'complete', text, citations, removed_sentences: 0, model_id: 'mock', latency_ms: 5 };

@@ -13,7 +13,7 @@ async ({ seed = +new URLSearchParams(location.search).get('seed') || 1, steps = 
   let step = 0;
   let last = '';
   const trail = [];
-  let viewerOpen = 0, viewerPdf = 0, citations = 0;
+  let viewerOpen = 0, viewerPdf = 0, citations = 0, scanLabels = 0;
   const origError = console.error;
   console.error = (...a) => {
     errors.push({ step, last, trail: trail.slice(-6), msg: String(a[0]).replace(/panicked at \S+\n/, '').slice(0, 200) });
@@ -99,6 +99,7 @@ async ({ seed = +new URLSearchParams(location.search).get('seed') || 1, steps = 
     }
     if (document.querySelector('.wm-viewer')) { viewerOpen++; if (document.querySelector('.wm-pdf-page')) viewerPdf++; }
     citations = Math.max(citations, document.querySelectorAll('.wm-source').length);
+    if ([...document.querySelectorAll('.wm-source__loc')].some((e) => /scan|quét/i.test(e.textContent))) scanLabels++;
     trail.push(step + ':' + last);
     await sleep(60 + Math.floor(rnd() * 120));
   }
@@ -108,5 +109,5 @@ async ({ seed = +new URLSearchParams(location.search).get('seed') || 1, steps = 
   window.removeEventListener('unhandledrejection', onErr);
   const distinct = [];
   for (const e of errors) if (!e.msg.startsWith('uncaught') && !distinct.some((d) => d.last === e.last)) distinct.push(e);
-  return { seed, steps, viewerOpenSteps: viewerOpen, viewerPdfSteps: viewerPdf, maxSourceCards: citations, total: errors.length, distinct: distinct.slice(0, 12), heading: document.querySelector('h1,h2')?.textContent };
+  return { seed, steps, viewerOpenSteps: viewerOpen, viewerPdfSteps: viewerPdf, maxSourceCards: citations, stepsShowingScanLabel: scanLabels, total: errors.length, distinct: distinct.slice(0, 12), heading: document.querySelector('h1,h2')?.textContent };
 }

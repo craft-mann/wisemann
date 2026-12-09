@@ -40,3 +40,7 @@ Total: 64 sites; 20 fixed (`ask` 5, `history` 1, `compare` 3, `models` 2, `onboa
 ## Verification
 
 Debug build (`trunk build`), mock core with random delays up to 300 ms, 300 steps, seeds 1 to 6: **0 errors**. The mock now returns 1 to 4 citations (text, Markdown, PDF page, missing, too large and changed files) and a real 3-page PDF, and the walk opens citations, changes page, presses Esc and closes during loads (`tests/manual/ui-fuzz.js` reports how many steps had the viewer open: 11 to 44 per seed, PDF pages drawn in 0 to 8). Reproduced in a browser, not in the desktop app.
+
+## After OCR (A2)
+
+The mock now cites a scanned PDF page and a photo marked `recognised`; the label showed in 14 to 67 steps per seed. Debug build, lag 300 ms, 300 steps, seeds 1 to 6: **0 errors**. Browser only, not the desktop app.

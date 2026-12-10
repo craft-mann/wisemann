@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.3 (in progress)
+## 0.2.3 (Dec 2026): scanned documents, and a safer interface
 
 - **Fix: tasks outliving their screen, all 64 read.** Every background task in the UI was read line by line (`docs/development/ui-task-audit.md`). Twenty could finish after their screen was gone and write to values that no longer existed (the same panic as in 0.2.2): copy and save buttons, the Ask screen's saved conversations and Careful switch, History, Compare, the AI models and onboarding polls, Settings' agent list, and the document viewer. They now check first.
 - **Fix: the document viewer when you switch fast.** Opening another source, changing page or closing while a file loads could show the older file or leave a PDF loaded. The newest request now wins, and a closed load frees its document.

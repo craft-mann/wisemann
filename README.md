@@ -243,7 +243,7 @@ Releases are signed and notarized locally by the maintainer with `make release` 
 | M4 | Retrieval and answers: hybrid search, rerank, citations, evaluation set | done; quality below target (see `docs/development/m4-notes.md`) |
 | M5 | Every screen and state from the design | done |
 | M6 | Hardening: performance, crash safety, network test, VoiceOver | done except a few measurements (see `RELEASE.md`) |
-| M7 | Signed, notarized releases | 0.1.0, 0.2.0 and 0.2.1 (0.2.2 prepared); see `RELEASE.md` |
+| M7 | Signed, notarized releases | 0.1.0 to 0.2.3; see `RELEASE.md` |
 
 Quality targets are public and measured every release: at least 95% of citations support their sentence, and at least 90% of unanswerable questions return "not found". Details in the MVP spec.
 

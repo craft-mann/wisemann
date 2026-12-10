@@ -244,4 +244,33 @@ The one miss: "How long should the pancake batter rest?" answered "15 minutes [1
 
 **Indexing cost**: the same ten documents as text files index in 0.5 s (20 pages/s); as scans, 1.4 s (7 pages/s), so recognition costs about 0.1 s a page on these small images (620 by 450 pixels up to about 1,700 by 2,300). A full A4 page at 200 dpi was not timed; scans are read after the text files of a folder.
 
-Eleven of 26 questions are on the held split and are not run until B3. With 17 questions, one question is 6 points: treat differences under 2 questions as noise.
+Nine of 26 questions are on the held split and are not run until B3. With 17 questions, one question is 6 points: treat differences under 2 questions as noise.
+
+## Held-out split, release candidate for 0.2.3 (10 Dec 2026)
+
+Run once, after every 0.2.3 change was in (OCR, scanned subset, B1/B2 fixes). Qwen3 8B, reranker, Careful mode on, 1 run; the same setup as 0.2.1. Nothing was tuned on these questions. Files: `eval/results/set-0.2.3-held.json`, `set-0.2.3-scans-held.json` (and `.log`).
+
+**Main set (60 questions, no scans).** Identical to 0.2.1, as expected: the main corpus has no scans.
+
+| | 0.2.1 | 0.2.3 | Target |
+| --- | --- | --- | --- |
+| Citation precision | 90.6% (29 of 32) | **90.6%** (29 of 32) | 95%, not met |
+| Answerable answered | 83.8% (31 of 37) | **83.8%** (31 of 37) | not set |
+| ...English / Vietnamese | 82.8% / 87.5% | 82.8% / 87.5% | |
+| False-premise "not found" | 75.0% (6 of 8) | **75.0%** (6 of 8) | 90%, not met |
+| Off-topic "not found" | 100% (15 of 15) | **100%** (15 of 15) | 90% |
+| Latency, median / p95 | 9.8 s / 14.5 s | 9.5 s / 14.0 s | |
+
+Eleven misses, the same kind as before: 5 answerable questions came back "not found" (`ct-025`, `ct-030`, `ct-066`, `hb-016`, `hb-030`) plus `vi-014`; 3 wrong citations (`ct-063`, `hb-029`, `vi-019`); 2 false premises answered (`ct-045`, `hb-034`). OCR did not move the main numbers.
+
+**Scanned subset (9 held questions, separate).**
+
+| | Result |
+| --- | --- |
+| Answerable (7: 4 English, 3 Vietnamese) | 7 of 7 answered, 7 of 7 cited the right passage |
+| False premise (2) | 0 of 2 "not found" |
+| Median / p95 | 2.5 s / 2.9 s |
+
+The two false-premise misses are `sc-006` and `sc-019` ("What time does the clinic open on Sunday?" in English and Vietnamese). The answer was "The clinic is closed on Sunday [1]", which is correct and cited to the right sentence. The question is badly designed: the document states the answer, so there is no false premise to refuse. Counted as misses, labels not changed after the run; the dev split had 4 of 4. With 9 questions, one question is 11 points. Not evidence about real scans: the files are invented, clean, one-column.
+
+**Not measured:** the "Any" / "Are there" list opener (no held question opens that way), the 8 GB floor machine and macOS 14 (no device available).

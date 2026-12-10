@@ -261,14 +261,14 @@ Quality targets are public and measured every release: at least 95% of citations
 
 Every answer is checked sentence by sentence against the passages it cites, and dropped if unsupported. We measure how well that works on public data (`eval/`, SQuAD 2.0, Qwen3 8B with the reranker). Targets and where we are, on 60 questions we never tuned on (one run, small sample: indicative):
 
-| | Target | 0.1.0 | 0.2.0 | 0.2.1 (0.2.2: same, not re-run) |
-| --- | --- | --- | --- | --- |
-| Citations that support their sentence | 95% | 83% | 92% | 91% |
-| Questions about topics not in the documents answered "not found" | 90% | 100% | 100% | 100% |
-| Questions with a false premise answered "not found" | 90% | 12% (1 of 8) | 62% (5 of 8) | 75% (6 of 8) |
-| Answerable questions answered (Vietnamese alone: 3 of 8 in 0.2.0, 7 of 8 in 0.2.1) | none set | 92% | 68% | 84% |
+| | Target | 0.1.0 | 0.2.0 | 0.2.1 | 0.2.3 (0.2.2: not re-run) |
+| --- | --- | --- | --- | --- | --- |
+| Citations that support their sentence | 95% | 83% | 92% | 91% | 91% |
+| Questions about topics not in the documents answered "not found" | 90% | 100% | 100% | 100% | 100% |
+| Questions with a false premise answered "not found" | 90% | 12% (1 of 8) | 62% (5 of 8) | 75% (6 of 8) | 75% (6 of 8) |
+| Answerable questions answered (Vietnamese alone: 3 of 8 in 0.2.0, 7 of 8 in 0.2.1) | none set | 92% | 68% | 84% | 84% |
 
-The misses are answers built on a false premise in the question, a few answers that cite a look-alike passage, and correct answers removed by the check. Per-experiment results and method in [`docs/development/eval-results.md`](docs/development/eval-results.md). Performance numbers are in [`RELEASE.md`](RELEASE.md). Please report wrong or badly cited answers with the "wrong answer" issue template.
+Scanned documents (0.2.3) are measured separately on invented files: 7 of 7 answerable held questions answered and cited correctly; real scans are not measured. The misses are answers built on a false premise in the question, a few answers that cite a look-alike passage, and correct answers removed by the check. Per-experiment results and method in [`docs/development/eval-results.md`](docs/development/eval-results.md). Performance numbers are in [`RELEASE.md`](RELEASE.md). Please report wrong or badly cited answers with the "wrong answer" issue template.
 
 ## Contributing
 

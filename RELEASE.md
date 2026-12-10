@@ -23,7 +23,7 @@ Status for **0.2.2** (the DMG was signed, notarized and stapled on 8 Dec 2026; 0
 
 - [x] Signed, notarized, stapled (8 Dec 2026). `spctl` reports "Notarized Developer ID"; `stapler validate` passes; `verify-release` OK; the `.sha256` matches the DMG (578b3048). For 0.2.1 (7 Dec 2026): `spctl` reports "Notarized Developer ID"; `stapler validate` passes; `verify-release` OK; the `.sha256` matches the DMG (6e18d3da).
 - [ ] Eval and performance reports within targets. **Not all met**, see below.
-- [ ] Manual pass on the floor machine (M1, 8 GB): onboarding to first cited answer in under 10 minutes. Not done.
+- [ ] Manual pass on the floor machine (M1, 8 GB): onboarding to first cited answer in under 10 minutes. Not done; no such device (0.2.3). The viewer on macOS 14 is also untested.
 - [x] Every canvas screen and state checked in light, dark, English and Vietnamese: `tests/manual/ui-sweep.js` (22 states) in a browser with `?demo=1`. Run on light/English and dark/Vietnamese; run the other two before release.
 - [ ] VoiceOver pass on onboarding, ask and settings. Every control has an accessible name (the sweep checks this); a real VoiceOver pass is still manual.
 - [x] Changelog: `CHANGELOG.md`. Licences: `cargo deny` passes; check the About screen lists them.
@@ -39,10 +39,13 @@ Startup and idle memory were re-measured on the signed 0.2.0 app (below). Search
 | NFR-PERF-05 idle memory, app (main process, 25 s after start, no collection) | 121 MB (0.1.0: 114 MB) | 250 MB |
 | NFR-PERF-06 bundle size | about 297 MB (0.1.0: 295 MB, DMG 117 MB) | Amended 9 Dec 2026 to 300 MB (60 MB stretch); **met**. Earlier: 60 MB, not met, accepted for 0.2.0. Both binaries embed llama.cpp and LanceDB; the maintainer decided the daemon stays a separate binary, so the spec target needs amending (proposal: at most 300 MB, 60 MB stretch) |
 | NFR-PERF-08 `wisemann status` | about 0 s | 100 ms |
-| NFR-QUAL-01 citation precision (held-out set, Qwen3 8B + reranker, Careful mode on) | 90.6% of 32 (0.2.0: 92.3% of 26; 0.1.0: 89.7% of 29 on SQuAD 2.0) | 95%, **not met** |
-| NFR-QUAL-02 unanswerable questions | off-topic 15/15; false-premise 6 of 8 (75.0%; 0.2.0: 62.5%) | 90%, **not met** for false-premise |
+| NFR-QUAL-01 citation precision (held-out set, Qwen3 8B + reranker, Careful mode on) | 90.6% of 32 (re-run for 0.2.3, unchanged; 0.2.0: 92.3% of 26; 0.1.0: 89.7% of 29 on SQuAD 2.0) | 95%, **not met** |
+| NFR-QUAL-02 unanswerable questions | off-topic 15/15; false-premise 6 of 8 (75.0%, same in 0.2.3; 0.2.0: 62.5%) | 90%, **not met** for false-premise |
 | NFR-PERF-04 indexing speed (`wm-eval --index-only`, M4 Pro, 0.2.2) | 5.8 pages/s, peak memory in `eval-results.md`; compute-bound (embedding about 7,000 tokens/s) | Amended 9 Dec 2026 to 5 pages/s on the reference machine (30 and 10 are stretch); **met**, floor machine to be measured in 0.2.3 |
-| NFR-PERF-02, 07 time to first token, frame time | not measured | |
+| NFR-PERF-02 time to first token (`tests/manual/perf`, M4 Pro, 0.2.2 build, 8B) | median 7.6 s over 5 warm runs | 2.5 s on 14B, **not met** (14B not run) |
+| NFR-PERF-01 daemon ready, NFR-PERF-05 idle daemon, NFR-PERF-08 `status`, NFR-PERF-04 indexing (0.2.3 scripts) | 40-75 ms; 15 MB; median 8 ms; 7.1 to 7.6 pages/s | met (window start time not measured) |
+| NFR-PERF-07 frame time | not measured | |
+| FR-COL-08 scans and photos (invented files, 9 held questions) | 7 of 7 answerable answered and cited right; OCR error 0.3 to 0.6% mean | real scans not measured |
 
 Sample sizes are small and single-seed; see `docs/development/m4-notes.md`.
 

@@ -394,7 +394,8 @@ pub fn best_span(sentence: &str, passage: &str) -> (usize, usize) {
             return;
         }
         let s = Lexical.support(sentence, &text);
-        if s > best.2 {
+        // On a tie the shorter span wins: it points at the words more closely.
+        if s > best.2 || (s == best.2 && to - from < best.1 - best.0) {
             *best = (from, to, s);
         }
     };
@@ -403,6 +404,11 @@ pub fn best_span(sentence: &str, passage: &str) -> (usize, usize) {
         // "0.3.9", "e.g." glued to a word, "3.14" or "a.b" do not end one.
         let ends = c == '\n'
             || (matches!(c, '.' | '!' | '?') && chars.get(i + 1).is_none_or(|n| n.is_whitespace()));
+        // A list bullet starts a new one: recognised scans often have no other mark between list items.
+        if matches!(c, '•' | '◦' | '▪' | '●') && i > start {
+            consider(start, i, &mut best);
+            start = i;
+        }
         if ends {
             consider(start, i + 1, &mut best);
             start = i + 1;
@@ -963,6 +969,22 @@ mod tests {
             !got.starts_with("9 |"),
             "the span must not start inside a number: {got:?}"
         );
+    }
+
+    /// 0.2.4: recognised scans lose their line breaks, so a bulleted list arrived as one long "sentence" and the
+    /// highlight covered all of it, along with whatever the stamp left behind.
+    #[test]
+    fn a_highlight_stops_at_list_bullets_and_prefers_the_shorter_match() {
+        let passage = "The handover file includes: a delivery note \u{2022} a tax invoice \u{2022} payment by bank transfer to Example Trading Company 31787 XQ ZZT";
+        let (a, b) = best_span("A tax invoice is needed.", passage);
+        let cited: String = passage.chars().skip(a).take(b - a).collect();
+        assert_eq!(cited.trim(), "\u{2022} a tax invoice");
+
+        let (a, b) = best_span(
+            "The office is closed.",
+            "The office is closed. The office is closed on Sunday and on public holidays.",
+        );
+        assert_eq!((a, b), (0, 21));
     }
 
     #[test]

@@ -53,10 +53,27 @@ pub fn recognise_pdf_page(path: &Path, page: u32) -> Result<Vec<String>, OcrErro
 /// where the line wrapped.
 fn paragraphs(raw: &str) -> Vec<String> {
     raw.split("\n\n")
-        .map(|p| p.split('\n').map(str::trim).collect::<Vec<_>>().join(" "))
-        .map(|p| p.trim().to_owned())
+        .map(|p| {
+            p.split_whitespace()
+                .filter(|w| !mixes_scripts(w))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
         .filter(|p| !p.is_empty())
         .collect()
+}
+
+/// A word with both Latin and Cyrillic or Thai letters. Real text does not do this; Vision does when it reads a
+/// stamp or a signature lying over print. Nothing else is dropped: its confidence score does not tell junk from
+/// damaged real text.
+fn mixes_scripts(word: &str) -> bool {
+    let latin = word
+        .chars()
+        .any(|c| c.is_alphabetic() && (c < '\u{250}' || ('\u{1E00}'..='\u{1EFF}').contains(&c)));
+    let other = word
+        .chars()
+        .any(|c| matches!(c, '\u{400}'..='\u{52F}' | '\u{E01}'..='\u{E5B}'));
+    latin && other
 }
 
 #[cfg(target_os = "macos")]
@@ -122,6 +139,16 @@ mod imp {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn stamp_junk_that_mixes_scripts_is_dropped_and_other_text_is_kept() {
+        // "N\u{443}H\u{430}" is Latin with two Cyrillic letters; the Russian word alone is real text.
+        let raw = "Địa chỉ: Số 12\n\u{110}N N\u{443}H\u{430} An Bình\n\nD\u{e1a}\n\nМосква 2026";
+        assert_eq!(
+            super::paragraphs(raw),
+            ["Địa chỉ: Số 12 \u{110}N An Bình", "Москва 2026"]
+        );
+    }
+
     use super::*;
 
     #[test]

@@ -2,7 +2,7 @@
 
 ## 0.2.4 (in progress)
 
-- **Fix: the highlight in a source card covered a whole block.** A bulleted list in a scan has no full stops, so it was treated as one sentence. List bullets now end a sentence, and of two equally good matches the shorter is marked.
+- **Fix: the highlight in a source card covered a whole page.** A form or a scan often has no full stops, so the page was one "sentence" and all of it was marked. List bullets now end a sentence, a stretch longer than 45 words is narrowed to the 30 words that match the answer best, and of two equally good matches the shorter is marked.
 - **Less stamp junk in scans.** Words that mix Latin with Cyrillic or Thai letters, which Vision produces where a stamp covers print, are dropped. Other garbled text from stamps and signatures stays: it cannot be told apart from damaged real text. Files already indexed keep their text until they are indexed again.
 
 ## 0.2.3 (Dec 2026): scanned documents, and a safer interface

@@ -417,7 +417,44 @@ pub fn best_span(sentence: &str, passage: &str) -> (usize, usize) {
     if start < chars.len() {
         consider(start, chars.len(), &mut best);
     }
-    (best.0, best.1)
+    narrow_span(sentence, &chars, best.0, best.1)
+}
+
+/// A "sentence" longer than this many words (a form or a scan with no full stops) is narrowed to a window.
+const SPAN_MAX_WORDS: usize = 45;
+const SPAN_WINDOW_WORDS: usize = 30;
+
+/// Marking a whole page because it has no full stops helps nobody: inside a very long span, mark the stretch
+/// of `SPAN_WINDOW_WORDS` words that holds most of the sentence's words (the earliest on a tie).
+fn narrow_span(sentence: &str, chars: &[char], from: usize, to: usize) -> (usize, usize) {
+    let mut words: Vec<(usize, usize)> = vec![]; // char offsets of each whitespace-separated word
+    let mut i = from;
+    while i < to {
+        while i < to && chars[i].is_whitespace() {
+            i += 1;
+        }
+        let a = i;
+        while i < to && !chars[i].is_whitespace() {
+            i += 1;
+        }
+        if i > a {
+            words.push((a, i));
+        }
+    }
+    if words.len() <= SPAN_MAX_WORDS {
+        return (from, to);
+    }
+    let mut best = (0usize, -1.0f32);
+    for w in 0..=words.len() - SPAN_WINDOW_WORDS {
+        let text: String = chars[words[w].0..words[w + SPAN_WINDOW_WORDS - 1].1]
+            .iter()
+            .collect();
+        let sc = Lexical.support(sentence, &text);
+        if sc > best.1 {
+            best = (w, sc);
+        }
+    }
+    (words[best.0].0, words[best.0 + SPAN_WINDOW_WORDS - 1].1)
 }
 
 /// How well passage `p` supports `sentence`. The plain passage text is judged first. Only when that falls short
@@ -985,6 +1022,32 @@ mod tests {
             "The office is closed. The office is closed on Sunday and on public holidays.",
         );
         assert_eq!((a, b), (0, 21));
+    }
+
+    /// 0.2.4: a form recognised from a scan has no full stops; the highlight covered the whole page.
+    #[test]
+    fn a_very_long_sentence_is_narrowed_to_a_window_around_the_match() {
+        let filler = |n: usize, tag: &str| {
+            (0..n)
+                .map(|i| format!("{tag}{i}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let target = "Equipment handed over: laptop mouse charger";
+        let passage = format!("{} {} {}", filler(60, "alpha"), target, filler(60, "omega"));
+        let (a, b) = best_span(
+            "Which equipment was handed over: laptop, mouse and charger?",
+            &passage,
+        );
+        let cited: String = passage.chars().skip(a).take(b - a).collect();
+        assert!(cited.contains(target), "{cited}");
+        assert_eq!(cited.split_whitespace().count(), 30);
+        // A short passage is left whole.
+        let (a, b) = best_span(
+            "laptop mouse",
+            "Equipment handed over: laptop mouse charger",
+        );
+        assert_eq!((a, b), (0, 43));
     }
 
     #[test]

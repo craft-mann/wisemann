@@ -359,7 +359,8 @@ impl Scorer for Lexical {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Citation {
-    /// The number shown in the answer.
+    /// The number shown in the answer: one for each passage and span, in order of appearance (two sentences
+    /// resting on different places of the same passage have two numbers).
     pub n: usize,
     pub passage_id: String,
     /// The part of the passage the sentence rests on, as character offsets into the passage text.
@@ -539,7 +540,9 @@ pub fn verify_ranked(
     let multiline = reply.trim().contains('\n');
     let sentences = split_sentences(&reply, passages.len());
     let many = sentences.len() > RETARGET_MAX_SENTENCES;
-    let (mut kept, mut citations, mut removed) = (vec![], vec![], 0usize);
+    // Each kept sentence with the passage numbers it cites and the span it rests on in each.
+    let mut kept: Vec<(String, Vec<Cited>)> = vec![];
+    let mut removed = 0usize;
     for mut s in sentences {
         if s.text.contains(NOT_FOUND) {
             removed += 1;
@@ -620,37 +623,84 @@ pub fn verify_ranked(
             });
         let supported = figures_ok && best.is_some_and(|(_, sc)| sc >= threshold);
         if supported {
-            for &n in &s.cites {
-                if citations.iter().any(|c: &Citation| c.n == n) {
-                    continue;
-                }
-                let p = &passages[n - 1];
-                let (a, b) = best_span(&plain, &p.text);
-                citations.push(Citation {
-                    n,
-                    passage_id: p.id.clone(),
-                    span_start: a,
-                    span_end: b,
-                    verified: true,
-                });
-            }
-            kept.push(s.text);
+            let spans = s
+                .cites
+                .iter()
+                .map(|&n| (n, best_span(&plain, &passages[n - 1].text)))
+                .collect();
+            kept.push((s.text, spans));
         } else if strict {
             removed += 1;
         } else {
-            kept.push(plain);
+            kept.push((plain, vec![]));
         }
     }
-    citations.sort_by_key(|c| c.n);
-    if kept.is_empty() || (strict && citations.is_empty()) {
+    // Number the citations as the reader sees them: one number for each passage and span, in order of
+    // appearance. Two sentences resting on the same passage at different places get two numbers, so a number
+    // always opens the place it stands for. A number is not the passage's position in the list the model saw.
+    let mut citations: Vec<Citation> = vec![];
+    let mut table: Vec<(usize, (usize, usize))> = vec![];
+    let mut texts = vec![];
+    for (text, spans) in kept {
+        let mut chips: Vec<(usize, usize)> = vec![]; // passage number the model wrote, number shown
+        for (n, span) in spans {
+            let at = table
+                .iter()
+                .position(|t| *t == (n, span))
+                .unwrap_or_else(|| {
+                    table.push((n, span));
+                    citations.push(Citation {
+                        n: table.len(),
+                        passage_id: passages[n - 1].id.clone(),
+                        span_start: span.0,
+                        span_end: span.1,
+                        verified: true,
+                    });
+                    table.len() - 1
+                });
+            chips.push((n, at + 1));
+        }
+        texts.push(remap_markers(&text, &chips));
+    }
+    if texts.is_empty() || (strict && citations.is_empty()) {
         return not_found(removed);
     }
     Verified {
         status: Status::Complete,
-        text: kept.join(if multiline { "\n" } else { " " }),
+        text: texts.join(if multiline { "\n" } else { " " }),
         citations,
         removed_sentences: removed,
     }
+}
+
+/// A passage number the model cited and the span of that passage the sentence rests on.
+type Cited = (usize, (usize, usize));
+
+/// Rewrite the `[n]` markers of a sentence: `map` pairs the number the model wrote with the number to show.
+/// A marker that is not in `map` stays as it is.
+fn remap_markers(text: &str, map: &[(usize, usize)]) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '[' {
+            if let Some(close) = chars[i..].iter().position(|&x| x == ']') {
+                let inner: String = chars[i + 1..i + close].iter().collect();
+                if let Some(&(_, shown)) = inner
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|k| map.iter().find(|(from, _)| *from == k))
+                {
+                    out.push_str(&format!("[{shown}]"));
+                    i += close + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
 }
 
 fn not_found(removed: usize) -> Verified {
@@ -708,20 +758,24 @@ mod tests {
         let q = "What share of salary is probation pay?";
         // Without reranker scores nothing is moved (the passage the model named passes the check).
         let v = verify_ranked(q, reply, &both, &[], &Lexical, 0.5, true);
-        assert_eq!(v.citations[0].n, 2);
+        assert_eq!(v.citations[0].passage_id, "2");
         // The reranker put passage 1 far above passage 2: the citation follows it.
         let v = verify_ranked(q, reply, &both, &[0.95, 0.20], &Lexical, 0.5, true);
-        assert_eq!(v.citations[0].n, 1);
+        assert_eq!(v.citations[0].passage_id, "1");
+        assert_eq!(
+            v.text,
+            "Probation pay is at least 85% of the normal salary [1]."
+        );
         // A small gap changes nothing.
         let v = verify_ranked(q, reply, &both, &[0.95, 0.80], &Lexical, 0.5, true);
-        assert_eq!(v.citations[0].n, 2);
+        assert_eq!(v.citations[0].passage_id, "2");
         // The best passage must support the sentence too: here it does not, so the model's citation stands.
         let off = vec![
             p("1", "a.md", None, "Parking is free on Fridays."),
             both[1].clone(),
         ];
         let v = verify_ranked(q, reply, &off, &[0.95, 0.20], &Lexical, 0.5, true);
-        assert_eq!(v.citations[0].n, 2);
+        assert_eq!(v.citations[0].passage_id, "2");
     }
 
     #[test]
@@ -745,9 +799,10 @@ mod tests {
         );
         assert_eq!(v.status, Status::Complete);
         assert_eq!(
-            v.citations[0].n, 2,
+            v.citations[0].passage_id, "2",
             "re-pointed to the passage that supports it"
         );
+        assert!(v.text.ends_with("[1]."), "{}", v.text);
         // A sentence no shown passage supports is still removed.
         let v = verify(
             "The office has a rooftop pool [1].",
@@ -776,11 +831,11 @@ mod tests {
         assert_eq!(v.status, Status::Complete);
         assert_eq!(v.citations.len(), 1);
         assert_eq!(
-            v.citations[0].n, 2,
+            v.citations[0].passage_id, "2",
             "re-pointed to the passage that holds the figure"
         );
         assert!(
-            v.text.contains("[2]") && !v.text.contains("[1]"),
+            v.text.contains("[1]") && !v.text.contains("[2]"),
             "{}",
             v.text
         );
@@ -805,7 +860,7 @@ mod tests {
             true,
         );
         assert_eq!(
-            v.citations[0].n, 1,
+            v.citations[0].passage_id, "1",
             "passage 1 already supports the sentence"
         );
     }
@@ -1022,6 +1077,47 @@ mod tests {
             "The office is closed. The office is closed on Sunday and on public holidays.",
         );
         assert_eq!((a, b), (0, 21));
+    }
+
+    /// 0.2.4: a number in an answer opens the place it stands for, even when two numbers are in one passage.
+    #[test]
+    fn two_sentences_on_one_passage_get_two_numbers_and_each_its_own_span() {
+        let passages = vec![
+            p("9", "a.md", None, "Other file entirely about parking."),
+            p(
+                "1",
+                "handover.pdf",
+                None,
+                "The handover took place on 02/11/2026. The items were a laptop, a mouse and a hub.",
+            ),
+        ];
+        let reply =
+            "The handover was on 02/11/2026 [2]. The items were a laptop, a mouse and a hub [2].";
+        let v = verify(reply, &passages, &Lexical, 0.5, true);
+        assert_eq!(v.status, Status::Complete);
+        assert_eq!(v.citations.len(), 2, "{v:?}");
+        assert_eq!(v.citations[0].passage_id, "1");
+        assert_eq!(v.citations[1].passage_id, "1");
+        assert_ne!(
+            (v.citations[0].span_start, v.citations[0].span_end),
+            (v.citations[1].span_start, v.citations[1].span_end)
+        );
+        // Numbered from 1 in order of appearance, not by the passage's place in the list the model saw.
+        assert_eq!(
+            v.text,
+            "The handover was on 02/11/2026 [1]. The items were a laptop, a mouse and a hub [2]."
+        );
+        assert_eq!(v.citations.iter().map(|c| c.n).collect::<Vec<_>>(), [1, 2]);
+        // The same place cited twice keeps one number.
+        let v = verify(
+            "The handover was on 02/11/2026 [2]. It took place on 02/11/2026 [2].",
+            &passages,
+            &Lexical,
+            0.5,
+            true,
+        );
+        assert_eq!(v.citations.len(), 1, "{v:?}");
+        assert_eq!(v.text.matches("[1]").count(), 2);
     }
 
     /// 0.2.4: a form recognised from a scan has no full stops; the highlight covered the whole page.

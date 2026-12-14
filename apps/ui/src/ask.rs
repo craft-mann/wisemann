@@ -211,8 +211,17 @@ fn AnswerView(
     // These cards are rebuilt when the answers change: a copy or save that ends after that touches nothing.
     let alive = core::Alive::new();
     let ids = (answer.thread_id.clone(), answer.message_id.clone());
-    // Comparing needs two or more cited passages.
-    let can_compare = answer.citations.len() >= 2;
+    // Comparing needs two or more different cited passages (two numbers can be in one passage).
+    let can_compare = {
+        let mut ids = answer
+            .citations
+            .iter()
+            .map(|c| &c.passage_id)
+            .collect::<Vec<_>>();
+        ids.sort();
+        ids.dedup();
+        ids.len() >= 2
+    };
     if stopped && (answer.citations.is_empty() || answer.text.is_empty()) {
         return view! {
             <article class="wm-answer wm-answer--not-found">

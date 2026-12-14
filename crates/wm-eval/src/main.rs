@@ -419,10 +419,13 @@ async fn main() {
                 .ask("eval", &q.question, None, Some(&a.answer_model))
                 .await;
             let latency = t.elapsed();
-            let Ok(r) = r else {
+            let Ok(mut r) = r else {
                 eprintln!("error on {:?}: {:?}", q.question, r.err());
                 continue;
             };
+            // Counted per cited passage, as before 0.2.4 (two numbers can stand for two places in one passage).
+            let mut seen = std::collections::HashSet::new();
+            r.citations.retain(|c| seen.insert(c.passage_id.clone()));
             if a.verbose && (q.is_impossible == (r.status == "complete")) {
                 eprintln!(
                     "MISS impossible={} q={:?}\n   status={} answer={:?} gold={:?}",

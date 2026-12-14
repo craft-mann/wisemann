@@ -104,11 +104,17 @@ async fn check_answer(
     verified: &wm_answer::Verified,
     passages: &[PassageRef],
 ) -> bool {
-    let cited: Vec<(usize, &PassageRef)> = verified
-        .citations
-        .iter()
-        .filter_map(|c| passages.get(c.n - 1).map(|p| (c.n, p)))
-        .collect();
+    // Each cited passage once, under the first number it has in the answer (two numbers can stand for two
+    // places in one passage; the checker needs the passage only once).
+    let mut cited: Vec<(usize, &PassageRef)> = vec![];
+    for c in &verified.citations {
+        if cited.iter().any(|(_, p)| p.id == c.passage_id) {
+            continue;
+        }
+        if let Some(p) = passages.iter().find(|p| p.id == c.passage_id) {
+            cited.push((c.n, p));
+        }
+    }
     if cited.is_empty() {
         return true;
     }
@@ -391,14 +397,15 @@ pub async fn ask(
                     let cites = verified
                         .citations
                         .iter()
-                        .map(|c| {
-                            card(
+                        .filter_map(|c| {
+                            let p = passages.iter().find(|p| p.id == c.passage_id)?;
+                            Some(card(
                                 c.n as u32,
-                                &passages[c.n - 1],
+                                p,
                                 (c.span_start as u32, c.span_end as u32),
                                 c.verified,
                                 None,
-                            )
+                            ))
                         })
                         .collect();
                     finish(

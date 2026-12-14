@@ -2,6 +2,7 @@
 
 ## 0.2.4 (in progress)
 
+- **A citation number opens the place it stands for.** Two sentences resting on different places of the same document used to share one number and one marked passage, so clicking the second did nothing visible. Each place now has its own number (`[1]`, `[2]`), in order of appearance, and its own source card with its own highlight. The same place cited twice keeps one number. Numbers are no longer the passage's position in the list the model saw, so an answer that cites only that passage's neighbour starts at `[1]`. The Compare button needs two different passages. Answers saved in History keep their old numbers. Quality is measured per cited passage as before.
 - **Fix: the highlight in a source card covered a whole page.** A form or a scan often has no full stops, so the page was one "sentence" and all of it was marked. List bullets now end a sentence, a stretch longer than 45 words is narrowed to the 30 words that match the answer best, and of two equally good matches the shorter is marked.
 - **Less stamp junk in scans.** Words that mix Latin with Cyrillic or Thai letters, which Vision produces where a stamp covers print, are dropped. Other garbled text from stamps and signatures stays: it cannot be told apart from damaged real text. Files already indexed keep their text until they are indexed again.
 

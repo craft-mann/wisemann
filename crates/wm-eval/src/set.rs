@@ -347,10 +347,14 @@ pub(crate) async fn run(a: &Args) {
             })
         });
         let draft = draft.lock().unwrap().clone();
-        let Ok(r) = r else {
+        let Ok(mut r) = r else {
             eprintln!("error on {}: {:?}", q.id, r.err());
             continue;
         };
+        // Citations are counted per cited passage, as before 0.2.4 (when two numbers can stand for two places in
+        // one passage), so the measured numbers stay comparable.
+        let mut seen = std::collections::HashSet::new();
+        r.citations.retain(|c| seen.insert(c.passage_id.clone()));
         let answered = r.status == "complete";
         let supported = r.citations.iter().filter(|c| supports(c, &q.gold)).count();
         let right_file = r

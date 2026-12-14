@@ -233,6 +233,16 @@ pub fn scroll_into_view(id: &str) {
     }
 }
 
+/// Scroll the element with this id to the top of its scrolling parent, if it exists.
+pub fn scroll_to_top_of(id: &str) {
+    if let Some(el) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.get_element_by_id(id))
+    {
+        el.scroll_into_view_with_bool(true);
+    }
+}
+
 /// Save Markdown (or any text) to a file the user picks, or copy it to the clipboard when there is no shell
 /// (a plain browser). Returns whether something was saved or copied.
 pub async fn save_text(name: &str, content: &str) -> bool {

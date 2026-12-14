@@ -619,6 +619,22 @@ pub fn AskScreen(
         })
     };
 
+    // A new question, and its answer when it arrives, scroll the newest question to the top of the thread, so the
+    // reader sees the answer without scrolling. The scroll touches the page only (no signal is read in it), so
+    // it is harmless if this screen is gone by the next frame.
+    Effect::new(move |_| {
+        let key = turns.with(|t| {
+            (
+                t.len(),
+                t.last().map(|x| matches!(x.outcome, Outcome::Pending)),
+            )
+        });
+        if key.0 > 0 {
+            let id = format!("turn-{}", key.0 - 1);
+            request_animation_frame(move || core::scroll_to_top_of(&id));
+        }
+    });
+
     // The sources panel shows the answer whose citation was clicked, else the newest answer that has any.
     let latest_sources = move || {
         let all = turns.get();
@@ -769,7 +785,7 @@ pub fn AskScreen(
                                 {turns.get().into_iter().enumerate().map(|(turn_ix, turn)| {
                                     let name = name.clone();
                                     view! {
-                                        <div class="wm-question">{turn.question.clone()}</div>
+                                        <div class="wm-question" id=format!("turn-{turn_ix}")>{turn.question.clone()}</div>
                                         {match turn.outcome {
                                             Outcome::Pending => view! {
                                                 <crate::thinking::ThinkingCard

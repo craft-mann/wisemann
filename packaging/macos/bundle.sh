@@ -43,3 +43,12 @@ codesign --verify --strict --verbose=2 "$APP"
 mkdir -p target/bundle && rm -rf target/bundle/WiseMann.app && cp -R "$APP" target/bundle/WiseMann.app
 du -sh target/bundle/WiseMann.app
 echo "target/bundle/WiseMann.app"
+# Build copies share the bundle id of the installed app. Spotlight registers them with LaunchServices and macOS
+# may then hide the installed WiseMann from Launchpad (Apps), so take them out of LaunchServices again.
+LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+if [ -x "$LSREG" ]; then
+  for a in "$PWD"/target/bundle/WiseMann.app "$PWD"/target/release/bundle/macos/WiseMann.app \
+           "$PWD"/target/dev-bundle/release/bundle/macos/WiseMann.app; do
+    [ -d "$a" ] && "$LSREG" -u "$a" || true
+  done
+fi

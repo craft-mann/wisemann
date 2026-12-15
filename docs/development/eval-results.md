@@ -274,3 +274,18 @@ Eleven misses, the same kind as before: 5 answerable questions came back "not fo
 The two false-premise misses are `sc-006` and `sc-019` ("What time does the clinic open on Sunday?" in English and Vietnamese). The answer was "The clinic is closed on Sunday [1]", which is correct and cited to the right sentence. The question is badly designed: the document states the answer, so there is no false premise to refuse. Counted as misses, labels not changed after the run; the dev split had 4 of 4. With 9 questions, one question is 11 points. Not evidence about real scans: the files are invented, clean, one-column.
 
 **Not measured:** the "Any" / "Are there" list opener (no held question opens that way), the 8 GB floor machine and macOS 14 (no device available).
+
+## 0.2.4: dev split after one number per cited place (15 Dec 2026)
+
+`wm-eval --set --split dev --model qwen3-8b-q4_k_m --rerank` (Careful on), run once to confirm that numbering each cited place (instead of each passage) did not change quality. The held split was not run for 0.2.4: the only answer-path change is how citations are numbered and highlighted, and the eval counts citations per cited passage as before.
+
+| | 0.2.4 dev | 0.2.2 dev (row 12) |
+| --- | --- | --- |
+| Answerable answered | 92.2% (59 of 64) | 92.2% |
+| Citation precision | 95.1% (58 of 61) | 95.1% |
+| False premises refused | 90.9% (10 of 11) | 90.9% |
+| Off-topic refused | 100% (15 of 15) | 100% |
+| Vietnamese answerable | 12 of 12 answered, 100% precise | same |
+| Median / p95 | 13.0 s / 20.6 s | 8.6 s / 13.0 s |
+
+Quality is identical. Latency was higher on this run; it was not repeated (the Mac may still have been busy after the app build), so it is recorded, not explained.

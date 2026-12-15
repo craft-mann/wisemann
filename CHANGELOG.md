@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.4 (in progress)
+## 0.2.4 (Dec 2026): citations that open where they say, more file types, update check
 
 - **Check for updates (off by default)** (FR-SET-08). Settings › Privacy has a new switch. When you turn it on, WiseMann asks GitHub for the newest version number when the app opens or you open Settings, at most once a day, and shows a notice with a link to the release page if a newer version is out. It is one request to this project's releases address, with nothing about you in it, and it never downloads or installs anything. Homebrew users are told to run `brew upgrade`. With the switch off nothing is sent. `wisemann update` and the MCP tool `update_status` read the same result. The network allow-list now names that one address and its test refuses every other GitHub address.
 - **More file types: RTF, ODT, CSV and EPUB** (FR-COL-03). An RTF is read as text (Vietnamese written by Word reads right; fonts, headers, footers and pictures are skipped, and bytes outside `\u` are taken as Windows-1252). An ODT keeps its headings as sections. A CSV or TSV is one passage per row with its file name as the section. An EPUB is read chapter by chapter in reading order, with headings as sections. They open in the viewer's reading view like the other text types.

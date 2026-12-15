@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use wm_types::{
     ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, AskFilter, CatalogModel,
     Collection, Comparison, Confirmation, DocumentView, ErrorCode, FileInfo, InstalledModel,
-    Origin, Settings, Source, SystemInfo, Thread, ThreadSummary, Tier, ToolPolicy,
+    Origin, Settings, Source, SystemInfo, Thread, ThreadSummary, Tier, ToolPolicy, UpdateStatus,
 };
 
 /// One action. `cli` is the command path under `wisemann` (empty for Blocked actions, which exist only in
@@ -143,6 +143,13 @@ pub const ACTIONS: &[ActionDef] = &[
         Tier::Free,
         "action-settings_get-desc",
         &["settings", "get"],
+        no_params,
+    ),
+    def(
+        "update_status",
+        Tier::Free,
+        "action-update_status-desc",
+        &["update"],
         no_params,
     ),
     def(
@@ -370,6 +377,9 @@ pub trait Backend: Send + Sync {
     async fn system_info(&self) -> AppResult<SystemInfo>;
     async fn agent_status(&self) -> AppResult<AgentStatus>;
     async fn settings_get(&self) -> AppResult<Settings>;
+    /// The newest release, if the user turned the check on (FR-SET-08). Asks GitHub at most once a day;
+    /// with the setting off it answers from nothing and contacts no one.
+    async fn update_status(&self) -> AppResult<UpdateStatus>;
     /// `from_app` is true only for the desktop: agents can't change `agent_access` or `tool_policy`.
     async fn settings_set(&self, patch: Value, from_app: bool) -> AppResult<Settings>;
     async fn agent_client_list(&self) -> AppResult<Vec<AgentClient>>;
@@ -665,6 +675,7 @@ pub async fn dispatch<B: Backend + ?Sized>(
         "system_info" => to_value(b.system_info().await?),
         "agent_status" => to_value(b.agent_status().await?),
         "settings_get" => to_value(b.settings_get().await?),
+        "update_status" => to_value(b.update_status().await?),
         "settings_set" => to_value(b.settings_set(params, from_app).await?),
         "agent_client_list" => to_value(b.agent_client_list().await?),
         "agent_activity_list" => {

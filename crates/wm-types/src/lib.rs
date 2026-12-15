@@ -98,6 +98,21 @@ pub struct SystemInfo {
     pub macos_version: String,
 }
 
+/// `update_status` result (FR-SET-08). `available` is true only when the newest release is newer than `current`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdateStatus {
+    /// The "Check for updates" setting.
+    pub enabled: bool,
+    pub current: String,
+    /// The newest release seen on the last check, if any check has succeeded.
+    pub latest: Option<String>,
+    /// Where to read about it (the release page); nothing is downloaded.
+    pub url: Option<String>,
+    pub available: bool,
+    /// Unix seconds of the last successful check.
+    pub checked_at: Option<i64>,
+}
+
 /// `agent_status` result.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentStatus {
@@ -186,6 +201,9 @@ pub struct Settings {
     pub global_shortcut: String,
     /// "Allow network access": model downloads only (NFR-PRIV-01). Localhost engines always work.
     pub network_allowed: bool,
+    /// "Check for updates" (FR-SET-08): once a day at most, one request to the GitHub releases API for this
+    /// project, never an install. Off by default; needs `network_allowed` as well.
+    pub update_check: bool,
     /// Default for new collections (FR-ASK-04).
     pub strict_default: bool,
     /// Careful mode: the model reads each cited answer once more against its passages and the answer is dropped
@@ -210,6 +228,7 @@ impl Default for Settings {
             menu_bar: true,
             global_shortcut: "Alt+Space".into(),
             network_allowed: true,
+            update_check: false,
             strict_default: true,
             careful: true,
             answer_model: None,

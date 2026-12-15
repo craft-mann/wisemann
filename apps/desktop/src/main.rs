@@ -222,6 +222,21 @@ fn open_feedback() -> Result<(), AppError> {
     Ok(())
 }
 
+/// Where "See what's new" in the update notice goes: the project's newest release page. A fixed address; the
+/// window never picks one, and the app itself makes no request (the user's browser opens the page).
+const RELEASES_PAGE: &str = "https://github.com/craft-mann/wisemann/releases/latest";
+
+/// Open the newest release page in the default browser.
+#[tauri::command]
+fn open_release() -> Result<(), AppError> {
+    std::process::Command::new("open")
+        .arg("--")
+        .arg(RELEASES_PAGE)
+        .spawn()
+        .map_err(|e| AppError::new(wm_types::ErrorCode::Internal, e.to_string()))?;
+    Ok(())
+}
+
 /// Ask where to save and write a text file (the Markdown export). Returns the chosen path, or nothing when
 /// the user cancels.
 #[tauri::command]
@@ -315,6 +330,7 @@ fn main() {
             document_text,
             open_licenses,
             open_feedback,
+            open_release,
             open_main,
             apply_system_settings
         ])

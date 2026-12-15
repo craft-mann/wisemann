@@ -4,6 +4,7 @@
 mod catalog;
 mod download;
 pub mod net;
+pub mod update;
 
 pub use catalog::{
     budget_estimate_bytes, catalog, find, fit_for, list_entries, list_for, CatalogEntry,

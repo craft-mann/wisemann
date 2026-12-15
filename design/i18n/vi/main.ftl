@@ -144,6 +144,7 @@ cli-status-on = WiseMann đang chạy. Phiên bản { $version }.
 cli-denied = WiseMann không cho phép thao tác đó. Hãy kiểm tra Cài đặt › Trợ lý và dòng lệnh.
 
 action-settings_get-desc = Hiển thị cài đặt của WiseMann.
+action-update_status-desc = Cho biết đã có phiên bản WiseMann mới hơn chưa. Chỉ khi bật "Kiểm tra cập nhật"; hỏi GitHub tối đa một lần mỗi ngày và không tải gì về.
 action-settings_set-desc = Thay đổi cài đặt, ví dụ giao diện hoặc ngôn ngữ. WiseMann sẽ hỏi bạn trước.
 action-agent_client_list-desc = Liệt kê các ứng dụng và tập lệnh đã kết nối, và cho biết bạn đã duyệt hay chưa.
 action-agent_activity_list-desc = Hiển thị hoạt động gần đây của các ứng dụng khác: lúc nào, ứng dụng nào, thao tác nào và kết quả ra sao. Không bao giờ có nội dung tài liệu của bạn.
@@ -157,6 +158,10 @@ cli-client-waiting = đang chờ bạn duyệt
 cli-no-clients = Chưa có ứng dụng nào kết nối.
 cli-no-activity = Chưa có gì.
 cli-settings-changed = Đã thay đổi.
+cli-update-off = Kiểm tra cập nhật đang tắt. Bật "Kiểm tra cập nhật" trong Cài đặt để dùng.
+cli-update-available = Đã có WiseMann { $latest } (bạn đang dùng { $current }): { $url }
+cli-update-current = WiseMann { $current } là phiên bản mới nhất.
+cli-update-unknown = Chưa có thông tin cập nhật. Kiểm tra truy cập mạng rồi thử lại.
 
 ## Language names (the same in every language)
 lang-name-en = English
@@ -329,7 +334,12 @@ set-data = Thư mục dữ liệu
 set-strict = Chỉ trả lời khi có trích dẫn
 set-strict-d = Báo không tìm thấy thay vì đoán. Áp dụng cho bộ sưu tập mới.
 set-net = Cho phép truy cập mạng
-set-net-d = Chỉ để tải mô hình.
+set-net-d = Để tải mô hình, và kiểm tra cập nhật nếu bạn bật.
+set-update = Kiểm tra cập nhật
+set-update-d = Tối đa một lần mỗi ngày, WiseMann hỏi GitHub số phiên bản mới nhất. Không gửi gì về bạn và không tự cài gì. Cần bật truy cập mạng.
+update-available = Đã có WiseMann { $v }
+update-open = Xem có gì mới
+update-brew = Nếu cài bằng Homebrew, hãy chạy brew upgrade.
 set-api = Trợ lý AI và dòng lệnh
 set-api-d = Chọn ứng dụng nào được dùng WiseMann và được làm gì.
 set-api-btn = Quản lý

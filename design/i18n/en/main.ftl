@@ -155,6 +155,7 @@ cli-status-on = WiseMann is running. Version { $version }.
 cli-denied = WiseMann didn't allow that. Check Settings › Agents & CLI.
 
 action-settings_get-desc = Show WiseMann's settings.
+action-update_status-desc = Say whether a newer version of WiseMann is out. Only when "Check for updates" is on; it asks GitHub at most once a day and never downloads anything.
 action-settings_set-desc = Change settings, for example the theme or the language. WiseMann asks you first.
 action-agent_client_list-desc = List the apps and scripts that have connected, and whether you approved them.
 action-agent_activity_list-desc = Show what other apps did recently: when, which app, which action and how it ended. Never your document text.
@@ -168,6 +169,10 @@ cli-client-waiting = waiting for your approval
 cli-no-clients = No app has connected yet.
 cli-no-activity = Nothing yet.
 cli-settings-changed = Changed.
+cli-update-off = Update check is off. Turn on "Check for updates" in Settings to use it.
+cli-update-available = WiseMann { $latest } is available (you have { $current }): { $url }
+cli-update-current = WiseMann { $current } is the newest version.
+cli-update-unknown = No update information yet. Check your network access, then try again.
 
 ## Language names (the same in every language)
 lang-name-en = English
@@ -361,7 +366,12 @@ set-data = Data folder
 set-strict = Answer only with citations
 set-strict-d = Say not found instead of guessing. Applies to new collections.
 set-net = Allow network access
-set-net-d = Only for model downloads.
+set-net-d = For model downloads, and for update checks if you turn them on.
+set-update = Check for updates
+set-update-d = Once a day at most, WiseMann asks GitHub for the newest version number. It sends nothing about you and never installs anything. Needs network access.
+update-available = WiseMann { $v } is available
+update-open = See what's new
+update-brew = If you installed with Homebrew, run brew upgrade.
 set-api = AI assistants and command line
 set-api-d = Choose which other apps may use WiseMann, and what they may do.
 set-api-btn = Manage

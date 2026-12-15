@@ -21,7 +21,7 @@ use wm_store::{ClientKey, SettingsFile, Store};
 use wm_types::{
     ActivityEntry, AgentClient, AgentStatus, Answer, AppError, AppResult, AskFilter, CatalogModel,
     Collection, Comparison, Confirmation, ErrorCode, FileInfo, InstalledModel, Origin, Settings,
-    Source, SystemInfo, Thread, ThreadSummary,
+    Source, SystemInfo, Thread, ThreadSummary, UpdateStatus,
 };
 
 pub use ask::Hooks as AskHooks;
@@ -40,6 +40,8 @@ pub struct Options {
     /// Tests only: a smaller catalog and a local server standing in for Hugging Face.
     pub catalog: Option<Vec<wm_models::CatalogEntry>>,
     pub model_base_url: Option<url::Url>,
+    /// Tests only: a local server standing in for the GitHub releases API (FR-SET-08).
+    pub update_url: Option<String>,
 }
 
 impl Default for Options {
@@ -51,6 +53,7 @@ impl Default for Options {
             watch_debounce: Duration::from_secs(2),
             catalog: None,
             model_base_url: None,
+            update_url: None,
         }
     }
 }
@@ -65,6 +68,9 @@ pub struct Daemon {
     watches: watch::Watches,
     models: Arc<models::Models>,
     engines: Arc<engines::Engines>,
+    update_url: Option<String>,
+    /// Serialises the update check so two screens asking at once make one request.
+    update_lock: tokio::sync::Mutex<()>,
 }
 
 impl Daemon {
@@ -218,6 +224,8 @@ impl Daemon {
             watches,
             models,
             engines,
+            update_url: opts.update_url,
+            update_lock: tokio::sync::Mutex::new(()),
         }))
     }
 
@@ -336,6 +344,12 @@ fn disk_free(path: &Path) -> Option<u64> {
     Some(kb * 1024)
 }
 
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
 /// The executable behind a process id, as the kernel knows it (a client can't fake this the way it can
 /// fake its declared name). Uses `proc_pidpath`, which also works inside the app sandbox.
 fn exe_path(pid: Option<i32>) -> String {
@@ -370,6 +384,46 @@ impl Backend for Daemon {
 
     async fn settings_get(&self) -> AppResult<Settings> {
         Ok(self.settings.load())
+    }
+
+    async fn update_status(&self) -> AppResult<UpdateStatus> {
+        let _one_at_a_time = self.update_lock.lock().await;
+        let settings = self.settings.load();
+        let current = env!("CARGO_PKG_VERSION").to_owned();
+        let file = self.data_dir.join("update-check.json");
+        let cached: Option<(i64, String, String)> = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok());
+        let mut seen = cached.clone();
+        // Off means off: no request, and nothing left over from an earlier check is shown.
+        if settings.update_check {
+            let now = unix_now();
+            let due = cached.as_ref().is_none_or(|(at, _, _)| now - at >= 86_400);
+            if due && settings.network_allowed {
+                // A failed check (offline, rate limit) is not an error for the user: keep what we had and
+                // try again the next time someone asks.
+                if let Ok(r) =
+                    wm_models::update::latest(settings.network_allowed, self.update_url.as_deref())
+                        .await
+                {
+                    let entry = (now, r.version, r.url);
+                    let _ =
+                        std::fs::write(&file, serde_json::to_string(&entry).unwrap_or_default());
+                    seen = Some(entry);
+                }
+            }
+        }
+        let shown = seen.filter(|_| settings.update_check);
+        Ok(UpdateStatus {
+            enabled: settings.update_check,
+            available: shown
+                .as_ref()
+                .is_some_and(|(_, v, _)| wm_models::update::is_newer(&current, v)),
+            checked_at: shown.as_ref().map(|(at, _, _)| *at),
+            latest: shown.as_ref().map(|(_, v, _)| v.clone()),
+            url: shown.map(|(_, _, u)| u),
+            current,
+        })
     }
 
     async fn settings_set(&self, patch: Value, from_app: bool) -> AppResult<Settings> {

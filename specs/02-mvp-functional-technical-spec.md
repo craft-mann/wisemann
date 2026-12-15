@@ -14,7 +14,7 @@ MVP 0.1.0 is a signed, notarized macOS app for Apple Silicon. One person adds fo
 | --- | --- |
 | Welcome, model setup, first collection (onboarding) | Windows, Linux, Intel Macs |
 | Collections of local folders and files, watched for changes | Cloud connectors (OneDrive, Google Drive, Confluence) |
-| PDF (with text layer), DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML | OCR of scanned pages (flagged only; **amended 9 Dec 2026**: planned for 0.2.3 through macOS Vision, see FR-COL-08) |
+| PDF (with text layer), DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML (**amended 15 Dec 2026**: RTF, ODT, CSV and EPUB from 0.2.4) | OCR of scanned pages (flagged only; **amended 9 Dec 2026**: planned for 0.2.3 through macOS Vision, see FR-COL-08) |
 | Hybrid search, reranking, cited answers, “not found” | Job templates and community gallery |
 | Compare two cited passages side by side | Local OpenAI-compatible HTTP API (MCP server and CLI **are** in the MVP, see `04-agent-interface.md`) |
 | History of questions and answers | Sharing collections over the network |
@@ -46,7 +46,7 @@ Each requirement has an ID that tests and commits reference (`FR-ASK-03`). “Sc
 | --- | --- | --- | --- |
 | FR-COL-01 | Create, rename, delete collections. Delete removes the index and history for it, never the user's files. | After delete, source files are untouched (checksum test); index folder is gone. | Collection: delete |
 | FR-COL-02 | Add folders (recursive) and single files to a collection via picker or drag and drop. | Dropping a folder on any window adds it to the current collection. | Collection, First collection |
-| FR-COL-03 | Supported types: PDF with text, DOCX, XLSX, PPTX, MD, TXT, HTML, EML. Others are listed as “not supported”. **Amended 9 Dec 2026:** from 0.2.3, scanned PDF pages and images (PNG, JPEG, HEIC, TIFF) are supported through OCR (FR-COL-08). | Each type in the fixture set yields text and page or section locations. | Collection: errors |
+| FR-COL-03 | Supported types: PDF with text, DOCX, XLSX, PPTX, MD, TXT, HTML, EML. **Amended 15 Dec 2026:** from 0.2.4 also RTF, ODT, CSV (and TSV) and EPUB; RTF bytes outside `\\u` are read as Windows-1252, a CSV row is one passage with a tab between cells, an EPUB is read in spine order with headings as sections. Others are listed as “not supported”. **Amended 9 Dec 2026:** from 0.2.3, scanned PDF pages and images (PNG, JPEG, HEIC, TIFF) are supported through OCR (FR-COL-08). | Each type in the fixture set yields text and page or section locations. | Collection: errors |
 | FR-COL-04 | Watch folders; re-index only files whose size, mtime or hash changed; drop removed files from the index. | Editing one file re-indexes that file only (log shows 1 job). | Collection |
 | FR-COL-05 | Show per-source status: Updating, Up to date, needs OCR (pages with no text; **amended 9 Dec 2026:** from 0.2.3 only when recognition is unavailable or failed for that file), Couldn't read (with reason and fix). | Password-protected PDF, locked file and unsupported file each show the right badge and fix text. | Collection: errors |
 | FR-COL-06 | Indexing progress: files done/total, current file and page; indexing never blocks asking. | Questions during indexing answer from the last committed index. | Collection |
@@ -103,6 +103,7 @@ Each requirement has an ID that tests and commits reference (`FR-ASK-03`). “Sc
 | FR-SET-04 | Privacy: strict citations, network access, anonymous usage data (off, and not implemented in MVP beyond the switch), delete all indexes and history. | With network off, no socket is opened except to localhost engines (verified by test). | Settings: privacy |
 | FR-SET-05 | Keyboard shortcuts list as drawn. | Each shortcut works. | Settings: shortcuts |
 | FR-SET-06 | About: version, licences, links. | Version matches the bundle. | Settings: about |
+| FR-SET-08 | **Added 15 Dec 2026, planned for 0.2.4 (approved by the owner on 2 Dec 2026).** Check for updates: a switch in Settings › Privacy, **off by default**. When on and network access is allowed, WiseMann asks GitHub for the newest release of this project when the app opens or Settings is shown, at most once a day, and shows a notice with a link to the release page when it is newer than the running version. One GET to `https://api.github.com/repos/craft-mann/wisemann/releases/latest`, no identifiers, no version or system data beyond what the HTTPS request itself carries (the `User-Agent` names the app and version, which GitHub requires). It never downloads or installs; Homebrew users are told to run `brew upgrade`. The action `update_status` (Free tier, CLI `wisemann update`, MCP tool) returns the cached result and, with the switch off, contacts no one. | With the switch off, a socket-recording run shows no request and `update_status` reports `enabled: false`; with it on, exactly one request to the URL above, repeated no sooner than 24 hours later; any other GitHub URL, a plain-HTTP URL or another port is refused by the allow-list test; a release newer than the bundle shows the notice. | Settings: privacy; banner |
 
 ## Non-functional requirements
 
@@ -122,7 +123,7 @@ Targets are measured on the reference machine, a MacBook Pro M3 Pro with 18 GB, 
 | NFR-QUAL-03 | OCR accuracy (**added 9 Dec 2026**) | Character error rate on the scanned subset of the evaluation set, measured and published per language (English, Vietnamese). No pass mark until a first measurement exists; the “recognised from a scan” label stays until numbers are published. |
 | NFR-REL-01 | Crash-free sessions | ≥ 99.5% in beta (local crash log the user can export; nothing sent) |
 | NFR-REL-02 | Index integrity | A crash during indexing never corrupts the committed index; restart resumes the job |
-| NFR-PRIV-01 | Network | No outbound connection except model downloads from the catalog hosts and user-configured localhost engines. Verified by an integration test that records sockets. OCR (FR-COL-08) runs on the device through the system Vision framework and adds no outbound connection. |
+| NFR-PRIV-01 | Network | No outbound connection except model downloads from the catalog hosts, user-configured localhost engines and, only if the user turns on "Check for updates" (FR-SET-08, **amended 15 Dec 2026**), one request a day to the GitHub releases address of this project. Verified by an integration test that records sockets. OCR (FR-COL-08) runs on the device through the system Vision framework and adds no outbound connection. |
 | NFR-PRIV-02 | Data location | All data under the app's Application Support folder (path in the Security section); user documents are never copied, only read |
 | NFR-PRIV-03 | Telemetry | None in MVP. No analytics SDK in the dependency tree (CI check). |
 | NFR-A11Y-01 | Accessibility | Every action reachable by keyboard; VoiceOver labels on all controls; WCAG AA contrast (already met by the design tokens) |

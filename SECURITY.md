@@ -23,8 +23,9 @@ in the release notes if you want.
 Things we especially want to hear about:
 
 - Anything that makes WiseMann send document text, questions, answers or file names off the computer. The only
-  outbound traffic by design is model downloads from the allow-listed hosts and the local model servers you
-  configure (`wm-models/src/net.rs`).
+  outbound traffic by design is model downloads from the allow-listed hosts, the local model servers you
+  configure and, only if you turn on "Check for updates" (off by default), one request a day for the newest
+  release number of this project (`wm-models/src/net.rs`).
 - A way for an AI agent or another app to use WiseMann without the user's approval (the agent switch, client
   approval, and confirmation prompts are described in `specs/04-agent-interface.md`).
 - A way to read or write files outside the folders the user added, or to run code through a crafted document.

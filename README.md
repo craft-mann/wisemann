@@ -65,7 +65,7 @@ It is made for back-office people (finance, HR, legal assistants, operations, ad
 
 1. **Friendly first.** Warm colours, round shapes, plain words. Anyone should know what to do within five seconds of any screen.
 2. **Cited or silent.** Every answer cites its passages, or says it found nothing. Uncited model text is never shown as an answer.
-3. **Local and private.** Offline after one model download. One module owns all outbound traffic, with an allow-list.
+3. **Local and private.** Offline after one model download. One module owns all outbound traffic, with an allow-list. An update check exists but is off until you turn it on.
 4. **No knobs by default.** The app picks models for your hardware; technical settings live in AI models and Settings.
 5. **One app.** A single signed Rust app. No Python, no Docker.
 6. **AI-native.** Everything the app does, the command line and AI agents can do too, through one action layer. Agent access is off until you turn it on.
@@ -94,7 +94,7 @@ Screenshots of the app with sample data, built from the [design system](design/D
 | Area | In the MVP |
 | --- | --- |
 | **Collections** | Add folders and files by picker or drag and drop; watched for changes; only changed files are re-read |
-| **File types** | PDF with a text layer, DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML. Scanned PDF pages and photos (PNG, JPEG, HEIC, TIFF) are read with Apple Vision and marked "recognised from a scan" |
+| **File types** | PDF with a text layer, DOCX, XLSX, PPTX, Markdown, TXT, HTML, EML, RTF, ODT, CSV and EPUB. Scanned PDF pages and photos (PNG, JPEG, HEIC, TIFF) are read with Apple Vision and marked "recognised from a scan" |
 | **Answers** | Hybrid search, reranking, streaming, a cited answer or "not found"; Careful mode (on by default) double-checks each answer against its sources; follow-up questions; filters by type and date; English and Vietnamese, across languages |
 | **Citations** | Source cards with the cited span highlighted; an in-app viewer opens the file at the cited page (PDF) or scrolled to the passage (other types), with the passage marked; copy or export an answer with its sources as Markdown |
 | **Compare** | Two or three cited passages side by side, with amendments struck through |
@@ -149,7 +149,7 @@ wisemann mcp                     # MCP server on stdio, for Claude Desktop, Curs
 | Confirm | Changes things; asks you on screen each time | add a folder, delete, download a model |
 | Blocked | Never available to agents | wipe all data, change agent permissions |
 
-A cloud-hosted agent that reads passages does receive document text. WiseMann says so when you approve an app. The socket and stdio are local only; WiseMann itself opens no outbound connection except model downloads and localhost engines. Details: [`specs/04-agent-interface.md`](specs/04-agent-interface.md).
+A cloud-hosted agent that reads passages does receive document text. WiseMann says so when you approve an app. The socket and stdio are local only; WiseMann itself opens no outbound connection except model downloads, localhost engines and, if you turn on "Check for updates", one request a day for the newest version number. Details: [`specs/04-agent-interface.md`](specs/04-agent-interface.md).
 
 ## Architecture
 

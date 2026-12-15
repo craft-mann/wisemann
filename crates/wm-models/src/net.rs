@@ -2,7 +2,8 @@
 //! builds its client here, so the allow-list can't be bypassed by a stray `reqwest::get`.
 //!
 //! Allowed: Hugging Face (and its CDN redirect hosts) over HTTPS, only when the user allows network
-//! access; and loopback addresses (LM Studio, Ollama, tests), always.
+//! access; the one GitHub releases URL of this project (the opt-in update check, FR-SET-08), under the same
+//! condition; and loopback addresses (LM Studio, Ollama, tests), always.
 
 use url::{Host, Url};
 use wm_types::{AppError, ErrorCode};
@@ -22,6 +23,17 @@ fn is_hugging_face(domain: &str) -> bool {
         .any(|h| d == *h || d.ends_with(&format!(".{h}")))
 }
 
+/// The only address the update check may read: the newest release of this project (FR-SET-08).
+pub const RELEASES_URL: &str = "https://api.github.com/repos/craft-mann/wisemann/releases/latest";
+
+fn is_releases_url(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("api.github.com")
+        && url.port().is_none()
+        && url.path() == "/repos/craft-mann/wisemann/releases/latest"
+        && url.query().is_none()
+}
+
 /// Why `url` may or may not be fetched. `network_allowed` is the user's "Allow network access" setting.
 pub fn check(url: &Url, network_allowed: bool) -> Result<(), AppError> {
     let Some(host) = url.host() else {
@@ -29,6 +41,16 @@ pub fn check(url: &Url, network_allowed: bool) -> Result<(), AppError> {
     };
     if is_loopback(&host) {
         return Ok(());
+    }
+    if is_releases_url(url) {
+        return if network_allowed {
+            Ok(())
+        } else {
+            Err(AppError::new(
+                ErrorCode::NetworkDisabled,
+                "network access is off",
+            ))
+        };
     }
     match host {
         Host::Domain(d) if is_hugging_face(d) && url.scheme() == "https" => {
@@ -96,6 +118,24 @@ mod tests {
             "https://huggingface.co.evil.com/",
             "https://hf.co.evil.com/",
             "https://1.2.3.4/",
+        ] {
+            assert!(!ok(u, true), "{u}");
+        }
+    }
+
+    #[test]
+    fn only_the_releases_url_of_this_project_is_open_on_github() {
+        assert!(ok(super::RELEASES_URL, true));
+        assert!(!ok(super::RELEASES_URL, false), "network setting off");
+        for u in [
+            "https://api.github.com/repos/craft-mann/wisemann/releases",
+            "https://api.github.com/repos/craft-mann/wisemann/releases/latest?x=1",
+            "https://api.github.com/repos/other/wisemann/releases/latest",
+            "https://api.github.com/user",
+            "https://github.com/craft-mann/wisemann/releases/latest",
+            "http://api.github.com/repos/craft-mann/wisemann/releases/latest",
+            "https://api.github.com:8443/repos/craft-mann/wisemann/releases/latest",
+            "https://api.github.com.evil.com/repos/craft-mann/wisemann/releases/latest",
         ] {
             assert!(!ok(u, true), "{u}");
         }

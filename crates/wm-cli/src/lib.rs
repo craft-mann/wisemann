@@ -21,6 +21,8 @@ pub struct Cli {
 pub enum Command {
     /// Show whether WiseMann is running and may be used by other apps.
     Status,
+    /// Is a newer version out? (Only when "Check for updates" is on; nothing is downloaded.)
+    Update,
     /// This Mac.
     System {
         #[command(subcommand)]
@@ -218,6 +220,7 @@ impl Command {
         use serde_json::json;
         Some(match self {
             Command::Status => ("agent_status", json!({})),
+            Command::Update => ("update_status", json!({})),
             Command::System {
                 what: SystemCmd::Info,
             } => ("system_info", json!({})),
@@ -397,6 +400,22 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
             let mut a = wm_i18n::FluentArgs::new();
             a.set("version", text(&v["version"]));
             s.get_args("cli-status-on", Some(&a))
+        }
+        "update_status" => {
+            let mut a = wm_i18n::FluentArgs::new();
+            a.set("current", text(&v["current"]));
+            a.set("latest", text(&v["latest"]));
+            a.set("url", text(&v["url"]));
+            let key = if v["enabled"] != true {
+                "cli-update-off"
+            } else if v["available"] == true {
+                "cli-update-available"
+            } else if v["latest"].is_null() {
+                "cli-update-unknown"
+            } else {
+                "cli-update-current"
+            };
+            s.get_args(key, Some(&a))
         }
         "system_info" => format!(
             "{}\nmacOS {}\n{} GB memory\n{}",

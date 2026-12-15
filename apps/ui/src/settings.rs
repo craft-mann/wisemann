@@ -336,6 +336,10 @@ pub fn SettingsScreen(
                                 <Switch label=s("set-net") on=Signal::derive(move || store.settings.get().network_allowed)
                                     on_toggle=Callback::new(move |v| store.change(json!({ "network_allowed": v }))) />
                             </Setting>
+                            <Setting title=s("set-update") desc=s("set-update-d")>
+                                <Switch label=s("set-update") on=Signal::derive(move || store.settings.get().update_check)
+                                    on_toggle=Callback::new(move |v| store.change(json!({ "update_check": v }))) />
+                            </Setting>
                             <Setting title=s("set-api") desc=s("set-api-d")>
                                 <button type="button" class="wm-btn wm-btn--sm" on:click=move |_| tab.set(Tab::Agents)>
                                     {move || t.with(|t| t.get("set-api-btn"))}

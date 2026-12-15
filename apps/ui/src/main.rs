@@ -15,6 +15,7 @@ mod onboarding;
 mod quick;
 mod settings;
 mod thinking;
+mod update;
 mod viewer;
 
 use leptos::prelude::*;
@@ -443,6 +444,7 @@ fn App() -> impl IntoView {
                 </div>
             </nav>
             <main class="wm-main">
+                <update::UpdateBanner store=store t=t />
                 {move || match view_.get() {
                     View::Compare => match comparing.get_untracked() {
                         Some((tid, mid)) => view! {

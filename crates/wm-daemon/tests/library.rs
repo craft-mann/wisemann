@@ -86,6 +86,10 @@ async fn the_corpus_indexes_with_locations_and_statuses() {
         "readme.txt",
         "policy.html",
         "kickoff.eml",
+        "memo.rtf",
+        "minutes.odt",
+        "staff.csv",
+        "guide.epub",
     ] {
         assert_eq!(by(ok).status, "ok", "{ok}");
         assert!(by(ok).passages > 0, "{ok} has passages");
@@ -107,7 +111,7 @@ async fn the_corpus_indexes_with_locations_and_statuses() {
 
     // FR-COL-07: the numbers match the database.
     let s = &d.collection_list().await.unwrap()[0].stats;
-    assert_eq!((s.sources, s.files, s.pending), (1, 11, 0));
+    assert_eq!((s.sources, s.files, s.pending), (1, 15, 0));
     assert_eq!(
         (s.needs_ocr, s.unsupported, s.failed),
         (if ocr { 1 } else { 2 }, 1, 0)
@@ -128,7 +132,7 @@ async fn a_changed_file_is_the_only_one_re_read() {
         .await
         .unwrap();
     let first = indexer.sync(&src, false).await.unwrap();
-    assert_eq!(first.added, 11);
+    assert_eq!(first.added, 15);
 
     let again = indexer.sync(&src, false).await.unwrap();
     assert_eq!(
@@ -136,7 +140,7 @@ async fn a_changed_file_is_the_only_one_re_read() {
         (0, 0, 0),
         "nothing to do"
     );
-    assert_eq!(again.unchanged, 11);
+    assert_eq!(again.unchanged, 15);
 
     // Edit one file, delete another, add a third.
     std::fs::write(
@@ -149,7 +153,7 @@ async fn a_changed_file_is_the_only_one_re_read() {
     let s = indexer.sync(&src, false).await.unwrap();
     assert_eq!(
         (s.added, s.changed, s.removed, s.unchanged),
-        (1, 1, 1, 9),
+        (1, 1, 1, 13),
         "FR-COL-04"
     );
 

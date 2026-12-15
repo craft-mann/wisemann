@@ -70,6 +70,10 @@ pub fn parse(path: &Path, kind: Kind) -> Result<Parsed, ReadError> {
         Kind::Markdown => markdown(path),
         Kind::Html => html(path),
         Kind::Eml => eml(path),
+        Kind::Rtf => rtf(path),
+        Kind::Odt => odt(path),
+        Kind::Csv => csv(path),
+        Kind::Epub => epub(path),
         Kind::Docx => docx(path),
         Kind::Pptx => pptx(path),
         Kind::Xlsx => xlsx(path),
@@ -145,12 +149,19 @@ fn markdown(path: &Path) -> Result<Parsed, ReadError> {
 }
 
 fn html(path: &Path) -> Result<Parsed, ReadError> {
-    use scraper::{Html, Selector};
     let s = read_text(path)?;
-    let doc = Html::parse_document(&s);
+    Ok(Parsed {
+        blocks: html_blocks(&s)?,
+        ..Parsed::default()
+    })
+}
+
+/// The readable blocks of an HTML or XHTML document; a heading becomes the section of what follows.
+fn html_blocks(s: &str) -> Result<Vec<Block>, ReadError> {
+    use scraper::{Html, Selector};
+    let doc = Html::parse_document(s);
     let sel = Selector::parse("h1,h2,h3,h4,h5,h6,p,li,pre,td,th,blockquote").map_err(bad)?;
-    let mut blocks = vec![];
-    let mut section = None;
+    let (mut blocks, mut section) = (vec![], None);
     for el in doc.select(&sel) {
         let t: String = el.text().collect::<Vec<_>>().join(" ");
         let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -163,10 +174,7 @@ fn html(path: &Path) -> Result<Parsed, ReadError> {
             blocks.push(blk(t, None, section.clone()));
         }
     }
-    Ok(Parsed {
-        blocks,
-        ..Parsed::default()
-    })
+    Ok(blocks)
 }
 
 fn eml(path: &Path) -> Result<Parsed, ReadError> {
@@ -338,6 +346,329 @@ fn xlsx(path: &Path) -> Result<Parsed, ReadError> {
                 blocks.push(blk(line, None, Some(name.clone())));
             }
         }
+    }
+    Ok(Parsed {
+        blocks,
+        ..Parsed::default()
+    })
+}
+
+/// Rich Text Format: the body text, paragraph by paragraph. Font, colour and style tables, headers,
+/// footers, pictures and every `\*` destination are skipped. `\'hh` bytes are read as Windows-1252 and
+/// `\uN` as that Unicode character (Word writes Vietnamese with `\u`, so it reads right).
+fn rtf(path: &Path) -> Result<Parsed, ReadError> {
+    let bytes = std::fs::read(path).map_err(io_err)?;
+    let s: String = bytes.iter().map(|&b| b as char).collect();
+    if !s.trim_start().starts_with("{\\rtf") {
+        return Err(ReadError::new(PARSE_FAILED, "not an RTF file"));
+    }
+    Ok(Parsed {
+        blocks: rtf_text(&s)
+            .split('\n')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(|p| blk(p, None, None))
+            .collect(),
+        ..Parsed::default()
+    })
+}
+
+fn cp1252(b: u8) -> char {
+    const HIGH: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
+        'ž', 'Ÿ',
+    ];
+    match b {
+        0x80..=0x9f => HIGH[(b - 0x80) as usize],
+        _ => b as char,
+    }
+}
+
+fn rtf_text(s: &str) -> String {
+    const SKIP: [&str; 14] = [
+        "fonttbl",
+        "colortbl",
+        "stylesheet",
+        "info",
+        "pict",
+        "header",
+        "footer",
+        "headerl",
+        "headerr",
+        "footerl",
+        "footerr",
+        "object",
+        "themedata",
+        "datastore",
+    ];
+    let c: Vec<char> = s.chars().collect();
+    let (mut out, mut i) = (String::new(), 0);
+    // One entry per open group: whether its text is skipped, and the `\uc` count to restore.
+    let mut stack: Vec<(bool, usize)> = vec![];
+    let (mut skip, mut uc, mut to_skip, mut star) = (false, 1usize, 0usize, false);
+    while i < c.len() {
+        let ch = c[i];
+        if to_skip > 0 && !matches!(ch, '\\' | '{' | '}') {
+            to_skip -= 1;
+            i += 1;
+            continue;
+        }
+        match ch {
+            '{' => {
+                stack.push((skip, uc));
+                star = false;
+                i += 1;
+            }
+            '}' => {
+                if let Some((sk, u)) = stack.pop() {
+                    skip = sk;
+                    uc = u;
+                }
+                i += 1;
+            }
+            '\\' => {
+                i += 1;
+                let Some(&n) = c.get(i) else { break };
+                if n == '\'' {
+                    let hex: String = c.iter().skip(i + 1).take(2).collect();
+                    if to_skip > 0 {
+                        to_skip -= 1;
+                    } else if let (false, Ok(b)) = (skip, u8::from_str_radix(&hex, 16)) {
+                        out.push(cp1252(b));
+                    }
+                    i += 3;
+                } else if n.is_ascii_alphabetic() {
+                    let st = i;
+                    while i < c.len() && c[i].is_ascii_alphabetic() {
+                        i += 1;
+                    }
+                    let word: String = c[st..i].iter().collect();
+                    let ns = i;
+                    if i < c.len() && c[i] == '-' {
+                        i += 1;
+                    }
+                    while i < c.len() && c[i].is_ascii_digit() {
+                        i += 1;
+                    }
+                    let num: Option<i32> = c[ns..i].iter().collect::<String>().parse().ok();
+                    if i < c.len() && c[i] == ' ' {
+                        i += 1;
+                    }
+                    if star || SKIP.contains(&word.as_str()) {
+                        skip = true;
+                    }
+                    star = false;
+                    if skip {
+                        continue;
+                    }
+                    match word.as_str() {
+                        "par" | "sect" | "page" | "row" => out.push('\n'),
+                        "line" | "tab" | "cell" => out.push(' '),
+                        "emdash" => out.push('—'),
+                        "endash" => out.push('–'),
+                        "bullet" => out.push('•'),
+                        "lquote" => out.push('‘'),
+                        "rquote" => out.push('’'),
+                        "ldblquote" => out.push('“'),
+                        "rdblquote" => out.push('”'),
+                        "uc" => uc = num.unwrap_or(1).max(0) as usize,
+                        "u" => {
+                            if let Some(v) = num {
+                                let code = if v < 0 { v + 65536 } else { v } as u32;
+                                out.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+                                to_skip = uc;
+                            }
+                        }
+                        _ => {}
+                    }
+                } else {
+                    // A control symbol: `\*` marks an optional destination; `\\`, `\{`, `\}` are characters.
+                    i += 1;
+                    match n {
+                        '*' => star = true,
+                        '\\' | '{' | '}' if !skip => out.push(n),
+                        '~' if !skip => out.push(' '),
+                        '_' if !skip => out.push('-'),
+                        _ => {}
+                    }
+                }
+            }
+            '\r' | '\n' => i += 1,
+            _ => {
+                if !skip {
+                    out.push(ch);
+                }
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// OpenDocument text: headings set the section; paragraphs and list items are blocks.
+fn odt(path: &Path) -> Result<Parsed, ReadError> {
+    use quick_xml::events::Event;
+    let xml = zip_entry(path, "content.xml")?;
+    let mut r = quick_xml::Reader::from_str(&xml);
+    let (mut blocks, mut section) = (vec![], None::<String>);
+    // Depth of the open `h` or `p`, so a span inside it is kept and the paragraph closes once.
+    let (mut cur, mut open, mut heading) = (String::new(), 0usize, false);
+    loop {
+        match r.read_event().map_err(bad)? {
+            Event::Start(e) => {
+                let n = local(e.name().as_ref()).to_owned();
+                if n == "h" || n == "p" {
+                    if open == 0 {
+                        cur.clear();
+                        heading = n == "h";
+                    }
+                    open += 1;
+                } else if open > 0 && matches!(n.as_str(), "s" | "tab" | "line-break") {
+                    cur.push(' ');
+                }
+            }
+            Event::Empty(e) if open > 0 => {
+                if matches!(local(e.name().as_ref()), "s" | "tab" | "line-break") {
+                    cur.push(' ');
+                }
+            }
+            Event::Text(t) if open > 0 => cur.push_str(&t.xml10_content()),
+            Event::GeneralRef(r) if open > 0 => push_ref(&mut cur, &r),
+            Event::End(e) => {
+                if matches!(local(e.name().as_ref()), "h" | "p") && open > 0 {
+                    open -= 1;
+                    if open == 0 {
+                        let t = cur.split_whitespace().collect::<Vec<_>>().join(" ");
+                        if !t.is_empty() {
+                            if heading {
+                                section = Some(t);
+                            } else {
+                                blocks.push(blk(t, None, section.clone()));
+                            }
+                        }
+                        cur.clear();
+                    }
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Ok(Parsed {
+        blocks,
+        ..Parsed::default()
+    })
+}
+
+/// Values separated by commas, semicolons or tabs: one block per row, cells joined by a tab (as a sheet is).
+/// The file name is the section.
+fn csv(path: &Path) -> Result<Parsed, ReadError> {
+    let s = read_text(path)?;
+    let s = s.trim_start_matches('\u{feff}');
+    let first = s.lines().next().unwrap_or("");
+    let delim = [',', ';', '\t']
+        .into_iter()
+        .max_by_key(|d| first.matches(*d).count())
+        .filter(|d| first.contains(*d))
+        .unwrap_or(',');
+    let name = path.file_stem().and_then(|n| n.to_str()).map(str::to_owned);
+    let mut blocks = vec![];
+    let (mut row, mut cell, mut quoted) = (Vec::<String>::new(), String::new(), false);
+    let mut chars = s.chars().peekable();
+    let mut end_row = |row: &mut Vec<String>, cell: &mut String| {
+        row.push(std::mem::take(cell).trim().to_owned());
+        let line = std::mem::take(row)
+            .into_iter()
+            .filter(|c| !c.is_empty())
+            .collect::<Vec<_>>()
+            .join("\t");
+        if !line.is_empty() {
+            blocks.push(blk(line, None, name.clone()));
+        }
+    };
+    while let Some(ch) = chars.next() {
+        match ch {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                cell.push('"');
+                chars.next();
+            }
+            '"' => quoted = !quoted,
+            c if c == delim && !quoted => row.push(std::mem::take(&mut cell).trim().to_owned()),
+            '\r' if !quoted => {}
+            '\n' if !quoted => end_row(&mut row, &mut cell),
+            '\n' | '\r' => cell.push(' '),
+            c => cell.push(c),
+        }
+    }
+    end_row(&mut row, &mut cell);
+    Ok(Parsed {
+        blocks,
+        ..Parsed::default()
+    })
+}
+
+/// EPUB: the chapters in reading order (the package's spine); headings set the section.
+fn epub(path: &Path) -> Result<Parsed, ReadError> {
+    use quick_xml::events::Event;
+    let container = zip_entry(path, "META-INF/container.xml")?;
+    let mut opf_path = None;
+    let mut r = quick_xml::Reader::from_str(&container);
+    loop {
+        match r.read_event().map_err(bad)? {
+            Event::Start(e) | Event::Empty(e) if local(e.name().as_ref()) == "rootfile" => {
+                opf_path = e
+                    .attributes()
+                    .flatten()
+                    .find(|a| a.key.as_ref() == "full-path")
+                    .map(|a| a.value.to_string());
+                break;
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let opf_path = opf_path.ok_or_else(|| ReadError::new(PARSE_FAILED, "no package file"))?;
+    let opf = zip_entry(path, &opf_path)?;
+    let base = opf_path
+        .rsplit_once('/')
+        .map(|(d, _)| format!("{d}/"))
+        .unwrap_or_default();
+    let (mut manifest, mut spine) = (std::collections::HashMap::new(), vec![]);
+    let mut r = quick_xml::Reader::from_str(&opf);
+    loop {
+        match r.read_event().map_err(bad)? {
+            Event::Start(e) | Event::Empty(e) => {
+                let get = |k: &str| {
+                    e.attributes()
+                        .flatten()
+                        .find(|a| a.key.as_ref() == k)
+                        .map(|a| a.value.to_string())
+                };
+                match local(e.name().as_ref()) {
+                    "item" => {
+                        if let (Some(id), Some(href)) = (get("id"), get("href")) {
+                            manifest.insert(id, href);
+                        }
+                    }
+                    "itemref" => spine.extend(get("idref")),
+                    _ => {}
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    let mut blocks = vec![];
+    for id in spine {
+        let Some(href) = manifest.get(&id) else {
+            continue;
+        };
+        let href = href.split('#').next().unwrap_or(href);
+        let Ok(chapter) = zip_entry(path, &format!("{base}{href}")) else {
+            continue;
+        };
+        blocks.extend(html_blocks(&chapter)?);
     }
     Ok(Parsed {
         blocks,

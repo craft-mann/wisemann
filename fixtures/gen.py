@@ -82,6 +82,29 @@ pdf("scan.pdf", [None, None])
 (out / "readme.txt").write_text("The office is closed on public holidays.\n\nVisitors must sign in at reception.\n")
 (out / "policy.html").write_text("<html><body><h1>Travel policy</h1><p>Book flights through the approved portal.</p><h2>Expenses</h2><p>Submit receipts within thirty days.</p></body></html>")
 (out / "kickoff.eml").write_text("From: a@example.com\nTo: b@example.com\nSubject: Project kickoff\nContent-Type: text/plain\n\nThe kickoff meeting is on Monday at ten.\n\nBring the signed charter.\n")
+# 0.2.4: RTF, ODT, CSV and EPUB (FR-COL-03). The RTF writes Vietnamese the way Word does, with \\uN and a one-character fallback.
+(out / "memo.rtf").write_bytes(
+    b"{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Arial;}}{\\colortbl;\\red0\\green0\\blue0;}"
+    b"{\\*\\generator Fixture;}{\\info{\\title Hidden}}\\pard Bicycles are kept in the yard.\\par "
+    b"Caf\\'e9 opens at nine.\\par Ng\\u432?\\u7901?i d\\u249?ng ph\\u7843?i k\\u253? t\\u234?n.\\par}"
+)
+z("minutes.odt", {
+    "mimetype": "application/vnd.oasis.opendocument.text",
+    "content.xml": '<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:text>'
+    '<text:h text:outline-level="1">Board minutes</text:h>'
+    '<text:p>The board approved the <text:span>annual</text:span> budget.</text:p>'
+    '<text:h text:outline-level="2">Actions</text:h>'
+    '<text:list><text:list-item><text:p>Finance files the report by Friday.</text:p></text:list-item></text:list>'
+    '</office:text></office:body></office:document-content>',
+})
+(out / "staff.csv").write_text('Name,Role,Notes\nAn,Engineer,"Works on search, indexing"\nBinh,Designer,"Says ""hello"""\n')
+z("guide.epub", {
+    "mimetype": "application/epub+zip",
+    "META-INF/container.xml": '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
+    "OEBPS/content.opf": '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><manifest><item id="c2" href="ch2.xhtml" media-type="application/xhtml+xml"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>',
+    "OEBPS/ch1.xhtml": '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Getting started</h1><p>Install the tool from the downloads page.</p></body></html>',
+    "OEBPS/ch2.xhtml": '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><h1>Troubleshooting</h1><p>Restart the service if it stops responding.</p></body></html>',
+})
 (out / "broken.png").write_bytes(b"\x89PNG\r\n\x1a\n")  # an image that cannot be read: recognition fails (FR-COL-08)
 (out / "drawing.gif").write_bytes(b"GIF89a")  # unsupported type
 print("fixtures written to", out)

@@ -79,6 +79,44 @@ fn markdown_html_text_eml() {
 }
 
 #[test]
+fn rtf_odt_csv_epub() {
+    let rtf = read("memo.rtf");
+    has(&rtf, "Bicycles are kept in the yard.", None, None);
+    has(&rtf, "Café opens at nine.", None, None);
+    has(&rtf, "Người dùng phải ký tên.", None, None);
+    assert!(
+        !rtf.blocks
+            .iter()
+            .any(|b| b.text.contains("Hidden") || b.text.contains("Arial")),
+        "font table and document info are not text: {:#?}",
+        rtf.blocks
+    );
+    let odt = read("minutes.odt");
+    has(
+        &odt,
+        "approved the annual budget",
+        None,
+        Some("Board minutes"),
+    );
+    has(&odt, "Finance files the report", None, Some("Actions"));
+    let csv = read("staff.csv");
+    has(
+        &csv,
+        "An\tEngineer\tWorks on search, indexing",
+        None,
+        Some("staff"),
+    );
+    has(&csv, "Says \"hello\"", None, Some("staff"));
+    let epub = read("guide.epub");
+    has(&epub, "Install the tool", None, Some("Getting started"));
+    has(&epub, "Restart the service", None, Some("Troubleshooting"));
+    assert!(
+        epub.blocks[0].text.contains("Install"),
+        "chapters follow the spine, not the manifest"
+    );
+}
+
+#[test]
 fn unsupported_types_are_not_read_and_scan_lists_everything_visible() {
     assert!(Kind::from_path(&docs().join("drawing.gif")).is_none());
     assert_eq!(
@@ -86,7 +124,7 @@ fn unsupported_types_are_not_read_and_scan_lists_everything_visible() {
         Some(Kind::Image)
     );
     let found = scan(&docs(), true);
-    assert!(found.len() >= 11);
+    assert!(found.len() >= 15);
     assert!(found.iter().all(|f| f.size > 0));
 }
 

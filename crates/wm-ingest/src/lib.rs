@@ -23,6 +23,10 @@ pub enum Kind {
     Text,
     Html,
     Eml,
+    Rtf,
+    Odt,
+    Csv,
+    Epub,
     /// PNG, JPEG, HEIC or TIFF: read by text recognition (FR-COL-08).
     Image,
 }
@@ -39,6 +43,10 @@ impl Kind {
             "txt" | "text" => Kind::Text,
             "html" | "htm" => Kind::Html,
             "eml" => Kind::Eml,
+            "rtf" => Kind::Rtf,
+            "odt" => Kind::Odt,
+            "csv" | "tsv" => Kind::Csv,
+            "epub" => Kind::Epub,
             "png" | "jpg" | "jpeg" | "heic" | "heif" | "tif" | "tiff" => Kind::Image,
             _ => return None,
         })
@@ -56,6 +64,10 @@ impl Kind {
             Kind::Text => "text/plain",
             Kind::Html => "text/html",
             Kind::Eml => "message/rfc822",
+            Kind::Rtf => "application/rtf",
+            Kind::Odt => "application/vnd.oasis.opendocument.text",
+            Kind::Csv => "text/csv",
+            Kind::Epub => "application/epub+zip",
             Kind::Image => "image/*",
         }
     }

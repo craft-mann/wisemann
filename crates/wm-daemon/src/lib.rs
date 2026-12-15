@@ -391,7 +391,10 @@ impl Backend for Daemon {
         let settings = self.settings.load();
         let current = env!("CARGO_PKG_VERSION").to_owned();
         let file = self.data_dir.join("update-check.json");
-        let cached: Option<(i64, String, String)> = std::fs::read_to_string(&file)
+        // `[unix seconds, newest version, its page, the version that asked]`. After an upgrade the old answer
+        // is stale (it was asked by the older app), so the first look after it asks again; an older file
+        // of three entries reads as nothing cached.
+        let cached: Option<(i64, String, String, String)> = std::fs::read_to_string(&file)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok());
         let mut seen = cached.clone();
@@ -399,7 +402,9 @@ impl Backend for Daemon {
         // Off means off: no request, and nothing left over from an earlier check is shown.
         if settings.update_check {
             let now = unix_now();
-            let due = cached.as_ref().is_none_or(|(at, _, _)| now - at >= 86_400);
+            let due = cached
+                .as_ref()
+                .is_none_or(|(at, _, _, by)| now - at >= 86_400 || *by != current);
             if due && settings.network_allowed {
                 // A failed check (offline, rate limit) is not an error for the user: keep what we had and
                 // try again the next time someone asks.
@@ -410,7 +415,7 @@ impl Backend for Daemon {
                 .await
                 {
                     Ok(r) => {
-                        let entry = (now, r.version, r.url);
+                        let entry = (now, r.version, r.url, current.clone());
                         let _ = std::fs::write(
                             &file,
                             serde_json::to_string(&entry).unwrap_or_default(),
@@ -426,10 +431,10 @@ impl Backend for Daemon {
             enabled: settings.update_check,
             available: shown
                 .as_ref()
-                .is_some_and(|(_, v, _)| wm_models::update::is_newer(&current, v)),
-            checked_at: shown.as_ref().map(|(at, _, _)| *at),
-            latest: shown.as_ref().map(|(_, v, _)| v.clone()),
-            url: shown.map(|(_, _, u)| u),
+                .is_some_and(|(_, v, _, _)| wm_models::update::is_newer(&current, v)),
+            checked_at: shown.as_ref().map(|(at, _, _, _)| *at),
+            latest: shown.as_ref().map(|(_, v, _, _)| v.clone()),
+            url: shown.map(|(_, _, u, _)| u),
             current,
             error,
         })

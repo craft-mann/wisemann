@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The update check no longer trusts an answer from an older app.** After upgrading to 0.2.4 the switch still said "0.2.3 is the newest version" for up to a day, from the answer 0.2.3 had saved. The saved answer now remembers which version asked; after an upgrade the first look asks again, then once a day as before. The line under the switch names the version you are running.
+
 ## 0.2.4 (Dec 2026): citations that open where they say, more file types, update check
 
 - **Check for updates (off by default)** (FR-SET-08). Settings › Privacy has a new switch. When you turn it on, WiseMann asks GitHub for the newest version number when the app opens or you open Settings, at most once a day, and shows a notice with a link to the release page if a newer version is out. It is one request to this project's releases address, with nothing about you in it, and it never downloads or installs anything. Homebrew users are told to run `brew upgrade`. With the switch off nothing is sent. `wisemann update` and the MCP tool `update_status` read the same result. The network allow-list now names that one address and its test refuses every other GitHub address.

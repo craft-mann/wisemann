@@ -132,3 +132,31 @@ async fn a_failed_check_says_why_and_is_tried_again_next_time() {
     assert!(s.enabled && !s.available && s.latest.is_none());
     assert!(s.error.is_some_and(|e| !e.is_empty()));
 }
+
+#[tokio::test]
+async fn an_answer_kept_from_an_older_app_is_asked_again() {
+    let (url, hits) = releases("v99.0.0").await;
+    let (dir, d) = daemon(&url).await;
+    d.settings_set(json!({"update_check": true}), true)
+        .await
+        .unwrap();
+    // What 0.2.3 left behind a minute ago: its own answer, written without the asking version.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    std::fs::write(
+        dir.path().join("update-check.json"),
+        format!(r#"[{now},"0.2.3","https://example.invalid/old"]"#),
+    )
+    .unwrap();
+    let s = d.update_status().await.unwrap();
+    assert_eq!(
+        hits.load(Ordering::SeqCst),
+        1,
+        "the old answer is not trusted"
+    );
+    assert!(s.available && s.latest.as_deref() == Some("99.0.0"));
+    d.update_status().await.unwrap();
+    assert_eq!(hits.load(Ordering::SeqCst), 1, "then once a day again");
+}

@@ -290,10 +290,8 @@ pub fn SettingsScreen(
                     )
                 }
                 Some(u) if u.latest.is_some() && !u.available => {
-                    format!(
-                        "{base} {}",
-                        tr(t, "update-ok", &[("v", &u.latest.unwrap_or_default())])
-                    )
+                    // "Newest" names the version running: the answer on file may be an older release.
+                    format!("{base} {}", tr(t, "update-ok", &[("v", &u.current)]))
                 }
                 _ => base,
             }

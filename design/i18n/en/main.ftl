@@ -173,6 +173,7 @@ cli-update-off = Update check is off. Turn on "Check for updates" in Settings to
 cli-update-available = WiseMann { $latest } is available (you have { $current }): { $url }
 cli-update-current = WiseMann { $current } is the newest version.
 cli-update-unknown = No update information yet. Check your network access, then try again.
+cli-update-failed = Couldn't check for updates: { $why }
 
 ## Language names (the same in every language)
 lang-name-en = English
@@ -372,6 +373,8 @@ set-update-d = Once a day at most, WiseMann asks GitHub for the newest version n
 update-available = WiseMann { $v } is available
 update-open = See what's new
 update-brew = If you installed with Homebrew, run brew upgrade.
+update-ok = WiseMann { $v } is the newest version.
+update-failed = Couldn't check for updates: { $why }
 set-api = AI assistants and command line
 set-api-d = Choose which other apps may use WiseMann, and what they may do.
 set-api-btn = Manage

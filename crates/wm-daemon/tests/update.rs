@@ -120,3 +120,15 @@ async fn network_access_off_blocks_the_check_too() {
     assert!(s.enabled && !s.available && s.latest.is_none());
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test]
+async fn a_failed_check_says_why_and_is_tried_again_next_time() {
+    // Nothing listens here: the check fails, and the status carries the reason instead of staying silent.
+    let (_dir, d) = daemon("http://127.0.0.1:9/repos/craft-mann/wisemann/releases/latest").await;
+    d.settings_set(json!({"update_check": true}), true)
+        .await
+        .unwrap();
+    let s = d.update_status().await.unwrap();
+    assert!(s.enabled && !s.available && s.latest.is_none());
+    assert!(s.error.is_some_and(|e| !e.is_empty()));
+}

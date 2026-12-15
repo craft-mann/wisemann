@@ -111,6 +111,8 @@ pub struct UpdateStatus {
     pub available: bool,
     /// Unix seconds of the last successful check.
     pub checked_at: Option<i64>,
+    /// Why the latest attempt failed (no document text, only the network error), or `None` when it did not.
+    pub error: Option<String>,
 }
 
 /// `agent_status` result.

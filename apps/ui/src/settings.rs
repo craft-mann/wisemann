@@ -6,7 +6,7 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use serde_json::{json, Value};
 use wm_i18n::Strings;
-use wm_types::{ActivityEntry, AgentClient, AgentStatus, Locale, Theme};
+use wm_types::{ActivityEntry, AgentClient, AgentStatus, Locale, Theme, UpdateStatus};
 
 use crate::ask::tr;
 use crate::core;
@@ -266,6 +266,39 @@ pub fn SettingsScreen(
         });
     }
     let s = move |k: &'static str| Signal::derive(move || t.with(|t| t.get(k)));
+    // What the last update check found, or why it failed, shown under the switch (FR-SET-08).
+    let upd = RwSignal::new(None::<UpdateStatus>);
+    Effect::new(move |_| {
+        if store.settings.get().update_check && core::available() {
+            spawn_local(async move {
+                if let Ok(v) = core::action("update_status", Value::Null).await {
+                    let _ = upd.try_set(serde_json::from_value(v).ok());
+                }
+            });
+        } else {
+            upd.set(None);
+        }
+    });
+    let update_desc = Signal::derive(move || {
+        t.with(|t| {
+            let base = t.get("set-update-d");
+            match upd.get() {
+                Some(u) if u.error.is_some() => {
+                    format!(
+                        "{base} {}",
+                        tr(t, "update-failed", &[("why", &u.error.unwrap_or_default())])
+                    )
+                }
+                Some(u) if u.latest.is_some() && !u.available => {
+                    format!(
+                        "{base} {}",
+                        tr(t, "update-ok", &[("v", &u.latest.unwrap_or_default())])
+                    )
+                }
+                _ => base,
+            }
+        })
+    });
     let theme = Signal::derive(move || store.settings.get().theme);
     let locale = Signal::derive(move || store.settings.get().locale);
     let nav = move |which: Tab, icon: Icon, key: &'static str| {
@@ -336,7 +369,7 @@ pub fn SettingsScreen(
                                 <Switch label=s("set-net") on=Signal::derive(move || store.settings.get().network_allowed)
                                     on_toggle=Callback::new(move |v| store.change(json!({ "network_allowed": v }))) />
                             </Setting>
-                            <Setting title=s("set-update") desc=s("set-update-d")>
+                            <Setting title=s("set-update") desc=update_desc>
                                 <Switch label=s("set-update") on=Signal::derive(move || store.settings.get().update_check)
                                     on_toggle=Callback::new(move |v| store.change(json!({ "update_check": v }))) />
                             </Setting>

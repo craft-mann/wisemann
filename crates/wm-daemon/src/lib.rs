@@ -395,6 +395,7 @@ impl Backend for Daemon {
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok());
         let mut seen = cached.clone();
+        let mut error = None::<String>;
         // Off means off: no request, and nothing left over from an earlier check is shown.
         if settings.update_check {
             let now = unix_now();
@@ -402,14 +403,21 @@ impl Backend for Daemon {
             if due && settings.network_allowed {
                 // A failed check (offline, rate limit) is not an error for the user: keep what we had and
                 // try again the next time someone asks.
-                if let Ok(r) =
-                    wm_models::update::latest(settings.network_allowed, self.update_url.as_deref())
-                        .await
+                match wm_models::update::latest(
+                    settings.network_allowed,
+                    self.update_url.as_deref(),
+                )
+                .await
                 {
-                    let entry = (now, r.version, r.url);
-                    let _ =
-                        std::fs::write(&file, serde_json::to_string(&entry).unwrap_or_default());
-                    seen = Some(entry);
+                    Ok(r) => {
+                        let entry = (now, r.version, r.url);
+                        let _ = std::fs::write(
+                            &file,
+                            serde_json::to_string(&entry).unwrap_or_default(),
+                        );
+                        seen = Some(entry);
+                    }
+                    Err(e) => error = Some(e.detail),
                 }
             }
         }
@@ -423,6 +431,7 @@ impl Backend for Daemon {
             latest: shown.as_ref().map(|(_, v, _)| v.clone()),
             url: shown.map(|(_, _, u)| u),
             current,
+            error,
         })
     }
 

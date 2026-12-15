@@ -406,8 +406,11 @@ pub fn render(action: &str, v: &serde_json::Value, s: &wm_i18n::Strings) -> Stri
             a.set("current", text(&v["current"]));
             a.set("latest", text(&v["latest"]));
             a.set("url", text(&v["url"]));
+            a.set("why", text(&v["error"]));
             let key = if v["enabled"] != true {
                 "cli-update-off"
+            } else if v["error"].is_string() {
+                "cli-update-failed"
             } else if v["available"] == true {
                 "cli-update-available"
             } else if v["latest"].is_null() {

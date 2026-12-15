@@ -26,11 +26,24 @@ pub async fn latest(network_allowed: bool, base: Option<&str>) -> Result<Release
         .send()
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|e| AppError::new(ErrorCode::NetworkDisabled, e.without_url().to_string()))?
+        .map_err(failed)?
         .text()
         .await
-        .map_err(|e| AppError::new(ErrorCode::NetworkDisabled, e.without_url().to_string()))?;
+        .map_err(failed)?;
     parse_release(&body)
+}
+
+/// The error and what caused it ("error sending request: connection refused"), without the address.
+fn failed(e: reqwest::Error) -> AppError {
+    let e = e.without_url();
+    let mut text = e.to_string();
+    let mut source = std::error::Error::source(&e);
+    while let Some(s) = source {
+        text.push_str(": ");
+        text.push_str(&s.to_string());
+        source = s.source();
+    }
+    AppError::new(ErrorCode::NetworkDisabled, text)
 }
 
 pub fn parse_release(body: &str) -> Result<Release, AppError> {

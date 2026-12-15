@@ -162,6 +162,7 @@ cli-update-off = Kiểm tra cập nhật đang tắt. Bật "Kiểm tra cập nh
 cli-update-available = Đã có WiseMann { $latest } (bạn đang dùng { $current }): { $url }
 cli-update-current = WiseMann { $current } là phiên bản mới nhất.
 cli-update-unknown = Chưa có thông tin cập nhật. Kiểm tra truy cập mạng rồi thử lại.
+cli-update-failed = Không kiểm tra được cập nhật: { $why }
 
 ## Language names (the same in every language)
 lang-name-en = English
@@ -340,6 +341,8 @@ set-update-d = Tối đa một lần mỗi ngày, WiseMann hỏi GitHub số phi
 update-available = Đã có WiseMann { $v }
 update-open = Xem có gì mới
 update-brew = Nếu cài bằng Homebrew, hãy chạy brew upgrade.
+update-ok = WiseMann { $v } là phiên bản mới nhất.
+update-failed = Không kiểm tra được cập nhật: { $why }
 set-api = Trợ lý AI và dòng lệnh
 set-api-d = Chọn ứng dụng nào được dùng WiseMann và được làm gì.
 set-api-btn = Quản lý

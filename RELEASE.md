@@ -19,7 +19,7 @@ Before `make release`:
 
 ## Checklist (spec 02, "Release checklist")
 
-Status for **0.2.4** (release candidate, 15 Dec 2026: `make check` and `make deny` pass, dev eval identical to 0.2.2, held split not re-run; DMG not yet built). 0.2.3 (the DMG was signed, notarized and stapled on 10 Dec 2026; 0.2.2: 8 Dec 2026; 0.2.1: signed, notarized and stapled on 7 Dec 2026; 0.2.0: 4 Dec 2026; 0.1.0: 2 Dec 2026).
+Status for **0.2.4** (15 Dec 2026: `make check` and `make deny` pass, dev eval identical to 0.2.2, held split not re-run; the DMG is signed, notarized and stapled; `verify-release` OK; the `.sha256` matches the DMG (d4dbb9c8)). 0.2.3 (the DMG was signed, notarized and stapled on 10 Dec 2026; 0.2.2: 8 Dec 2026; 0.2.1: signed, notarized and stapled on 7 Dec 2026; 0.2.0: 4 Dec 2026; 0.1.0: 2 Dec 2026).
 
 - [x] Signed, notarized, stapled (10 Dec 2026). `spctl` reports "Notarized Developer ID"; `stapler validate` passes; `verify-release` OK; the `.sha256` matches the DMG (fac061ab). For 0.2.2 (8 Dec 2026): `spctl` reports "Notarized Developer ID"; `stapler validate` passes; `verify-release` OK; the `.sha256` matches the DMG (578b3048). For 0.2.1 (7 Dec 2026): `spctl` reports "Notarized Developer ID"; `stapler validate` passes; `verify-release` OK; the `.sha256` matches the DMG (6e18d3da).
 - [ ] Eval and performance reports within targets. **Not all met**, see below.

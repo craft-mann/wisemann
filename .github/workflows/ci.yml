@@ -30,6 +30,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest,cargo-deny,cargo-audit
+      # The runner image of 15 Dec 2026 ships Homebrew openssl@4, which CMake finds but without an OpenSSL::SSL
+      # target, so llama.cpp (cpp-httplib) fails to configure. WiseMann does not use it: remove it.
+      - run: brew uninstall --ignore-dependencies openssl@4 || true
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo nextest run --workspace --locked

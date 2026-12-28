@@ -298,61 +298,6 @@ pub struct Confirmation {
     pub reads_content: bool,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn dates_parse_to_utc_midnight_and_junk_is_rejected() {
-        assert_eq!(parse_date("1970-01-01"), Some(0));
-        assert_eq!(parse_date("2026-12-01"), Some(1_796_083_200));
-        assert_eq!(parse_date("2024-02-29"), Some(1_709_164_800));
-        for bad in [
-            "",
-            "2026",
-            "2026-13-01",
-            "2026-00-10",
-            "yesterday",
-            "2026-12-xx",
-        ] {
-            assert_eq!(parse_date(bad), None, "{bad}");
-        }
-    }
-
-    #[test]
-    fn defaults_are_private() {
-        let s = Settings::default();
-        assert!(!s.agent_access, "FR-AGT-04: agent access is off by default");
-        assert!(s.strict_default);
-        assert!(s.careful, "careful mode is on by default");
-    }
-
-    #[test]
-    fn partial_and_future_files_load() {
-        let s: Settings = serde_json::from_str(r#"{"theme":"dark","some_future_key":1}"#).unwrap();
-        assert_eq!(s.theme, Theme::Dark);
-        assert_eq!(s.locale, Locale::En);
-        assert_eq!(s.global_shortcut, "Alt+Space");
-    }
-
-    #[test]
-    fn theme_and_locale_map_to_html_attributes() {
-        assert_eq!(Theme::System.html_attr(), None); // FR-SET-01: the OS decides, live
-        assert_eq!(Theme::Dark.html_attr(), Some("dark"));
-        assert_eq!(Locale::Vi.html_lang(), "vi");
-        assert_eq!(Locale::from_tag("vi_VN.UTF-8"), Locale::Vi);
-        assert_eq!(Locale::from_tag("fr"), Locale::En);
-    }
-
-    #[test]
-    fn settings_round_trip() {
-        let mut s = Settings::default();
-        s.tool_policy.insert("search".into(), ToolPolicy::Ask);
-        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-        assert_eq!(s, back);
-    }
-}
-
 // ---- Library: collections, sources and files (M2) ----
 
 /// Numbers shown on a collection (FR-COL-07). They come straight from the database.
@@ -664,4 +609,59 @@ pub struct ThreadMessage {
 pub struct Thread {
     pub summary: ThreadSummary,
     pub messages: Vec<ThreadMessage>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_parse_to_utc_midnight_and_junk_is_rejected() {
+        assert_eq!(parse_date("1970-01-01"), Some(0));
+        assert_eq!(parse_date("2026-12-01"), Some(1_796_083_200));
+        assert_eq!(parse_date("2024-02-29"), Some(1_709_164_800));
+        for bad in [
+            "",
+            "2026",
+            "2026-13-01",
+            "2026-00-10",
+            "yesterday",
+            "2026-12-xx",
+        ] {
+            assert_eq!(parse_date(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn defaults_are_private() {
+        let s = Settings::default();
+        assert!(!s.agent_access, "FR-AGT-04: agent access is off by default");
+        assert!(s.strict_default);
+        assert!(s.careful, "careful mode is on by default");
+    }
+
+    #[test]
+    fn partial_and_future_files_load() {
+        let s: Settings = serde_json::from_str(r#"{"theme":"dark","some_future_key":1}"#).unwrap();
+        assert_eq!(s.theme, Theme::Dark);
+        assert_eq!(s.locale, Locale::En);
+        assert_eq!(s.global_shortcut, "Alt+Space");
+    }
+
+    #[test]
+    fn theme_and_locale_map_to_html_attributes() {
+        assert_eq!(Theme::System.html_attr(), None); // FR-SET-01: the OS decides, live
+        assert_eq!(Theme::Dark.html_attr(), Some("dark"));
+        assert_eq!(Locale::Vi.html_lang(), "vi");
+        assert_eq!(Locale::from_tag("vi_VN.UTF-8"), Locale::Vi);
+        assert_eq!(Locale::from_tag("fr"), Locale::En);
+    }
+
+    #[test]
+    fn settings_round_trip() {
+        let mut s = Settings::default();
+        s.tool_policy.insert("search".into(), ToolPolicy::Ask);
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(s, back);
+    }
 }
